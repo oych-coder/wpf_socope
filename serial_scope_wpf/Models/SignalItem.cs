@@ -1,4 +1,5 @@
 using System.Windows.Media;
+using System.Windows.Media;
 
 namespace serial_scope_wpf.Models
 {

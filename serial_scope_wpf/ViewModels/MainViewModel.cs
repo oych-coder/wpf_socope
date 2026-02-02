@@ -1,6 +1,8 @@
 using System;
 using System.Collections.ObjectModel;
+using System.Windows;
 using System.Windows.Media;
+using serial_scope_wpf.Services;
 using serial_scope_wpf.Models;
 using serial_scope_wpf.ViewModels.Base;
 
@@ -9,6 +11,9 @@ namespace serial_scope_wpf.ViewModels
     public sealed class MainViewModel : ObservableObject
     {
         private bool _isSignalListVisible = true;
+        private GridLength _signalListWidth = new GridLength(380);
+        private double _lastSignalListWidth = 380;
+        private GridLength _signalListSplitterWidth = new GridLength(3);
 
         public ObservableCollection<SignalItemViewModel> Signals { get; } = new ObservableCollection<SignalItemViewModel>();
 
@@ -22,10 +27,11 @@ namespace serial_scope_wpf.ViewModels
         public PlotViewModel PlotViewModel { get; }
         public TraceViewModel TraceViewModel { get; }
         public ReplayViewModel ReplayViewModel { get; }
+        public DbcSendViewModel DbcSendViewModel { get; }
 
         public MainViewModel()
         {
-            ToggleSignalListCommand = new RelayCommand(_ => IsSignalListVisible = !IsSignalListVisible);
+            ToggleSignalListCommand = new RelayCommand(_ => ToggleSignalList());
             SelectSignalColorCommand = new RelayCommand(OnSelectSignalColor);
 
             LoadSignals();
@@ -35,6 +41,7 @@ namespace serial_scope_wpf.ViewModels
             PlotViewModel = new PlotViewModel();
             TraceViewModel = new TraceViewModel(TraceEntries);
             ReplayViewModel = new ReplayViewModel(ReplayFiles);
+            DbcSendViewModel = new DbcSendViewModel();
         }
 
         public bool IsSignalListVisible
@@ -44,6 +51,27 @@ namespace serial_scope_wpf.ViewModels
             {
                 SetProperty(ref _isSignalListVisible, value);
             }
+        }
+
+        public GridLength SignalListWidth
+        {
+            get => _signalListWidth;
+            set
+            {
+                if (SetProperty(ref _signalListWidth, value))
+                {
+                    if (value.Value > 0)
+                    {
+                        _lastSignalListWidth = value.Value;
+                    }
+                }
+            }
+        }
+
+        public GridLength SignalListSplitterWidth
+        {
+            get => _signalListSplitterWidth;
+            set => SetProperty(ref _signalListSplitterWidth, value);
         }
 
         private void LoadSignals()
@@ -156,12 +184,34 @@ namespace serial_scope_wpf.ViewModels
 
         private void OnSelectSignalColor(object? parameter)
         {
-            if (parameter is Tuple<SignalItemViewModel?, Brush?> payload)
+            if (parameter is SignalItemViewModel signal)
             {
-                if (payload.Item1 != null && payload.Item2 != null)
+                var picker = new ColorPickerService();
+                var selected = picker.ShowPicker(signal.Color);
+                if (selected != null)
                 {
-                    payload.Item1.Color = payload.Item2;
+                    signal.Color = selected;
                 }
+            }
+        }
+
+        private void ToggleSignalList()
+        {
+            if (IsSignalListVisible)
+            {
+                if (SignalListWidth.Value > 0)
+                {
+                    _lastSignalListWidth = SignalListWidth.Value;
+                }
+                SignalListWidth = new GridLength(0);
+                SignalListSplitterWidth = new GridLength(0);
+                IsSignalListVisible = false;
+            }
+            else
+            {
+                SignalListWidth = new GridLength(_lastSignalListWidth);
+                SignalListSplitterWidth = new GridLength(3);
+                IsSignalListVisible = true;
             }
         }
     }

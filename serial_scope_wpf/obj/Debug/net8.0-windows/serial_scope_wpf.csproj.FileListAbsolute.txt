@@ -29,3 +29,7 @@ D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\D
 D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\Views\ReplayView.g.cs
 D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\Views\TraceView.g.cs
 D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\Views\PlotView.baml
+D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\Views\DbcSendView.baml
+D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\Views\DbcSendView.g.cs
+D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\Views\Dialogs\ColorPickerDialog.baml
+D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\Views\Dialogs\ColorPickerDialog.g.cs

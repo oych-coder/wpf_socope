@@ -76,7 +76,8 @@
 
         <Grid>
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="{Binding IsSignalListVisible, Converter={StaticResource BoolToGridLengthConverter}, ConverterParameter=320}" />
+                <ColumnDefinition Width="{Binding SignalListWidth}" MinWidth="0" />
+                <ColumnDefinition Width="{Binding SignalListSplitterWidth}" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
@@ -84,21 +85,9 @@
             <Border Grid.Column="0" Background="{StaticResource BrushPanelBackground}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top" Text="信号列表" FontWeight="SemiBold" Margin="10,8" />
-                    <Border DockPanel.Dock="Top" Background="#F0F3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,1,0,1">
-                        <Grid Height="26">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="26" />
-                                <ColumnDefinition Width="28" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="90" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="2" Text="名称" VerticalAlignment="Center" Margin="6,0" />
-                            <TextBlock Grid.Column="3" Text="值" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,6,0" />
-                        </Grid>
-                    </Border>
-                    <ListBox Margin="6" ItemsSource="{Binding Signals}" BorderThickness="0" SelectionMode="Single">
-                        <ListBox.ItemContainerStyle>
-                            <Style TargetType="ListBoxItem">
+                    <ListView Margin="6" ItemsSource="{Binding Signals}" BorderThickness="0" SelectionMode="Single" FontSize="11">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem">
                                 <Setter Property="Padding" Value="2" />
                                 <Setter Property="Margin" Value="0,1" />
                                 <Setter Property="Background" Value="Transparent" />
@@ -113,44 +102,42 @@
                                     </Trigger>
                                 </Style.Triggers>
                             </Style>
-                        </ListBox.ItemContainerStyle>
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Margin="0,2" Height="26">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="26" />
-                                        <ColumnDefinition Width="28" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="90" />
-                                    </Grid.ColumnDefinitions>
-                                    <CheckBox Grid.Column="0" IsChecked="{Binding IsVisible}" VerticalAlignment="Center" HorizontalAlignment="Center" />
-                                    <Button Grid.Column="1" Style="{StaticResource ColorSwatchButton}" Background="{Binding Color}" ToolTip="切换颜色" behaviors:ContextMenuBehavior.OpenOnLeftClick="True">
-                                        <Button.ContextMenu>
-                                            <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                                                <MenuItem Header="默认" Command="{Binding DataContext.SelectSignalColorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource SignalColorCommandParameterConverter}, ConverterParameter={StaticResource BrushSignalBlue}}" />
-                                                <MenuItem Header="红" Command="{Binding DataContext.SelectSignalColorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource SignalColorCommandParameterConverter}, ConverterParameter={StaticResource BrushSignalRed}}" />
-                                                <MenuItem Header="绿" Command="{Binding DataContext.SelectSignalColorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource SignalColorCommandParameterConverter}, ConverterParameter={StaticResource BrushSignalGreen}}" />
-                                                <MenuItem Header="橙" Command="{Binding DataContext.SelectSignalColorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource SignalColorCommandParameterConverter}, ConverterParameter={StaticResource BrushSignalOrange}}" />
-                                                <MenuItem Header="紫" Command="{Binding DataContext.SelectSignalColorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource SignalColorCommandParameterConverter}, ConverterParameter={StaticResource BrushSignalPurple}}" />
-                                                <MenuItem Header="青" Command="{Binding DataContext.SelectSignalColorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource SignalColorCommandParameterConverter}, ConverterParameter={StaticResource BrushSignalCyan}}" />
-                                                <MenuItem Header="灰" Command="{Binding DataContext.SelectSignalColorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource SignalColorCommandParameterConverter}, ConverterParameter={StaticResource BrushSignalGray}}" />
-                                            </ContextMenu>
-                                        </Button.ContextMenu>
-                                    </Button>
-                                    <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" Margin="6,0" />
-                                    <TextBlock Grid.Column="3" Text="{Binding Value}" VerticalAlignment="Center" Foreground="#1E2329" HorizontalAlignment="Right" Margin="0,0,6,0" />
-                                </Grid>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
+                        </ListView.ItemContainerStyle>
+                        <ListView.View>
+                            <GridView AllowsColumnReorder="False">
+                                <GridViewColumn Width="260">
+                                    <GridViewColumn.Header>
+                                        <TextBlock Text="名称" Margin="34,0,0,0" />
+                                    </GridViewColumn.Header>
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="22" />
+                                                    <ColumnDefinition Width="22" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <CheckBox Grid.Column="0" IsChecked="{Binding IsVisible}" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                                                <Button Grid.Column="1" Style="{StaticResource ColorSwatchButton}" Background="{Binding Color}" ToolTip="选择颜色" Command="{Binding DataContext.SelectSignalColorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" Margin="6,0,0,0" TextTrimming="CharacterEllipsis" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                                <GridViewColumn Header="值" Width="90" DisplayMemberBinding="{Binding Value}" />
+                            </GridView>
+                        </ListView.View>
+                    </ListView>
                 </DockPanel>
             </Border>
 
-            <Border Grid.Column="1" Background="#E1E6ED" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0">
-                <ToggleButton Width="20" Height="80" VerticalAlignment="Center" Content="&lt;&lt;" IsChecked="{Binding IsSignalListVisible}" Command="{Binding ToggleSignalListCommand}" ToolTip="隐藏/显示" />
+            <GridSplitter Grid.Column="1" Width="3" Background="#E1E6ED" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext" />
+
+            <Border Grid.Column="2" Background="#E1E6ED" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0">
+                <ToggleButton Width="12" Height="64" VerticalAlignment="Center" Content="&lt;&lt;" Command="{Binding ToggleSignalListCommand}" ToolTip="隐藏/显示" />
             </Border>
 
-            <TabControl Grid.Column="2">
+            <TabControl Grid.Column="3">
                 <TabItem Header="Plot">
                     <views:PlotView DataContext="{Binding PlotViewModel}" />
                 </TabItem>
@@ -159,6 +146,9 @@
                 </TabItem>
                 <TabItem Header="Replay">
                     <views:ReplayView DataContext="{Binding ReplayViewModel}" />
+                </TabItem>
+                <TabItem Header="DBC发送">
+                    <views:DbcSendView DataContext="{Binding DbcSendViewModel}" />
                 </TabItem>
             </TabControl>
         </Grid>

@@ -33,21 +33,6 @@
 
         <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
             <ListView ItemsSource="{Binding ReplayFiles}" BorderThickness="0">
-                <ListView.Resources>
-                    <Style TargetType="GridViewColumnHeader">
-                        <Setter Property="Background" Value="#F0F3F8" />
-                        <Setter Property="BorderBrush" Value="{StaticResource BrushBorder}" />
-                        <Setter Property="BorderThickness" Value="0,0,1,1" />
-                        <Setter Property="Padding" Value="6,4" />
-                        <Setter Property="HorizontalContentAlignment" Value="Left" />
-                    </Style>
-                    <Style TargetType="ListViewItem">
-                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                        <Setter Property="BorderBrush" Value="{StaticResource BrushBorder}" />
-                        <Setter Property="BorderThickness" Value="0,0,0,1" />
-                        <Setter Property="Padding" Value="0" />
-                    </Style>
-                </ListView.Resources>
                 <ListView.View>
                     <GridView AllowsColumnReorder="False">
                         <GridViewColumn Width="230">
@@ -56,51 +41,17 @@
                             </GridViewColumn.Header>
                             <GridViewColumn.CellTemplate>
                                 <DataTemplate>
-                                    <Border BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0" Padding="6,0">
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                            <TextBlock Text="{Binding FileName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
-                                    </Border>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                        <TextBlock Text="{Binding FileName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
                                 </DataTemplate>
                             </GridViewColumn.CellTemplate>
                         </GridViewColumn>
-                        <GridViewColumn Header="起始时间" Width="150">
-                            <GridViewColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Border BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0" Padding="6,0">
-                                        <TextBlock Text="{Binding StartTime}" VerticalAlignment="Center" />
-                                    </Border>
-                                </DataTemplate>
-                            </GridViewColumn.CellTemplate>
-                        </GridViewColumn>
-                        <GridViewColumn Header="结束时间" Width="150">
-                            <GridViewColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Border BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0" Padding="6,0">
-                                        <TextBlock Text="{Binding EndTime}" VerticalAlignment="Center" />
-                                    </Border>
-                                </DataTemplate>
-                            </GridViewColumn.CellTemplate>
-                        </GridViewColumn>
-                        <GridViewColumn Header="发送状态" Width="90">
-                            <GridViewColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Border BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0" Padding="6,0">
-                                        <TextBlock Text="{Binding SendStatus}" VerticalAlignment="Center" />
-                                    </Border>
-                                </DataTemplate>
-                            </GridViewColumn.CellTemplate>
-                        </GridViewColumn>
-                        <GridViewColumn Header="文件路径" Width="360">
-                            <GridViewColumn.CellTemplate>
-                                <DataTemplate>
-                                    <Border BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0" Padding="6,0">
-                                        <TextBlock Text="{Binding FilePath}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                    </Border>
-                                </DataTemplate>
-                            </GridViewColumn.CellTemplate>
-                        </GridViewColumn>
+                        <GridViewColumn Header="起始时间" Width="150" DisplayMemberBinding="{Binding StartTime}" />
+                        <GridViewColumn Header="结束时间" Width="150" DisplayMemberBinding="{Binding EndTime}" />
+                        <GridViewColumn Header="发送状态" Width="90" DisplayMemberBinding="{Binding SendStatus}" />
+                        <GridViewColumn Header="文件路径" Width="360" DisplayMemberBinding="{Binding FilePath}" />
                     </GridView>
                 </ListView.View>
             </ListView>
