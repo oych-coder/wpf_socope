@@ -1,0 +1,23 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v8.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v8.0": {
+      "serial_scope_wpf/1.0.0": {
+        "runtime": {
+          "serial_scope_wpf.dll": {}
+        }
+      }
+    }
+  },
+  "libraries": {
+    "serial_scope_wpf/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}
