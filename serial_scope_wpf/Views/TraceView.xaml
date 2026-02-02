@@ -1,0 +1,95 @@
+<UserControl x:Class="serial_scope_wpf.Views.TraceView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d">
+    <Grid Margin="6">
+        <Border Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
+            <ListView ItemsSource="{Binding TraceEntries}" BorderThickness="0">
+                <ListView.Resources>
+                    <Style TargetType="GridViewColumnHeader">
+                        <Setter Property="Background" Value="#F0F3F8" />
+                        <Setter Property="BorderBrush" Value="{StaticResource BrushBorder}" />
+                        <Setter Property="BorderThickness" Value="0,0,1,1" />
+                        <Setter Property="Padding" Value="6,4" />
+                        <Setter Property="HorizontalContentAlignment" Value="Left" />
+                    </Style>
+                    <Style TargetType="ListViewItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="BorderBrush" Value="{StaticResource BrushBorder}" />
+                        <Setter Property="BorderThickness" Value="0,0,0,1" />
+                        <Setter Property="Padding" Value="0" />
+                    </Style>
+                </ListView.Resources>
+                <ListView.View>
+                    <GridView AllowsColumnReorder="False">
+                        <GridViewColumn Header="序号" Width="60">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0" Padding="6,0">
+                                        <TextBlock Text="{Binding Index}" VerticalAlignment="Center" />
+                                    </Border>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        <GridViewColumn Header="时间标识" Width="110">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0" Padding="6,0">
+                                        <TextBlock Text="{Binding TimeStamp}" VerticalAlignment="Center" />
+                                    </Border>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        <GridViewColumn Header="串口号" Width="80">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0" Padding="6,0">
+                                        <TextBlock Text="{Binding Channel}" VerticalAlignment="Center" />
+                                    </Border>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        <GridViewColumn Header="帧ID" Width="90">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0" Padding="6,0">
+                                        <TextBlock Text="{Binding FrameId}" VerticalAlignment="Center" />
+                                    </Border>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        <GridViewColumn Header="方向" Width="70">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0" Padding="6,0">
+                                        <TextBlock Text="{Binding Direction}" VerticalAlignment="Center" />
+                                    </Border>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        <GridViewColumn Header="长度" Width="60">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0" Padding="6,0">
+                                        <TextBlock Text="{Binding Length}" VerticalAlignment="Center" />
+                                    </Border>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        <GridViewColumn Header="数据" Width="360">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0" Padding="6,0">
+                                        <TextBlock Text="{Binding Data}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    </Border>
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                    </GridView>
+                </ListView.View>
+            </ListView>
+        </Border>
+    </Grid>
+</UserControl>

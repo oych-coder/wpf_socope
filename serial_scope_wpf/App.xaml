@@ -1,9 +1,104 @@
-﻿<Application x:Class="serial_scope_wpf.App"
+<Application x:Class="serial_scope_wpf.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="clr-namespace:serial_scope_wpf"
-             StartupUri="MainWindow.xaml">
+             xmlns:converters="clr-namespace:serial_scope_wpf.Converters"
+             StartupUri="Views/MainWindow.xaml">
     <Application.Resources>
-         
+        <converters:BoolToGridLengthConverter x:Key="BoolToGridLengthConverter" ExpandedWidth="240" CollapsedWidth="0" />
+        <converters:SignalColorCommandParameterConverter x:Key="SignalColorCommandParameterConverter" />
+
+        <SolidColorBrush x:Key="BrushAppBackground" Color="#E9EDF2" />
+        <SolidColorBrush x:Key="BrushPanelBackground" Color="#F6F7FA" />
+        <SolidColorBrush x:Key="BrushGridLine" Color="#D0D6DE" />
+        <SolidColorBrush x:Key="BrushGridLineMajor" Color="#B8C0CC" />
+        <SolidColorBrush x:Key="BrushTextPrimary" Color="#1E2329" />
+        <SolidColorBrush x:Key="BrushBorder" Color="#A8B1BD" />
+        <SolidColorBrush x:Key="BrushAccent" Color="#4A78B5" />
+        <SolidColorBrush x:Key="BrushSignalBlue" Color="#4A78B5" />
+        <SolidColorBrush x:Key="BrushSignalRed" Color="#C43C3C" />
+        <SolidColorBrush x:Key="BrushSignalGreen" Color="#2E8B57" />
+        <SolidColorBrush x:Key="BrushSignalOrange" Color="#D18B00" />
+        <SolidColorBrush x:Key="BrushSignalPurple" Color="#6B4FA2" />
+        <SolidColorBrush x:Key="BrushSignalCyan" Color="#1B8AA5" />
+        <SolidColorBrush x:Key="BrushSignalGray" Color="#3B3F45" />
+
+        <Style x:Key="ColorSwatchButton" TargetType="Button">
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Height" Value="18" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="4,0" />
+            <Setter Property="BorderBrush" Value="{StaticResource BrushBorder}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Background" Value="#4A78B5" />
+        </Style>
+
+        <Style x:Key="SignalColorOptionButton" TargetType="Button">
+            <Setter Property="Width" Value="20" />
+            <Setter Property="Height" Value="20" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="4" />
+            <Setter Property="BorderBrush" Value="{StaticResource BrushBorder}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+
+        <Style TargetType="Window">
+            <Setter Property="Background" Value="{StaticResource BrushAppBackground}" />
+            <Setter Property="FontFamily" Value="Segoe UI" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+
+        <Style TargetType="Button">
+            <Setter Property="Margin" Value="4,0" />
+            <Setter Property="Padding" Value="8,4" />
+            <Setter Property="Background" Value="#F0F2F5" />
+            <Setter Property="BorderBrush" Value="{StaticResource BrushBorder}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+
+        <Style x:Key="ToolIconButton" TargetType="Button">
+            <Setter Property="Margin" Value="2,0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Background" Value="#F7F9FC" />
+            <Setter Property="BorderBrush" Value="{StaticResource BrushBorder}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="14" />
+        </Style>
+
+        <Style TargetType="ToggleButton">
+            <Setter Property="Margin" Value="4,0" />
+            <Setter Property="Padding" Value="6,4" />
+            <Setter Property="Background" Value="#F0F2F5" />
+            <Setter Property="BorderBrush" Value="{StaticResource BrushBorder}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+
+        <Style TargetType="TabControl">
+            <Setter Property="Margin" Value="8" />
+        </Style>
+
+        <Style TargetType="TabItem">
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="Margin" Value="2,0" />
+        </Style>
+
+        <Style TargetType="TextBox">
+            <Setter Property="Margin" Value="4,0" />
+            <Setter Property="Padding" Value="6,3" />
+            <Setter Property="BorderBrush" Value="{StaticResource BrushBorder}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+
+        <Style TargetType="ComboBox">
+            <Setter Property="Margin" Value="4,0" />
+            <Setter Property="Padding" Value="6,3" />
+        </Style>
+
+        <Style TargetType="StatusBar">
+            <Setter Property="Background" Value="#E1E6ED" />
+        </Style>
     </Application.Resources>
 </Application>

@@ -1,0 +1,81 @@
+using System.Windows.Media;
+using serial_scope_wpf.Models;
+using serial_scope_wpf.ViewModels.Base;
+
+namespace serial_scope_wpf.ViewModels
+{
+    public sealed class SignalItemViewModel : ObservableObject
+    {
+        private readonly SignalItem _model;
+
+        public SignalItemViewModel(SignalItem model)
+        {
+            _model = model;
+        }
+
+        public bool IsVisible
+        {
+            get => _model.IsVisible;
+            set
+            {
+                if (_model.IsVisible != value)
+                {
+                    _model.IsVisible = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public Brush Color
+        {
+            get => _model.Color;
+            set
+            {
+                if (_model.Color != value)
+                {
+                    _model.Color = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public string Name
+        {
+            get => _model.Name;
+            set
+            {
+                if (_model.Name != value)
+                {
+                    _model.Name = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public string Unit
+        {
+            get => _model.Unit;
+            set
+            {
+                if (_model.Unit != value)
+                {
+                    _model.Unit = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public string Value
+        {
+            get => _model.Value;
+            set
+            {
+                if (_model.Value != value)
+                {
+                    _model.Value = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,166 @@
+<Window x:Class="serial_scope_wpf.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:serial_scope_wpf.Views"
+        xmlns:controls="clr-namespace:serial_scope_wpf.Controls"
+        xmlns:views="clr-namespace:serial_scope_wpf.Views"
+        xmlns:behaviors="clr-namespace:serial_scope_wpf.Behaviors"
+        mc:Ignorable="d"
+        Title="Serial Scope" Height="720" Width="1200">
+    <DockPanel>
+        <DockPanel DockPanel.Dock="Top" LastChildFill="True">
+            <Menu DockPanel.Dock="Top" Background="#F0F2F5" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,0,1">
+                <MenuItem Header="文件">
+                    <MenuItem Header="新建" />
+                    <MenuItem Header="打开" />
+                    <MenuItem Header="保存" />
+                    <Separator />
+                    <MenuItem Header="退出" />
+                </MenuItem>
+                <MenuItem Header="视图">
+                    <MenuItem Header="显示网格" IsCheckable="True" IsChecked="True" />
+                    <MenuItem Header="点/线" IsCheckable="True" IsChecked="True" />
+                </MenuItem>
+                <MenuItem Header="工具">
+                    <MenuItem Header="设置" />
+                    <MenuItem Header="日志回放" />
+                </MenuItem>
+                <MenuItem Header="帮助">
+                    <MenuItem Header="关于" />
+                </MenuItem>
+            </Menu>
+
+            <Border Background="#E1E6ED" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,0,1">
+                <ToolBar Padding="4">
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A5;" ToolTip="新建" />
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE838;" ToolTip="打开" />
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE74E;" ToolTip="保存" />
+                    <Separator />
+
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE768;" ToolTip="开始" />
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE769;" ToolTip="暂停" />
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE71A;" ToolTip="停止" />
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE74F;" ToolTip="清空" />
+                    <Separator />
+
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE8AB;" ToolTip="放大" />
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE8AC;" ToolTip="缩小" />
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A3;" ToolTip="适配" />
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A1;" ToolTip="左移" />
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A0;" ToolTip="右移" />
+                    <Separator />
+
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE7C1;" ToolTip="单光标" />
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE7C2;" ToolTip="双光标" />
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE8B3;" ToolTip="测时" />
+                    <Separator />
+
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE9F9;" ToolTip="网格" />
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE8D4;" ToolTip="点/线" />
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A7;" ToolTip="显示设置" />
+                </ToolBar>
+            </Border>
+        </DockPanel>
+
+        <StatusBar DockPanel.Dock="Bottom">
+            <StatusBarItem Content="COM3 已连接" />
+            <Separator />
+            <StatusBarItem Content="帧率: 50 Hz" />
+            <Separator />
+            <StatusBarItem Content="当前时间: 2026-02-03 12:00:00.000" />
+            <Separator />
+            <StatusBarItem Content="Δt: 12.340 ms" />
+        </StatusBar>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="{Binding IsSignalListVisible, Converter={StaticResource BoolToGridLengthConverter}, ConverterParameter=320}" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Background="{StaticResource BrushPanelBackground}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="信号列表" FontWeight="SemiBold" Margin="10,8" />
+                    <Border DockPanel.Dock="Top" Background="#F0F3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,1,0,1">
+                        <Grid Height="26">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="26" />
+                                <ColumnDefinition Width="28" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="90" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="2" Text="名称" VerticalAlignment="Center" Margin="6,0" />
+                            <TextBlock Grid.Column="3" Text="值" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,6,0" />
+                        </Grid>
+                    </Border>
+                    <ListBox Margin="6" ItemsSource="{Binding Signals}" BorderThickness="0" SelectionMode="Single">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Padding" Value="2" />
+                                <Setter Property="Margin" Value="0,1" />
+                                <Setter Property="Background" Value="Transparent" />
+                                <Setter Property="BorderThickness" Value="1" />
+                                <Setter Property="BorderBrush" Value="Transparent" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="VerticalContentAlignment" Value="Center" />
+                                <Style.Triggers>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter Property="Background" Value="#DCEBFF" />
+                                        <Setter Property="BorderBrush" Value="#4A78B5" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,2" Height="26">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="26" />
+                                        <ColumnDefinition Width="28" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="90" />
+                                    </Grid.ColumnDefinitions>
+                                    <CheckBox Grid.Column="0" IsChecked="{Binding IsVisible}" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                                    <Button Grid.Column="1" Style="{StaticResource ColorSwatchButton}" Background="{Binding Color}" ToolTip="切换颜色" behaviors:ContextMenuBehavior.OpenOnLeftClick="True">
+                                        <Button.ContextMenu>
+                                            <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                                <MenuItem Header="默认" Command="{Binding DataContext.SelectSignalColorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource SignalColorCommandParameterConverter}, ConverterParameter={StaticResource BrushSignalBlue}}" />
+                                                <MenuItem Header="红" Command="{Binding DataContext.SelectSignalColorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource SignalColorCommandParameterConverter}, ConverterParameter={StaticResource BrushSignalRed}}" />
+                                                <MenuItem Header="绿" Command="{Binding DataContext.SelectSignalColorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource SignalColorCommandParameterConverter}, ConverterParameter={StaticResource BrushSignalGreen}}" />
+                                                <MenuItem Header="橙" Command="{Binding DataContext.SelectSignalColorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource SignalColorCommandParameterConverter}, ConverterParameter={StaticResource BrushSignalOrange}}" />
+                                                <MenuItem Header="紫" Command="{Binding DataContext.SelectSignalColorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource SignalColorCommandParameterConverter}, ConverterParameter={StaticResource BrushSignalPurple}}" />
+                                                <MenuItem Header="青" Command="{Binding DataContext.SelectSignalColorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource SignalColorCommandParameterConverter}, ConverterParameter={StaticResource BrushSignalCyan}}" />
+                                                <MenuItem Header="灰" Command="{Binding DataContext.SelectSignalColorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}, Converter={StaticResource SignalColorCommandParameterConverter}, ConverterParameter={StaticResource BrushSignalGray}}" />
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                    </Button>
+                                    <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" Margin="6,0" />
+                                    <TextBlock Grid.Column="3" Text="{Binding Value}" VerticalAlignment="Center" Foreground="#1E2329" HorizontalAlignment="Right" Margin="0,0,6,0" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <Border Grid.Column="1" Background="#E1E6ED" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0">
+                <ToggleButton Width="20" Height="80" VerticalAlignment="Center" Content="&lt;&lt;" IsChecked="{Binding IsSignalListVisible}" Command="{Binding ToggleSignalListCommand}" ToolTip="隐藏/显示" />
+            </Border>
+
+            <TabControl Grid.Column="2">
+                <TabItem Header="Plot">
+                    <views:PlotView DataContext="{Binding PlotViewModel}" />
+                </TabItem>
+                <TabItem Header="Trace">
+                    <views:TraceView DataContext="{Binding TraceViewModel}" />
+                </TabItem>
+                <TabItem Header="Replay">
+                    <views:ReplayView DataContext="{Binding ReplayViewModel}" />
+                </TabItem>
+            </TabControl>
+        </Grid>
+    </DockPanel>
+</Window>
