@@ -3,7 +3,6 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:hc="https://handyorg.github.io/handycontrol"
         mc:Ignorable="d"
         Title="选择颜色" Height="420" Width="520" WindowStartupLocation="CenterOwner">
     <Grid Margin="12">
@@ -11,7 +10,6 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <hc:ColorPicker x:Name="Picker" SelectedBrush="{Binding SelectedBrush, Mode=TwoWay}" />
         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
             <Button Width="80" Content="确定" IsDefault="True" Click="OnOkClick" />
             <Button Width="80" Content="取消" Margin="8,0,0,0" IsCancel="True" />

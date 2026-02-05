@@ -13,7 +13,4 @@
     <SourceRoot Include="C:\Users\ChadOu\.nuget\packages\" />
     <SourceRoot Include="C:\Program Files (x86)\Microsoft Visual Studio\Shared\NuGetPackages\" />
   </ItemGroup>
-  <PropertyGroup Condition=" '$(ExcludeRestorePackageImports)' != 'true' ">
-    <PkgHandyControl Condition=" '$(PkgHandyControl)' == '' ">C:\Users\ChadOu\.nuget\packages\handycontrol\3.5.1</PkgHandyControl>
-  </PropertyGroup>
 </Project>

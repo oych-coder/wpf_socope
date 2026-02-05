@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("serial_scope_wpf")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+0d3f1b812a6c915205f2dab8484f07ae4431a2ba")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+4cb44c4d0022ae6f8b5d799d808780273bd3e681")]
 [assembly: System.Reflection.AssemblyProductAttribute("serial_scope_wpf")]
 [assembly: System.Reflection.AssemblyTitleAttribute("serial_scope_wpf")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

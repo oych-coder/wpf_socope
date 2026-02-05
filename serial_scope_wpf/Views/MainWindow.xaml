@@ -147,7 +147,7 @@
                 <TabItem Header="Replay">
                     <views:ReplayView DataContext="{Binding ReplayViewModel}" />
                 </TabItem>
-                <TabItem Header="DBC发送">
+                <TabItem Header="Send">
                     <views:DbcSendView DataContext="{Binding DbcSendViewModel}" />
                 </TabItem>
             </TabControl>

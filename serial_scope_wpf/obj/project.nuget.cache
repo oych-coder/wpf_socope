@@ -1,10 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "dL+7SpB97lI=",
+  "dgSpecHash": "rPg6oquGYhA=",
   "success": true,
   "projectFilePath": "D:\\Project\\DIY_Project\\02_serialOscilloscope\\serial_scope\\serial_scope_wpf\\serial_scope_wpf.csproj",
-  "expectedPackageFiles": [
-    "C:\\Users\\ChadOu\\.nuget\\packages\\handycontrol\\3.5.1\\handycontrol.3.5.1.nupkg.sha512"
-  ],
+  "expectedPackageFiles": [],
   "logs": []
 }

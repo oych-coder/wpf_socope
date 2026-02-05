@@ -6,11 +6,6 @@
              StartupUri="Views/MainWindow.xaml">
     <Application.Resources>
         <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="pack://application:,,,/HandyControl;component/Themes/SkinDefault.xaml" />
-                <ResourceDictionary Source="pack://application:,,,/HandyControl;component/Themes/Theme.xaml" />
-            </ResourceDictionary.MergedDictionaries>
-
             <converters:BoolToGridLengthConverter x:Key="BoolToGridLengthConverter" ExpandedWidth="240" CollapsedWidth="0" />
 
             <SolidColorBrush x:Key="BrushAppBackground" Color="#E9EDF2" />
