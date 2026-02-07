@@ -118,7 +118,7 @@
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
                                                 <CheckBox Grid.Column="0" IsChecked="{Binding IsVisible}" VerticalAlignment="Center" HorizontalAlignment="Center" />
-                                                <Button Grid.Column="1" Style="{StaticResource ColorSwatchButton}" Background="{Binding Color}" ToolTip="选择颜色" Command="{Binding DataContext.SelectSignalColorCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding}" />
+                                                <Border Grid.Column="1" Width="14" Height="14" Background="{Binding Color}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" Margin="6,0,0,0" TextTrimming="CharacterEllipsis" />
                                             </Grid>
                                         </DataTemplate>

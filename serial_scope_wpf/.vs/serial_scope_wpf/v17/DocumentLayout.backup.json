@@ -1,12 +1,7 @@
 {
   "Version": 1,
   "WorkspaceRootPath": "D:\\Project\\DIY_Project\\02_serialOscilloscope\\serial_scope\\serial_scope_wpf\\",
-  "Documents": [
-    {
-      "AbsoluteMoniker": "D:0:0:{66B44AB5-6F98-4273-A85E-9FE74D3236C8}|serial_scope_wpf.csproj|d:\\project\\diy_project\\02_serialoscilloscope\\serial_scope\\serial_scope_wpf\\views\\dialogs\\colorpickerdialog.xaml||{F11ACC28-31D1-4C80-A34B-F4E09D3D753C}",
-      "RelativeMoniker": "D:0:0:{66B44AB5-6F98-4273-A85E-9FE74D3236C8}|serial_scope_wpf.csproj|solutionrelative:views\\dialogs\\colorpickerdialog.xaml||{F11ACC28-31D1-4C80-A34B-F4E09D3D753C}"
-    }
-  ],
+  "Documents": [],
   "DocumentGroupContainers": [
     {
       "Orientation": 0,
@@ -14,23 +9,11 @@
       "DocumentGroups": [
         {
           "DockedWidth": 200,
-          "SelectedChildIndex": 1,
+          "SelectedChildIndex": -1,
           "Children": [
             {
               "$type": "Bookmark",
               "Name": "ST:128:0:{116d2292-e37d-41cd-a077-ebacac4c8cc4}"
-            },
-            {
-              "$type": "Document",
-              "DocumentIndex": 0,
-              "Title": "ColorPickerDialog.xaml",
-              "DocumentMoniker": "D:\\Project\\DIY_Project\\02_serialOscilloscope\\serial_scope\\serial_scope_wpf\\Views\\Dialogs\\ColorPickerDialog.xaml",
-              "RelativeDocumentMoniker": "Views\\Dialogs\\ColorPickerDialog.xaml",
-              "ToolTip": "D:\\Project\\DIY_Project\\02_serialOscilloscope\\serial_scope\\serial_scope_wpf\\Views\\Dialogs\\ColorPickerDialog.xaml",
-              "RelativeToolTip": "Views\\Dialogs\\ColorPickerDialog.xaml",
-              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.003549|",
-              "WhenOpened": "2026-02-05T16:44:41.81Z",
-              "EditorCaption": ""
             }
           ]
         }

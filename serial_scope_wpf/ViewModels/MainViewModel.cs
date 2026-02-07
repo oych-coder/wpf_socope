@@ -22,8 +22,6 @@ namespace serial_scope_wpf.ViewModels
         public ObservableCollection<ReplayFileViewModel> ReplayFiles { get; } = new ObservableCollection<ReplayFileViewModel>();
 
         public RelayCommand ToggleSignalListCommand { get; }
-        public RelayCommand SelectSignalColorCommand { get; }
-
         public PlotViewModel PlotViewModel { get; }
         public TraceViewModel TraceViewModel { get; }
         public ReplayViewModel ReplayViewModel { get; }
@@ -32,7 +30,6 @@ namespace serial_scope_wpf.ViewModels
         public MainViewModel()
         {
             ToggleSignalListCommand = new RelayCommand(_ => ToggleSignalList());
-            SelectSignalColorCommand = new RelayCommand(OnSelectSignalColor);
 
             LoadSignals();
             LoadTraceEntries();
@@ -42,6 +39,18 @@ namespace serial_scope_wpf.ViewModels
             TraceViewModel = new TraceViewModel(TraceEntries);
             ReplayViewModel = new ReplayViewModel(ReplayFiles);
             DbcSendViewModel = new DbcSendViewModel();
+
+            ApplySignalPalette();
+            foreach (var signal in Signals)
+            {
+                signal.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName == nameof(signal.IsVisible))
+                    {
+                        ApplySignalPalette();
+                    }
+                };
+            }
         }
 
         public bool IsSignalListVisible
@@ -76,7 +85,31 @@ namespace serial_scope_wpf.ViewModels
 
         private void LoadSignals()
         {
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_AdvSts", Value = "active", Color = Brushes.Purple }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_AdvSts", Value = "active" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_ScanSts", Value = "active" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_Connected_1", Value = "no active" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_BLE_Polling_RSSI", Value = "-254" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_Connected_2", Value = "--" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_Connected_3", Value = "--" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_HeartBeat", Value = "--" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_IndicateEnable_1", Value = "--" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_IndicateEnable_2", Value = "--" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_IndicateEnable_3", Value = "--" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_Role_1", Value = "--" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_Role_2", Value = "--" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_Role_3", Value = "--" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_SwVer", Value = "--" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_UserRstRsn", Value = "90" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_TBOX_CDCU_RTCDate_Hour", Value = "10" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_TBOX_CDCU_RTCDate_Minute", Value = "18" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_TBOX_CDCU_RTCDate_Second", Value = "23" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_BLE_RSSI_KEY2", Value = "--" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_BLE_RSSI_KEY3", Value = "--" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_RstCntr", Value = "1" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MMCU_RstBleCntr", Value = "0" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MMCU_RstBleRsn", Value = "0" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MMCU_RstSource", Value = "6" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MMCU_SelfRstRsn", Value = "0" }));
         }
 
         private void LoadTraceEntries()
@@ -105,15 +138,23 @@ namespace serial_scope_wpf.ViewModels
             }));
         }
 
-        private void OnSelectSignalColor(object? parameter)
+        private void ApplySignalPalette()
         {
-            if (parameter is SignalItemViewModel signal)
+            var palette = new ColorPaletteService().GetDefaultPalette();
+            var index = 0;
+            foreach (var signal in Signals)
             {
-                var picker = new ColorPickerService();
-                var selected = picker.ShowPicker(signal.Color);
-                if (selected != null)
+                if (signal.IsVisible)
                 {
-                    signal.Color = selected;
+                    if (index < palette.Length)
+                    {
+                        signal.Color = palette[index];
+                    }
+                    index++;
+                }
+                else
+                {
+                    signal.Color = Brushes.LightGray;
                 }
             }
         }
