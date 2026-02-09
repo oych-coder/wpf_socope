@@ -8,7 +8,7 @@
         xmlns:views="clr-namespace:serial_scope_wpf.Views"
         xmlns:behaviors="clr-namespace:serial_scope_wpf.Behaviors"
         mc:Ignorable="d"
-        Title="Serial Scope" Height="720" Width="1200">
+        Title="Serial Scope" Height="720" Width="1200" Icon="/Resources/Icons/app.ico">
     <DockPanel>
         <DockPanel DockPanel.Dock="Top" LastChildFill="True">
             <Menu DockPanel.Dock="Top" Background="#F0F2F5" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,0,1">

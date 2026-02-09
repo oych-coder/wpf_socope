@@ -28,3 +28,9 @@ D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\D
 D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\serial_scope_wpf.pdb
 D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\serial_scope_wpf.genruntimeconfig.cache
 D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\ref\serial_scope_wpf.dll
+D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\bin\Debug\net8.0-windows\appsettings.json
+D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\bin\Debug\net8.0-windows\serial_scope_wpf.dll.manifest
+D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\bin\Debug\net8.0-windows\serial_scope_wpf.application
+D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\serial_scope_wpf_Content.g.cs
+D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\serial_scope_wpf.dll.manifest
+D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\serial_scope_wpf.application
