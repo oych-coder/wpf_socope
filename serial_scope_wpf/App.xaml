@@ -72,6 +72,19 @@
                 <Setter Property="FontSize" Value="14" />
             </Style>
 
+            <!-- ToggleButton 版工具栏图标按钮 -->
+            <Style x:Key="ToolIconToggleButton" TargetType="ToggleButton">
+                <Setter Property="Margin" Value="2,0" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Width" Value="26" />
+                <Setter Property="Height" Value="26" />
+                <Setter Property="Background" Value="#F7F9FC" />
+                <Setter Property="BorderBrush" Value="{StaticResource BrushBorder}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+                <Setter Property="FontSize" Value="14" />
+            </Style>
+
             <Style TargetType="ToggleButton">
                 <Setter Property="Margin" Value="4,0" />
                 <Setter Property="Padding" Value="6,4" />

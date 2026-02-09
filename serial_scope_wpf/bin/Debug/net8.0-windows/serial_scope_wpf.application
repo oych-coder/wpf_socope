@@ -13,14 +13,14 @@
     <framework targetVersion="4.5" profile="Full" supportedRuntime="4.0.30319" />
   </compatibleFrameworks>
   <dependency>
-    <dependentAssembly dependencyType="install" codebase="serial_scope_wpf.dll.manifest" size="4762">
+    <dependentAssembly dependencyType="install" codebase="serial_scope_wpf.dll.manifest" size="4763">
       <assemblyIdentity name="serial_scope_wpf.exe" version="1.0.0.0" publicKeyToken="0000000000000000" language="neutral" processorArchitecture="msil" type="win32" />
       <hash>
         <dsig:Transforms>
           <dsig:Transform Algorithm="urn:schemas-microsoft-com:HashTransforms.Identity" />
         </dsig:Transforms>
         <dsig:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha256" />
-        <dsig:DigestValue>pCQA9CrlfhiYtbiQRqlpLFg/Lghp6nwpeefebxYVSBM=</dsig:DigestValue>
+        <dsig:DigestValue>tv//B/5SA8B11dPCqyQjZXjh+XAryMPBu5ju5oDYjUc=</dsig:DigestValue>
       </hash>
     </dependentAssembly>
   </dependency>

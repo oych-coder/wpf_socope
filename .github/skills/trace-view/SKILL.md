@@ -1,0 +1,108 @@
+---
+name: trace-view
+description: 处理 Trace 实时数据显示功能。当用户涉及 Trace 表格、数据高亮、褪色、时间戳显示时使用此技能。
+---
+
+# 技能：Trace 实时显示（类 CANoe Trace）
+
+## Trace 表格列定义
+
+| 列 | 宽度 | 说明 |
+|----|------|------|
+| 时间戳 | 120px | 相对时间或绝对时间 |
+| 串口通道号 | 60px | COM1, COM2 等 |
+| 帧ID | 60px | 0x03, 0xFF 等 |
+| 帧名称 | 120px | BLE_Status 等 |
+| 帧长度 | 50px | 字节数 |
+| 方向 | 50px | Rx（红色）/ Tx（蓝色） |
+| 帧内容 | * | Hex 数据，等宽字体 Consolas |
+| 校验状态 | 60px | ✅OK / ❌Error |
+
+## 时间戳格式
+
+### 相对时间模式
+- 从开始采集/回放起的相对时间
+- 格式：`0.000000`（秒，6位小数，微秒精度）
+- 示例：0.000000, 0.125000, 1.500000
+
+### 绝对时间模式（RTC 时间）
+- 实际时钟时间
+- 格式：`HH:mm:ss.fff`
+- 示例：15:42:35.216
+
+### 切换
+- 工具栏或右键菜单切换相对/绝对时间
+
+## 高亮变化效果（核心功能，类 CANoe）
+
+### 原理
+当同一帧ID的新数据到来时，与上一次数据对比：
+- **变化的字节**：高亮显示（背景色突变）
+- **未变化的字节**：逐渐褪色（从高亮色渐变回底色）
+
+### 实现规则
+```
+新数据到来
+  ↓
+对比每个字节与上次同帧ID的数据
+  ↓
+变化的字节 → 设置高亮背景色（黄色 #FFFF00，透明度 1.0）
+未变化的字节 → 保持当前透明度
+  ↓
+每 100ms 定时器
+  ↓
+所有高亮字节的透明度 -= 0.05
+  ↓
+透明度 <= 0 → 恢复默认底色
+```
+
+### 颜色规则
+| 状态 | 背景色 | 说明 |
+|------|--------|------|
+| 刚变化 | #FFFF00 (不透明) | 黄色高亮 |
+| 褪色中 | #FFFF00 (渐变透明) | 逐渐褪去 |
+| 无变化 | 透明/底色 | 默认状态 |
+| 校验错误行 | #FFCCCC | 浅红色背景 |
+
+### 性能要求
+- 高亮状态存储在 Dictionary<帧ID, byte[]> 中
+- 褪色动画使用独立定时器（100ms 间隔）
+- 只更新可视区域内的行
+- DataGrid 必须启用虚拟化
+
+## Trace 数据模型
+```csharp
+public class TraceRecord
+{
+    public int Index { get; set; }                 // 序号
+    public double RelativeTime { get; set; }       // 相对时间（秒）
+    public DateTime AbsoluteTime { get; set; }     // 绝对时间
+    public string Channel { get; set; }            // 串口通道号
+    public byte FrameId { get; set; }              // 帧ID
+    public string FrameName { get; set; }          // 帧名称
+    public int Length { get; set; }                // 帧长度
+    public string Direction { get; set; }          // Rx / Tx
+    public byte[] RawData { get; set; }            // 原始数据
+    public string DataHex { get; set; }            // 十六进制显示
+    public bool ChecksumOk { get; set; }           // 校验状态
+    public byte[] HighlightMask { get; set; }      // 每个字节的高亮状态
+    public double[] HighlightOpacity { get; set; } // 每个字节的当前透明度
+}
+```
+
+## 右键菜单
+| 菜单项 | 功能 |
+|--------|------|
+| 复制行 | 复制整行数据到剪贴板 |
+| 复制帧内容 | 只复制 Hex 数据 |
+| 切换时间格式 | 相对时间 ↔ 绝对时间 |
+| 过滤此帧ID | 只显示当前帧ID |
+| 取消过滤 | 显示所有帧 |
+| 清空 | 清空所有记录 |
+| 导出 CSV | 导出为 CSV 文件 |
+
+## 自动滚动
+- 默认开启：新数据到来时自动滚动到底部
+- 用户向上滚动后暂停自动滚动
+- 滚动到底部后恢复自动滚动
+- 工具栏有"自动滚动"开关按钮

@@ -8,28 +8,68 @@ using serial_scope_wpf.ViewModels.Base;
 
 namespace serial_scope_wpf.ViewModels
 {
+    /// <summary>
+    /// 主窗口 ViewModel
+    /// 管理布局、工具栏、状态栏、串口配置、子页面 ViewModel
+    /// </summary>
     public sealed class MainViewModel : ObservableObject
     {
+        // ── 信号列表面板 ──
         private bool _isSignalListVisible = true;
         private GridLength _signalListWidth = new GridLength(380);
         private double _lastSignalListWidth = 380;
         private GridLength _signalListSplitterWidth = new GridLength(3);
 
-        public ObservableCollection<SignalItemViewModel> Signals { get; } = new ObservableCollection<SignalItemViewModel>();
+        // ── 串口配置（工具栏） ──
+        private string _selectedPort = "COM3";
+        private string _selectedBaudRate = "115200";
+        private bool _isConnected;
 
-        public ObservableCollection<TraceEntryViewModel> TraceEntries { get; } = new ObservableCollection<TraceEntryViewModel>();
+        // ── 状态栏 ──
+        private string _connectionStatus = "未连接";
+        private Brush _connectionIndicator = Brushes.Red;
+        private int _rxCount;
+        private int _txCount;
+        private int _errorCount;
+        private double _bufferUsage;
+        private string _dataRate = "0 KB/s";
+        private string _runTime = "00:00:00";
 
-        public ObservableCollection<ReplayFileViewModel> ReplayFiles { get; } = new ObservableCollection<ReplayFileViewModel>();
+        // ── 布局模式 ──
+        private string _layoutMode = "TileH";
 
-        public RelayCommand ToggleSignalListCommand { get; }
+        // ── 集合 ──
+        public ObservableCollection<SignalItemViewModel> Signals { get; } = new();
+        public ObservableCollection<TraceEntryViewModel> TraceEntries { get; } = new();
+        public ObservableCollection<ReplayFileViewModel> ReplayFiles { get; } = new();
+        public ObservableCollection<string> AvailablePorts { get; } = new() { "COM1", "COM3", "COM5", "COM8" };
+        public ObservableCollection<string> AvailableBaudRates { get; } = new() { "9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600" };
+
+        // ── 子 ViewModel ──
         public PlotViewModel PlotViewModel { get; }
         public TraceViewModel TraceViewModel { get; }
         public ReplayViewModel ReplayViewModel { get; }
         public DbcSendViewModel DbcSendViewModel { get; }
+        public RawSendViewModel RawSendViewModel { get; }
+
+        // ── 命令 ──
+        public RelayCommand ToggleSignalListCommand { get; }
+        public RelayCommand StartCommand { get; }
+        public RelayCommand StopCommand { get; }
+        public RelayCommand ResetCommand { get; }
+        public RelayCommand ConnectCommand { get; }
+        public RelayCommand SetLayoutCommand { get; }
+        public RelayCommand OpenSettingsCommand { get; }
 
         public MainViewModel()
         {
             ToggleSignalListCommand = new RelayCommand(_ => ToggleSignalList());
+            StartCommand = new RelayCommand(_ => { /* 阶段2实现 */ });
+            StopCommand = new RelayCommand(_ => { /* 阶段2实现 */ });
+            ResetCommand = new RelayCommand(_ => { /* 阶段2实现 */ });
+            ConnectCommand = new RelayCommand(_ => ToggleConnection());
+            SetLayoutCommand = new RelayCommand(p => { if (p is string m) LayoutMode = m; });
+            OpenSettingsCommand = new RelayCommand(_ => { /* 阶段5实现 */ });
 
             LoadSignals();
             LoadTraceEntries();
@@ -39,6 +79,7 @@ namespace serial_scope_wpf.ViewModels
             TraceViewModel = new TraceViewModel(TraceEntries);
             ReplayViewModel = new ReplayViewModel(ReplayFiles);
             DbcSendViewModel = new DbcSendViewModel();
+            RawSendViewModel = new RawSendViewModel();
 
             ApplySignalPalette();
             foreach (var signal in Signals)
@@ -53,13 +94,97 @@ namespace serial_scope_wpf.ViewModels
             }
         }
 
+        // ── 串口配置属性 ──
+
+        public string SelectedPort
+        {
+            get => _selectedPort;
+            set => SetProperty(ref _selectedPort, value);
+        }
+
+        public string SelectedBaudRate
+        {
+            get => _selectedBaudRate;
+            set => SetProperty(ref _selectedBaudRate, value);
+        }
+
+        public bool IsConnected
+        {
+            get => _isConnected;
+            set
+            {
+                if (SetProperty(ref _isConnected, value))
+                {
+                    ConnectionStatus = value ? "已连接" : "未连接";
+                    ConnectionIndicator = value ? Brushes.Green : Brushes.Red;
+                }
+            }
+        }
+
+        // ── 状态栏属性 ──
+
+        public string ConnectionStatus
+        {
+            get => _connectionStatus;
+            set => SetProperty(ref _connectionStatus, value);
+        }
+
+        public Brush ConnectionIndicator
+        {
+            get => _connectionIndicator;
+            set => SetProperty(ref _connectionIndicator, value);
+        }
+
+        public int RxCount
+        {
+            get => _rxCount;
+            set => SetProperty(ref _rxCount, value);
+        }
+
+        public int TxCount
+        {
+            get => _txCount;
+            set => SetProperty(ref _txCount, value);
+        }
+
+        public int ErrorCount
+        {
+            get => _errorCount;
+            set => SetProperty(ref _errorCount, value);
+        }
+
+        public double BufferUsage
+        {
+            get => _bufferUsage;
+            set => SetProperty(ref _bufferUsage, value);
+        }
+
+        public string DataRate
+        {
+            get => _dataRate;
+            set => SetProperty(ref _dataRate, value);
+        }
+
+        public string RunTime
+        {
+            get => _runTime;
+            set => SetProperty(ref _runTime, value);
+        }
+
+        // ── 布局 ──
+
+        public string LayoutMode
+        {
+            get => _layoutMode;
+            set => SetProperty(ref _layoutMode, value);
+        }
+
+        // ── 信号列表面板 ──
+
         public bool IsSignalListVisible
         {
             get => _isSignalListVisible;
-            set
-            {
-                SetProperty(ref _isSignalListVisible, value);
-            }
+            set => SetProperty(ref _isSignalListVisible, value);
         }
 
         public GridLength SignalListWidth
@@ -70,9 +195,7 @@ namespace serial_scope_wpf.ViewModels
                 if (SetProperty(ref _signalListWidth, value))
                 {
                     if (value.Value > 0)
-                    {
                         _lastSignalListWidth = value.Value;
-                    }
                 }
             }
         }
@@ -81,6 +204,14 @@ namespace serial_scope_wpf.ViewModels
         {
             get => _signalListSplitterWidth;
             set => SetProperty(ref _signalListSplitterWidth, value);
+        }
+
+        // ── 私有方法 ──
+
+        private void ToggleConnection()
+        {
+            IsConnected = !IsConnected;
+            // 阶段2：接入 SerialService 实现真实连接/断开
         }
 
         private void LoadSignals()
@@ -114,15 +245,27 @@ namespace serial_scope_wpf.ViewModels
 
         private void LoadTraceEntries()
         {
+            // Mock 多条 Trace 数据（含帧名称、校验状态）
             TraceEntries.Add(new TraceEntryViewModel(new TraceEntry
             {
-                Index = 9974,
-                TimeStamp = "7079.521000",
-                Channel = "0",
-                FrameId = "0x33E",
-                Direction = "Rx",
-                Length = "16",
-                Data = "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00"
+                Index = 9974, TimeStamp = "7079.521000", Channel = "0",
+                FrameId = "0x33E", FrameName = "BLE_Status", Direction = "Rx",
+                Length = "16", Data = "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+                CheckStatus = "OK"
+            }));
+            TraceEntries.Add(new TraceEntryViewModel(new TraceEntry
+            {
+                Index = 9975, TimeStamp = "7079.625000", Channel = "0",
+                FrameId = "0x1F0", FrameName = "MCU_Debug", Direction = "Rx",
+                Length = "8", Data = "5A 01 02 03 04 05 06 07",
+                CheckStatus = "OK"
+            }));
+            TraceEntries.Add(new TraceEntryViewModel(new TraceEntry
+            {
+                Index = 9976, TimeStamp = "7079.730000", Channel = "0",
+                FrameId = "0x03", FrameName = "BLE_RSSI", Direction = "Tx",
+                Length = "4", Data = "AA 55 03 D2",
+                CheckStatus = "Error"
             }));
         }
 
@@ -136,6 +279,14 @@ namespace serial_scope_wpf.ViewModels
                 SendStatus = "无",
                 FilePath = "D:/Project/companyProject/D01A/日志/can_20250214134447.asc"
             }));
+            ReplayFiles.Add(new ReplayFileViewModel(new ReplayFile
+            {
+                FileName = "log_20250215_ble.slog",
+                StartTime = "2025-02-15 08:30:00",
+                EndTime = "2025-02-15 09:15:00",
+                SendStatus = "无",
+                FilePath = "D:/Project/logs/log_20250215_ble.slog"
+            }));
         }
 
         private void ApplySignalPalette()
@@ -147,9 +298,7 @@ namespace serial_scope_wpf.ViewModels
                 if (signal.IsVisible)
                 {
                     if (index < palette.Length)
-                    {
                         signal.Color = palette[index];
-                    }
                     index++;
                 }
                 else
@@ -164,9 +313,7 @@ namespace serial_scope_wpf.ViewModels
             if (IsSignalListVisible)
             {
                 if (SignalListWidth.Value > 0)
-                {
                     _lastSignalListWidth = SignalListWidth.Value;
-                }
                 SignalListWidth = new GridLength(0);
                 SignalListSplitterWidth = new GridLength(0);
                 IsSignalListVisible = false;

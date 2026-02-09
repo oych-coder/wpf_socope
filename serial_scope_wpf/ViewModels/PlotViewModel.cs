@@ -1,6 +1,147 @@
+using serial_scope_wpf.ViewModels.Base;
+
 namespace serial_scope_wpf.ViewModels
 {
-    public sealed class PlotViewModel
+    /// <summary>
+    /// 波形图 ViewModel
+    /// 按 signal-plot Skill 定义的 13 个工具栏按钮，提供对应属性和空命令
+    /// </summary>
+    public sealed class PlotViewModel : ObservableObject
     {
+        // ── Toggle 状态属性 ──
+
+        private bool _isMaximized;
+        /// <summary>放大/还原 Toggle（Skill #1）</summary>
+        public bool IsMaximized
+        {
+            get => _isMaximized;
+            set => SetProperty(ref _isMaximized, value);
+        }
+
+        private bool _isUpdating = true;
+        /// <summary>更新/暂停 Toggle（Skill #3），默认更新中</summary>
+        public bool IsUpdating
+        {
+            get => _isUpdating;
+            set => SetProperty(ref _isUpdating, value);
+        }
+
+        private bool _isListMode = true;
+        /// <summary>Y轴模式 Toggle（Skill #4），true=列表模式(多Y轴) false=合并单Y轴</summary>
+        public bool IsListMode
+        {
+            get => _isListMode;
+            set => SetProperty(ref _isListMode, value);
+        }
+
+        private bool _showGrid = true;
+        /// <summary>网格显示 Toggle（Skill #10），默认显示</summary>
+        public bool ShowGrid
+        {
+            get => _showGrid;
+            set => SetProperty(ref _showGrid, value);
+        }
+
+        private bool _showDataPoints;
+        /// <summary>点线/纯线 Toggle（Skill #11），默认纯线</summary>
+        public bool ShowDataPoints
+        {
+            get => _showDataPoints;
+            set => SetProperty(ref _showDataPoints, value);
+        }
+
+        private bool _isCursorActive;
+        /// <summary>测量光标 Toggle（Skill #12），默认关闭</summary>
+        public bool IsCursorActive
+        {
+            get => _isCursorActive;
+            set
+            {
+                if (SetProperty(ref _isCursorActive, value) && value)
+                {
+                    // 互斥：激活测量光标时关闭差分光标
+                    IsDiffCursorActive = false;
+                }
+            }
+        }
+
+        private bool _isDiffCursorActive;
+        /// <summary>差分光标 Toggle（Skill #13），默认关闭</summary>
+        public bool IsDiffCursorActive
+        {
+            get => _isDiffCursorActive;
+            set
+            {
+                if (SetProperty(ref _isDiffCursorActive, value) && value)
+                {
+                    // 互斥：激活差分光标时关闭测量光标
+                    IsCursorActive = false;
+                }
+            }
+        }
+
+        // ── 光标读数（阶段5实现） ──
+
+        private string _cursorTime = "--";
+        /// <summary>光标时间显示</summary>
+        public string CursorTime
+        {
+            get => _cursorTime;
+            set => SetProperty(ref _cursorTime, value);
+        }
+
+        private string _deltaTime = "--";
+        /// <summary>差分时间 Δt 显示</summary>
+        public string DeltaTime
+        {
+            get => _deltaTime;
+            set => SetProperty(ref _deltaTime, value);
+        }
+
+        // ── 命令 ──
+
+        /// <summary>放大/还原（#1）</summary>
+        public RelayCommand ToggleMaximizeCommand { get; }
+        /// <summary>添加信号（#2）</summary>
+        public RelayCommand AddSignalCommand { get; }
+        /// <summary>更新/暂停（#3）</summary>
+        public RelayCommand ToggleUpdateCommand { get; }
+        /// <summary>Y轴模式切换（#4）</summary>
+        public RelayCommand ToggleYAxisModeCommand { get; }
+        /// <summary>滚动到起始（#5）</summary>
+        public RelayCommand ScrollToStartCommand { get; }
+        /// <summary>向左一步（#6）</summary>
+        public RelayCommand ScrollLeftCommand { get; }
+        /// <summary>向右一步（#7）</summary>
+        public RelayCommand ScrollRightCommand { get; }
+        /// <summary>滚动到结束（#8）</summary>
+        public RelayCommand ScrollToEndCommand { get; }
+        /// <summary>自适应显示（#9）</summary>
+        public RelayCommand AutoFitCommand { get; }
+        /// <summary>网格显示/隐藏（#10）</summary>
+        public RelayCommand ToggleGridCommand { get; }
+        /// <summary>点线/纯线切换（#11）</summary>
+        public RelayCommand ToggleDataPointsCommand { get; }
+        /// <summary>测量光标（#12）</summary>
+        public RelayCommand ToggleCursorCommand { get; }
+        /// <summary>差分光标（#13）</summary>
+        public RelayCommand ToggleDiffCursorCommand { get; }
+
+        public PlotViewModel()
+        {
+            ToggleMaximizeCommand = new RelayCommand(_ => IsMaximized = !IsMaximized);
+            AddSignalCommand = new RelayCommand(_ => { /* 阶段5实现：弹出信号选择对话框 */ });
+            ToggleUpdateCommand = new RelayCommand(_ => IsUpdating = !IsUpdating);
+            ToggleYAxisModeCommand = new RelayCommand(_ => IsListMode = !IsListMode);
+            ScrollToStartCommand = new RelayCommand(_ => { /* 阶段4实现 */ });
+            ScrollLeftCommand = new RelayCommand(_ => { /* 阶段4实现 */ });
+            ScrollRightCommand = new RelayCommand(_ => { /* 阶段4实现 */ });
+            ScrollToEndCommand = new RelayCommand(_ => { /* 阶段4实现 */ });
+            AutoFitCommand = new RelayCommand(_ => { /* 阶段4实现 */ });
+            ToggleGridCommand = new RelayCommand(_ => ShowGrid = !ShowGrid);
+            ToggleDataPointsCommand = new RelayCommand(_ => ShowDataPoints = !ShowDataPoints);
+            ToggleCursorCommand = new RelayCommand(_ => IsCursorActive = !IsCursorActive);
+            ToggleDiffCursorCommand = new RelayCommand(_ => IsDiffCursorActive = !IsDiffCursorActive);
+        }
     }
 }

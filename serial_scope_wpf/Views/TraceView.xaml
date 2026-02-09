@@ -5,17 +5,44 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d">
     <Grid Margin="6">
-        <Border Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
-            <ListView ItemsSource="{Binding TraceEntries}" BorderThickness="0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Trace 工具栏 -->
+        <Border Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="4" Margin="0,0,0,4">
+            <StackPanel Orientation="Horizontal">
+                <Button Style="{StaticResource ToolIconButton}" Content="&#xE74F;" ToolTip="清空 Trace" Command="{Binding ClearCommand}" />
+                <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsPaused}" Content="&#xE769;" ToolTip="暂停/继续更新" />
+                <Separator Margin="4,0" />
+                <CheckBox Content="自动滚动" IsChecked="{Binding IsAutoScroll}" VerticalAlignment="Center" Margin="4,0" />
+            </StackPanel>
+        </Border>
+
+        <!-- Trace 表格（含帧名称、校验状态列，启用虚拟化） -->
+        <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
+            <ListView ItemsSource="{Binding TraceEntries}" BorderThickness="0"
+                      VirtualizingStackPanel.IsVirtualizing="True"
+                      VirtualizingStackPanel.VirtualizationMode="Recycling"
+                      ScrollViewer.IsDeferredScrollingEnabled="True">
                 <ListView.View>
                     <GridView AllowsColumnReorder="False">
                         <GridViewColumn Header="序号" Width="60" DisplayMemberBinding="{Binding Index}" />
                         <GridViewColumn Header="时间标识" Width="110" DisplayMemberBinding="{Binding TimeStamp}" />
-                        <GridViewColumn Header="串口号" Width="80" DisplayMemberBinding="{Binding Channel}" />
-                        <GridViewColumn Header="帧ID" Width="90" DisplayMemberBinding="{Binding FrameId}" />
-                        <GridViewColumn Header="方向" Width="70" DisplayMemberBinding="{Binding Direction}" />
-                        <GridViewColumn Header="长度" Width="60" DisplayMemberBinding="{Binding Length}" />
-                        <GridViewColumn Header="数据" Width="360" DisplayMemberBinding="{Binding Data}" />
+                        <GridViewColumn Header="串口号" Width="60" DisplayMemberBinding="{Binding Channel}" />
+                        <GridViewColumn Header="帧ID" Width="70" DisplayMemberBinding="{Binding FrameId}" />
+                        <GridViewColumn Header="帧名称" Width="110" DisplayMemberBinding="{Binding FrameName}" />
+                        <GridViewColumn Header="方向" Width="50" DisplayMemberBinding="{Binding Direction}" />
+                        <GridViewColumn Header="长度" Width="50" DisplayMemberBinding="{Binding Length}" />
+                        <GridViewColumn Header="数据" Width="360">
+                            <GridViewColumn.CellTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Data}" FontFamily="Consolas" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                </DataTemplate>
+                            </GridViewColumn.CellTemplate>
+                        </GridViewColumn>
+                        <GridViewColumn Header="校验" Width="60" DisplayMemberBinding="{Binding CheckStatus}" />
                     </GridView>
                 </ListView.View>
             </ListView>

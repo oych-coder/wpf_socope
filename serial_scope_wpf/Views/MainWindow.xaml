@@ -10,6 +10,7 @@
         mc:Ignorable="d"
         Title="Serial Scope" Height="720" Width="1200" Icon="/Resources/Icons/app.ico">
     <DockPanel>
+        <!-- ═══ 顶部菜单栏 ═══ -->
         <DockPanel DockPanel.Dock="Top" LastChildFill="True">
             <Menu DockPanel.Dock="Top" Background="#F0F2F5" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,0,1">
                 <MenuItem Header="文件">
@@ -24,7 +25,7 @@
                     <MenuItem Header="点/线" IsCheckable="True" IsChecked="True" />
                 </MenuItem>
                 <MenuItem Header="工具">
-                    <MenuItem Header="设置" />
+                    <MenuItem Header="设置" Command="{Binding OpenSettingsCommand}" />
                     <MenuItem Header="日志回放" />
                 </MenuItem>
                 <MenuItem Header="帮助">
@@ -32,48 +33,83 @@
                 </MenuItem>
             </Menu>
 
+            <!-- ═══ 工具栏：操作按钮 + 布局模式 + 串口选择 ═══ -->
             <Border Background="#E1E6ED" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,0,1">
-                <ToolBar Padding="4">
-                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A5;" ToolTip="新建" />
-                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE838;" ToolTip="打开" />
-                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE74E;" ToolTip="保存" />
-                    <Separator />
+                <DockPanel>
+                    <!-- 右侧：串口选择区域 -->
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,4">
+                        <TextBlock Text="串口:" VerticalAlignment="Center" Margin="4,0" />
+                        <ComboBox Width="80" ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding SelectedPort}" />
+                        <TextBlock Text="波特率:" VerticalAlignment="Center" Margin="8,0,4,0" />
+                        <ComboBox Width="90" ItemsSource="{Binding AvailableBaudRates}" SelectedItem="{Binding SelectedBaudRate}" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE703;" ToolTip="连接/断开" Command="{Binding ConnectCommand}" Margin="6,0,0,0" />
+                    </StackPanel>
 
-                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE768;" ToolTip="开始" />
-                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE769;" ToolTip="暂停" />
-                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE71A;" ToolTip="停止" />
-                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE74F;" ToolTip="清空" />
-                    <Separator />
+                    <!-- 左侧：工具按钮 -->
+                    <ToolBar Padding="4">
+                        <!-- 开始/暂停/停止/清空 -->
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE768;" ToolTip="开始" Command="{Binding StartCommand}" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE769;" ToolTip="暂停" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE71A;" ToolTip="停止" Command="{Binding StopCommand}" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE74F;" ToolTip="重置" Command="{Binding ResetCommand}" />
+                        <Separator />
 
-                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE8AB;" ToolTip="放大" />
-                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE8AC;" ToolTip="缩小" />
-                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A3;" ToolTip="适配" />
-                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A1;" ToolTip="左移" />
-                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A0;" ToolTip="右移" />
-                    <Separator />
+                        <!-- 布局模式切换 -->
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A7;" ToolTip="Cascade 层叠" Command="{Binding SetLayoutCommand}" CommandParameter="Cascade" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A1;" ToolTip="Tile H 左右平分" Command="{Binding SetLayoutCommand}" CommandParameter="TileH" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A0;" ToolTip="Tile V 上下平分" Command="{Binding SetLayoutCommand}" CommandParameter="TileV" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A3;" ToolTip="Window 独立窗口" Command="{Binding SetLayoutCommand}" CommandParameter="Window" />
+                        <Separator />
 
-                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE7C1;" ToolTip="单光标" />
-                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE7C2;" ToolTip="双光标" />
-                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE8B3;" ToolTip="测时" />
-                    <Separator />
-
-                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE9F9;" ToolTip="网格" />
-                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE8D4;" ToolTip="点/线" />
-                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A7;" ToolTip="显示设置" />
-                </ToolBar>
+                        <!-- 设置 -->
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE713;" ToolTip="设置" Command="{Binding OpenSettingsCommand}" />
+                    </ToolBar>
+                </DockPanel>
             </Border>
         </DockPanel>
 
-        <StatusBar DockPanel.Dock="Bottom">
-            <StatusBarItem Content="COM3 已连接" />
+        <!-- ═══ 状态栏（按 Skill 定义：指示灯+状态+计数+速率+时间） ═══ -->
+        <StatusBar DockPanel.Dock="Bottom" Height="24">
+            <StatusBarItem>
+                <StackPanel Orientation="Horizontal">
+                    <!-- 连接指示灯 8x8 -->
+                    <Ellipse Width="8" Height="8" Fill="{Binding ConnectionIndicator}" Margin="4,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding ConnectionStatus}" VerticalAlignment="Center" FontSize="11" />
+                </StackPanel>
+            </StatusBarItem>
             <Separator />
-            <StatusBarItem Content="帧率: 50 Hz" />
+            <StatusBarItem>
+                <TextBlock FontSize="11">
+                    <Run Text="接收:" /><Run Text="{Binding RxCount, Mode=OneWay}" />
+                </TextBlock>
+            </StatusBarItem>
             <Separator />
-            <StatusBarItem Content="当前时间: 2026-02-03 12:00:00.000" />
+            <StatusBarItem>
+                <TextBlock FontSize="11">
+                    <Run Text="发送:" /><Run Text="{Binding TxCount, Mode=OneWay}" />
+                </TextBlock>
+            </StatusBarItem>
             <Separator />
-            <StatusBarItem Content="Δt: 12.340 ms" />
+            <StatusBarItem>
+                <TextBlock FontSize="11">
+                    <Run Text="错误:" /><Run Text="{Binding ErrorCount, Mode=OneWay}" />
+                </TextBlock>
+            </StatusBarItem>
+            <Separator />
+            <StatusBarItem HorizontalAlignment="Right">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock FontSize="11" Margin="0,0,12,0">
+                        <Run Text="缓冲区:" /><Run Text="{Binding BufferUsage, Mode=OneWay, StringFormat={}{0:F0}%}" />
+                    </TextBlock>
+                    <TextBlock FontSize="11" Margin="0,0,12,0">
+                        <Run Text="速率:" /><Run Text="{Binding DataRate, Mode=OneWay}" />
+                    </TextBlock>
+                    <TextBlock Text="{Binding RunTime}" FontSize="11" FontFamily="Consolas" />
+                </StackPanel>
+            </StatusBarItem>
         </StatusBar>
 
+        <!-- ═══ 主内容区：信号列表 + Tab 页签 ═══ -->
         <Grid>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="{Binding SignalListWidth}" MinWidth="0" />
@@ -82,6 +118,7 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
+            <!-- 信号列表面板 -->
             <Border Grid.Column="0" Background="{StaticResource BrushPanelBackground}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0">
                 <DockPanel>
                     <TextBlock DockPanel.Dock="Top" Text="信号列表" FontWeight="SemiBold" Margin="10,8" />
@@ -131,12 +168,15 @@
                 </DockPanel>
             </Border>
 
+            <!-- GridSplitter -->
             <GridSplitter Grid.Column="1" Width="3" Background="#E1E6ED" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext" />
 
+            <!-- 折叠按钮 -->
             <Border Grid.Column="2" Background="#E1E6ED" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0">
                 <ToggleButton Width="12" Height="64" VerticalAlignment="Center" Content="&lt;&lt;" Command="{Binding ToggleSignalListCommand}" ToolTip="隐藏/显示" />
             </Border>
 
+            <!-- ═══ 5 个 Tab 页签（Plot / Trace / DBC发送 / 普通发送 / 回放） ═══ -->
             <TabControl Grid.Column="3">
                 <TabItem Header="Plot">
                     <views:PlotView DataContext="{Binding PlotViewModel}" />
@@ -144,11 +184,14 @@
                 <TabItem Header="Trace">
                     <views:TraceView DataContext="{Binding TraceViewModel}" />
                 </TabItem>
-                <TabItem Header="Replay">
-                    <views:ReplayView DataContext="{Binding ReplayViewModel}" />
-                </TabItem>
-                <TabItem Header="Send">
+                <TabItem Header="DBC发送">
                     <views:DbcSendView DataContext="{Binding DbcSendViewModel}" />
+                </TabItem>
+                <TabItem Header="普通发送">
+                    <views:RawSendView DataContext="{Binding RawSendViewModel}" />
+                </TabItem>
+                <TabItem Header="回放">
+                    <views:ReplayView DataContext="{Binding ReplayViewModel}" />
                 </TabItem>
             </TabControl>
         </Grid>

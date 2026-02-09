@@ -10,11 +10,11 @@ none
 false
 TRACE;DEBUG;NET;NET8_0;NETCOREAPP;WINDOWS;WINDOWS7_0;NET5_0_OR_GREATER;NET6_0_OR_GREATER;NET7_0_OR_GREATER;NET8_0_OR_GREATER;NETCOREAPP3_0_OR_GREATER;NETCOREAPP3_1_OR_GREATER;WINDOWS7_0_OR_GREATER
 D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\App.xaml
-5-239614909
+6-1609663622
 11413424753
-36266203550
+402125491559
 198-1127337667
-Views\DbcSendView.xaml;Views\MainWindow.xaml;Views\PlotView.xaml;Views\ReplayView.xaml;Views\TraceView.xaml;
+Views\DbcSendView.xaml;Views\MainWindow.xaml;Views\PlotView.xaml;Views\RawSendView.xaml;Views\ReplayView.xaml;Views\TraceView.xaml;
 
 False
 

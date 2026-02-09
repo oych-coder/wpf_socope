@@ -7,17 +7,61 @@
              mc:Ignorable="d">
     <Grid>
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <Border Margin="6" Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
+
+        <!-- ═══ Plot 工具栏（按 signal-plot Skill 定义的 13 个按钮） ═══ -->
+        <Border Grid.Row="0" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Margin="6,6,6,0">
+            <WrapPanel Margin="4,2">
+                <!-- #1 放大/还原 Toggle -->
+                <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsMaximized}" Content="&#xE740;" ToolTip="放大/还原 (F11)" />
+                <!-- #2 添加信号 -->
+                <Button Style="{StaticResource ToolIconButton}" Content="&#xE710;" ToolTip="添加信号 (Ctrl+A)" Command="{Binding AddSignalCommand}" />
+                <!-- #3 更新/暂停 Toggle -->
+                <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsUpdating}" Content="&#xE769;" ToolTip="暂停/恢复曲线更新 (Space)" />
+                <!-- #4 Y轴模式切换 Toggle -->
+                <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsListMode}" Content="&#xE9D9;" ToolTip="列表模式/单Y轴模式 (M)" />
+
+                <Separator Margin="4,2" />
+
+                <!-- #5 滚动到起始 -->
+                <Button Style="{StaticResource ToolIconButton}" Content="&#xE892;" ToolTip="跳到起始位置 (Home)" Command="{Binding ScrollToStartCommand}" />
+                <!-- #6 向左一步 -->
+                <Button Style="{StaticResource ToolIconButton}" Content="&#xE830;" ToolTip="向左滚动一步 (←)" Command="{Binding ScrollLeftCommand}" />
+                <!-- #7 向右一步 -->
+                <Button Style="{StaticResource ToolIconButton}" Content="&#xE831;" ToolTip="向右滚动一步 (→)" Command="{Binding ScrollRightCommand}" />
+                <!-- #8 滚动到结束 -->
+                <Button Style="{StaticResource ToolIconButton}" Content="&#xE893;" ToolTip="跳到最新位置 (End)" Command="{Binding ScrollToEndCommand}" />
+
+                <Separator Margin="4,2" />
+
+                <!-- #9 自适应显示 -->
+                <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A3;" ToolTip="自适应显示所有数据 (F)" Command="{Binding AutoFitCommand}" />
+                <!-- #10 网格显示/隐藏 Toggle -->
+                <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding ShowGrid}" Content="&#xE9F9;" ToolTip="显示/隐藏网格 (G)" />
+                <!-- #11 点线/纯线切换 Toggle -->
+                <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding ShowDataPoints}" Content="&#xE8D4;" ToolTip="显示/隐藏数据点 (D)" />
+                <!-- #12 测量光标 Toggle -->
+                <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsCursorActive}" Content="&#xE7C1;" ToolTip="激活测量光标 (C)" />
+                <!-- #13 差分光标 Toggle -->
+                <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsDiffCursorActive}" Content="&#xE7C2;" ToolTip="激活差分光标 (Shift+C)" />
+            </WrapPanel>
+        </Border>
+
+        <!-- ═══ 波形显示区域 ═══ -->
+        <Border Grid.Row="1" Margin="6" Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
             <controls:PlotDemoControl />
         </Border>
-        <Border Grid.Row="1" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1,0,1,1" Margin="6,0,6,6">
+
+        <!-- ═══ 光标信息栏 ═══ -->
+        <Border Grid.Row="2" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1,0,1,1" Margin="6,0,6,6">
             <StackPanel Orientation="Horizontal" Margin="8,4">
-                <TextBlock Text="光标时间: 2026-02-03 12:00:00.120" Margin="0,0,12,0" />
-                <TextBlock Text="相对: 12.340 ms" Margin="0,0,12,0" />
-                <TextBlock Text="Δt: 5.000 ms" />
+                <TextBlock Text="光标时间:" Margin="0,0,4,0" FontSize="11" />
+                <TextBlock Text="{Binding CursorTime}" FontFamily="Consolas" FontSize="11" Margin="0,0,16,0" />
+                <TextBlock Text="Δt:" Margin="0,0,4,0" FontSize="11" />
+                <TextBlock Text="{Binding DeltaTime}" FontFamily="Consolas" FontSize="11" />
             </StackPanel>
         </Border>
     </Grid>

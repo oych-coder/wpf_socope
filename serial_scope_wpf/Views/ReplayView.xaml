@@ -6,55 +6,93 @@
              mc:Ignorable="d">
     <Grid Margin="6">
         <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <Border Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="6" Margin="0,0,0,6">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Button Content="添加文件" />
-                <Button Grid.Column="1" Content="开始" />
-                <Button Grid.Column="2" Content="暂停" />
-                <Button Grid.Column="3" Content="停止" />
-                <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Right">
-                    <TextBlock Text="当前次数:" VerticalAlignment="Center" Margin="8,0" />
-                    <TextBlock Text="1/1" VerticalAlignment="Center" />
-                    <TextBlock Text="等待时间:" VerticalAlignment="Center" Margin="12,0,4,0" />
-                    <TextBlock Text="0.000s" VerticalAlignment="Center" />
+
+        <!-- ═══ 回放文件列表 ═══ -->
+        <Grid Grid.Row="0">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <Border Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
+                <ListView ItemsSource="{Binding ReplayFiles}" BorderThickness="0"
+                          VirtualizingStackPanel.IsVirtualizing="True"
+                          VirtualizingStackPanel.VirtualizationMode="Recycling">
+                    <ListView.View>
+                        <GridView AllowsColumnReorder="False">
+                            <GridViewColumn Width="230">
+                                <GridViewColumn.Header>
+                                    <TextBlock Text="文件名" Margin="24,0,0,0" />
+                                </GridViewColumn.Header>
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBlock Text="{Binding FileName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn Header="起始时间" Width="150" DisplayMemberBinding="{Binding StartTime}" />
+                            <GridViewColumn Header="结束时间" Width="150" DisplayMemberBinding="{Binding EndTime}" />
+                            <GridViewColumn Header="发送状态" Width="90" DisplayMemberBinding="{Binding SendStatus}" />
+                            <GridViewColumn Header="文件路径" Width="360" DisplayMemberBinding="{Binding FilePath}" />
+                        </GridView>
+                    </ListView.View>
+                </ListView>
+            </Border>
+
+            <!-- 文件管理按钮 -->
+            <Border Grid.Row="1" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1,0,1,1" Padding="4">
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="添加文件" Command="{Binding AddFileCommand}" />
+                    <Button Content="删除选中" Command="{Binding RemoveSelectedCommand}" />
+                    <Button Content="上移" Command="{Binding MoveUpCommand}" />
+                    <Button Content="下移" Command="{Binding MoveDownCommand}" />
+                    <Button Content="清空" Command="{Binding ClearAllCommand}" />
                 </StackPanel>
-            </Grid>
+            </Border>
+        </Grid>
+
+        <!-- ═══ 回放速度选择 ═══ -->
+        <Border Grid.Row="1" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="6" Margin="0,6,0,0">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="速度:" VerticalAlignment="Center" Margin="4,0,8,0" />
+                <Button Content="0.5x" Command="{Binding SetSpeedCommand}" CommandParameter="0.5" Width="40" />
+                <Button Content="1x" Command="{Binding SetSpeedCommand}" CommandParameter="1" Width="36" />
+                <Button Content="2x" Command="{Binding SetSpeedCommand}" CommandParameter="2" Width="36" />
+                <Button Content="4x" Command="{Binding SetSpeedCommand}" CommandParameter="4" Width="36" />
+                <Button Content="8x" Command="{Binding SetSpeedCommand}" CommandParameter="8" Width="36" />
+                <TextBlock VerticalAlignment="Center" Margin="16,0,4,0" FontSize="11">
+                    <Run Text="当前:" /><Run Text="{Binding SpeedMultiplier, Mode=OneWay, StringFormat={}{0}x}" FontWeight="Bold" />
+                </TextBlock>
+            </StackPanel>
         </Border>
 
-        <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
-            <ListView ItemsSource="{Binding ReplayFiles}" BorderThickness="0">
-                <ListView.View>
-                    <GridView AllowsColumnReorder="False">
-                        <GridViewColumn Width="230">
-                            <GridViewColumn.Header>
-                                <TextBlock Text="文件名" Margin="24,0,0,0" />
-                            </GridViewColumn.Header>
-                            <GridViewColumn.CellTemplate>
-                                <DataTemplate>
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                        <TextBlock Text="{Binding FileName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </GridViewColumn.CellTemplate>
-                        </GridViewColumn>
-                        <GridViewColumn Header="起始时间" Width="150" DisplayMemberBinding="{Binding StartTime}" />
-                        <GridViewColumn Header="结束时间" Width="150" DisplayMemberBinding="{Binding EndTime}" />
-                        <GridViewColumn Header="发送状态" Width="90" DisplayMemberBinding="{Binding SendStatus}" />
-                        <GridViewColumn Header="文件路径" Width="360" DisplayMemberBinding="{Binding FilePath}" />
-                    </GridView>
-                </ListView.View>
-            </ListView>
+        <!-- ═══ 回放控制：进度条 + 时间 + 播放按钮 ═══ -->
+        <Border Grid.Row="2" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="6" Margin="0,4,0,0">
+            <DockPanel>
+                <!-- 右侧：播放控制按钮 -->
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE768;" ToolTip="开始回放" Command="{Binding PlayCommand}" />
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE769;" ToolTip="暂停回放" Command="{Binding PauseCommand}" />
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE71A;" ToolTip="停止回放" Command="{Binding StopCommand}" />
+                </StackPanel>
+
+                <!-- 左侧：进度条 + 时间 -->
+                <StackPanel>
+                    <Slider Minimum="0" Maximum="100" Value="{Binding Progress}" Height="20" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <TextBlock Text="{Binding CurrentTime}" FontFamily="Consolas" FontSize="11" />
+                        <TextBlock Text=" / " FontSize="11" />
+                        <TextBlock Text="{Binding TotalTime}" FontFamily="Consolas" FontSize="11" />
+                    </StackPanel>
+                </StackPanel>
+            </DockPanel>
         </Border>
     </Grid>
 </UserControl>

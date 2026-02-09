@@ -34,3 +34,5 @@ D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\bin\D
 D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\serial_scope_wpf_Content.g.cs
 D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\serial_scope_wpf.dll.manifest
 D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\serial_scope_wpf.application
+D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\Views\RawSendView.baml
+D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\Views\RawSendView.g.cs
