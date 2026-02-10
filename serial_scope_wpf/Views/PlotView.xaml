@@ -8,8 +8,8 @@
     <Grid>
         <Grid.ColumnDefinitions>
             <!-- 信号列表面板（仅 Plot 页面显示，350px 可隐藏） -->
-            <ColumnDefinition Width="{Binding SignalListWidth}" MinWidth="0" />
-            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="{Binding SignalListWidth, Mode=TwoWay}" MinWidth="0" />
+            <ColumnDefinition Width="5" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
@@ -53,7 +53,7 @@
                                             </Grid.ColumnDefinitions>
                                             <CheckBox Grid.Column="0" IsChecked="{Binding IsVisible}" VerticalAlignment="Center" HorizontalAlignment="Center" />
                                             <Border Grid.Column="1" Width="14" Height="14" Background="{Binding Color}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" Margin="6,0,0,0" TextTrimming="CharacterEllipsis">
+                                            <TextBlock Grid.Column="2" FontSize="8" Text="{Binding Name}" VerticalAlignment="Center" Margin="6,0,0,0" TextTrimming="CharacterEllipsis">
                                                 <TextBlock.Style>
                                                     <Style TargetType="TextBlock">
                                                         <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}" />
@@ -182,12 +182,15 @@
             </DockPanel>
         </Border>
 
-        <!-- GridSplitter + 折叠按钮 -->
-        <Grid Grid.Column="1" Width="15">
-            <GridSplitter Width="3" HorizontalAlignment="Left" VerticalAlignment="Stretch" Background="#E1E6ED" ResizeBehavior="PreviousAndNext" />
-            <ToggleButton Width="12" Height="64" HorizontalAlignment="Right" VerticalAlignment="Center"
-                          Content="&lt;&lt;" Command="{Binding ToggleSignalListCommand}" ToolTip="隐藏/显示信号列表" />
-        </Grid>
+        <!-- GridSplitter -->
+        <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                     Background="#E1E6ED" ResizeBehavior="PreviousAndNext" ResizeDirection="Columns"
+                     ShowsPreview="True" />
+
+        <!-- 折叠按钮 -->
+        <ToggleButton Grid.Column="1" Width="12" Height="64" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      Content="&lt;&lt;" Command="{Binding ToggleSignalListCommand}" ToolTip="隐藏/显示信号列表"
+                      Background="Transparent" BorderThickness="0" />
 
         <!-- ═══ 右侧：工具栏 + 波形区 + 光标信息 ═══ -->
         <Grid Grid.Column="2">

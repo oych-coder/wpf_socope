@@ -33,10 +33,18 @@ namespace serial_scope_wpf.ViewModels
             get => _signalListWidth;
             set
             {
-                if (SetProperty(ref _signalListWidth, value))
+                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[SignalListWidth] Setting width from {_signalListWidth.Value} to {value.Value} at {DateTime.Now:HH:mm:ss.fff}\n");
+                if (_signalListWidth.Value != value.Value)
                 {
+                    _signalListWidth = value;
                     if (value.Value > 0)
                         _lastSignalListWidth = value.Value;
+                    OnPropertyChanged();
+                    System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[SignalListWidth] Width changed to {_signalListWidth.Value}, _lastSignalListWidth = {_lastSignalListWidth}\n");
+                }
+                else
+                {
+                    System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[SignalListWidth] Width not changed (same value {_signalListWidth.Value})\n");
                 }
             }
         }
@@ -316,17 +324,20 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>切换信号列表面板显示/隐藏</summary>
         private void ToggleSignalList()
         {
+            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ToggleSignalList] Starting - IsSignalListVisible: {IsSignalListVisible}, CurrentWidth: {SignalListWidth.Value}, LastWidth: {_lastSignalListWidth}\n");
             if (IsSignalListVisible)
             {
                 if (SignalListWidth.Value > 0)
                     _lastSignalListWidth = SignalListWidth.Value;
                 SignalListWidth = new GridLength(0);
                 IsSignalListVisible = false;
+                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ToggleSignalList] Hidden signal list\n");
             }
             else
             {
                 SignalListWidth = new GridLength(_lastSignalListWidth);
                 IsSignalListVisible = true;
+                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ToggleSignalList] Shown signal list\n");
             }
         }
 
