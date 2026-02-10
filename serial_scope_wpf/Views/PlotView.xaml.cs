@@ -18,8 +18,14 @@ namespace serial_scope_wpf.Views
 
         private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
+            string log = $"[PlotView] OnDataContextChanged called at {DateTime.Now:HH:mm:ss.fff}\n";
+            log += $"[PlotView] OldValue: {e.OldValue}, NewValue: {e.NewValue}\n";
+            System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
+
             if (e.NewValue is PlotViewModel vm)
             {
+                log = $"[PlotView] Setting up delegates for PlotViewModel\n";
+                System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
                 // 注入控件操作委托，实现 ViewModel → Control 的方法调用桥接
                 vm.ScrollToStartAction = () => PlotControl.ScrollToStart();
                 vm.ScrollLeftAction = () => PlotControl.ScrollLeft();
@@ -33,8 +39,18 @@ namespace serial_scope_wpf.Views
                 vm.UpdateDiffCursorValuesAction = (timeA, timeB) => UpdateDiffCursorValues(timeA, timeB);
 
                 // 注入光标居中委托
-                vm.CenterCursorAction = () => PlotControl.CenterCursorInView();
-                vm.CenterDiffCursorsAction = () => PlotControl.CenterDiffCursorsInView();
+                vm.CenterCursorAction = () => 
+                {
+                    string log = $"[PlotView] CenterCursorAction invoked at {DateTime.Now:HH:mm:ss.fff}\n";
+                    System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
+                    PlotControl.CenterCursorInView();
+                };
+                vm.CenterDiffCursorsAction = () => 
+                {
+                    string log = $"[PlotView] CenterDiffCursorsAction invoked at {DateTime.Now:HH:mm:ss.fff}\n";
+                    System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
+                    PlotControl.CenterDiffCursorsInView();
+                };
             }
         }
 

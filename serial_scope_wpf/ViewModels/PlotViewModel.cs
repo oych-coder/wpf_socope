@@ -107,10 +107,26 @@ namespace serial_scope_wpf.ViewModels
             get => _isCursorActive;
             set
             {
-                if (SetProperty(ref _isCursorActive, value) && value)
+                if (SetProperty(ref _isCursorActive, value))
                 {
-                    // 互斥：激活测量光标时关闭差分光标
-                    IsDiffCursorActive = false;
+                    string log = $"[IsCursorActive Changed] OldValue={!value}, NewValue={value}\n";
+                    System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
+                    
+                    if (value)
+                    {
+                        // 互斥：激活测量光标时关闭差分光标
+                        _isDiffCursorActive = false;
+                        OnPropertyChanged(nameof(IsDiffCursorActive));
+                        
+                        // 激活时居中光标
+                        log = $"[IsCursorActive Changed] Calling CenterCursorAction\n";
+                        System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
+                        CenterCursorAction?.Invoke();
+                    }
+                    else
+                    {
+                        // 关闭时不需要特殊处理
+                    }
                 }
             }
         }
@@ -122,10 +138,22 @@ namespace serial_scope_wpf.ViewModels
             get => _isDiffCursorActive;
             set
             {
-                if (SetProperty(ref _isDiffCursorActive, value) && value)
+                if (SetProperty(ref _isDiffCursorActive, value))
                 {
-                    // 互斥：激活差分光标时关闭测量光标
-                    IsCursorActive = false;
+                    string log = $"[IsDiffCursorActive Changed] OldValue={!value}, NewValue={value}\n";
+                    System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
+                    
+                    if (value)
+                    {
+                        // 互斥：激活差分光标时关闭测量光标
+                        _isCursorActive = false;
+                        OnPropertyChanged(nameof(IsCursorActive));
+                        
+                        // 激活时居中差分光标
+                        log = $"[IsDiffCursorActive Changed] Calling CenterDiffCursorsAction\n";
+                        System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
+                        CenterDiffCursorsAction?.Invoke();
+                    }
                 }
             }
         }
@@ -271,19 +299,17 @@ namespace serial_scope_wpf.ViewModels
             ToggleDataPointsCommand = new RelayCommand(_ => ShowDataPoints = !ShowDataPoints);
             ToggleCursorCommand = new RelayCommand(_ => 
             {
-                IsCursorActive = !IsCursorActive;
-                if (IsCursorActive)
-                {
-                    CenterCursorAction?.Invoke();
-                }
+                // 由于 ToggleButton 的 IsChecked 绑定会自动处理状态切换，
+                // 这里只需要记录日志
+                string log = $"[ToggleCursorCommand] Executed\n";
+                System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
             });
             ToggleDiffCursorCommand = new RelayCommand(_ => 
             {
-                IsDiffCursorActive = !IsDiffCursorActive;
-                if (IsDiffCursorActive)
-                {
-                    CenterDiffCursorsAction?.Invoke();
-                }
+                // 由于 ToggleButton 的 IsChecked 绑定会自动处理状态切换，
+                // 这里只需要记录日志
+                string log = $"[ToggleDiffCursorCommand] Executed\n";
+                System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
             });
         }
 

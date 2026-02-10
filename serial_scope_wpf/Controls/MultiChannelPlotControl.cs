@@ -73,6 +73,7 @@ namespace serial_scope_wpf.Controls
         private double _viewXMin;    // 可视范围 X 轴最小值（秒）
         private double _viewXMax = 10.0; // 可视范围 X 轴最大值（秒）
         private bool _isAutoScroll = true; // 是否自动跟随最新数据
+        private bool _cursorJustCentered; // 标记光标刚刚被居中，防止被自动调整
         private bool _showGrid = true;
 
         // ═══════════════════════════════════════════════════
@@ -166,12 +167,35 @@ namespace serial_scope_wpf.Controls
         public static readonly DependencyProperty IsCursorActiveProperty =
             DependencyProperty.Register(nameof(IsCursorActive), typeof(bool),
                 typeof(MultiChannelPlotControl),
-                new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+                new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender,
+                    (d, e) =>
+                    {
+                        if (d is MultiChannelPlotControl c)
+                        {
+                            string log = $"[IsCursorActive Changed] OldValue={(bool)e.OldValue}, NewValue={(bool)e.NewValue}\n";
+                            System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
+                            if ((bool)e.NewValue)
+                            {
+                                // 激活测量光标时停止自动滚动，让用户可以稳定查看数据
+                                c._isAutoScroll = false;
+                                log = $"[IsCursorActive Changed] Auto-scroll disabled, _isAutoScroll={c._isAutoScroll}\n";
+                                System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
+                            }
+                        }
+                    }));
 
         public static readonly DependencyProperty IsDiffCursorActiveProperty =
             DependencyProperty.Register(nameof(IsDiffCursorActive), typeof(bool),
                 typeof(MultiChannelPlotControl),
-                new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+                new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender,
+                    (d, e) =>
+                    {
+                        if (d is MultiChannelPlotControl c && (bool)e.NewValue)
+                        {
+                            // 激活差分光标时停止自动滚动，让用户可以稳定查看数据
+                            c._isAutoScroll = false;
+                        }
+                    }));
 
         public static readonly DependencyProperty CursorPositionProperty =
             DependencyProperty.Register(nameof(CursorPosition), typeof(double),
@@ -470,8 +494,32 @@ namespace serial_scope_wpf.Controls
         /// <summary>将测量光标居中到当前视图</summary>
         public void CenterCursorInView()
         {
+            string log = $"[CenterCursorInView] Called at {DateTime.Now:HH:mm:ss.fff}\n";
+            log += $"[CenterCursorInView] _viewXMin={_viewXMin:F3}, _viewXMax={_viewXMax:F3}, _isAutoScroll={_isAutoScroll}\n";
+            
+            // 确保视图范围有效
+            if (_viewXMax <= _viewXMin)
+            {
+                log += $"[CenterCursorInView] Invalid view range, skipping\n";
+                System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
+                return;
+            }
+            
             double viewCenter = (_viewXMin + _viewXMax) / 2.0;
+            log += $"[CenterCursorInView] Calculated viewCenter={viewCenter:F3}\n";
+            log += $"[CenterCursorInView] Current CursorPosition={CursorPosition:F3}\n";
+            
+            // 记录到文件
+            System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
+            
             CursorPosition = viewCenter;
+            _cursorJustCentered = true; // 标记光标刚刚被居中
+            
+            log = $"[CenterCursorInView] CursorPosition set to {CursorPosition:F3}, _cursorJustCentered=true\n";
+            System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
+            
+            // 强制重新渲染以确保光标立即显示
+            InvalidateVisual();
         }
 
         /// <summary>将差分光标居中到当前视图</summary>
@@ -731,10 +779,22 @@ namespace serial_scope_wpf.Controls
                 double minAllowed = _viewXMin - margin;
                 double maxAllowed = _viewXMax + margin;
                 
-                if (CursorPosition < minAllowed || CursorPosition > maxAllowed)
+                string cursorLog = $"[OnMockTimerTick] _viewXMin={_viewXMin:F3}, _viewXMax={_viewXMax:F3}, timeSpan={timeSpan:F3}, margin={margin:F3}\n";
+                cursorLog += $"[OnMockTimerTick] minAllowed={minAllowed:F3}, maxAllowed={maxAllowed:F3}\n";
+                cursorLog += $"[OnMockTimerTick] Before adjustment: CursorPosition={CursorPosition:F3}, _cursorJustCentered={_cursorJustCentered}\n";
+                
+                if (!_cursorJustCentered && (CursorPosition < minAllowed || CursorPosition > maxAllowed))
                 {
+                    double oldPos = CursorPosition;
                     CursorPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorPosition));
+                    cursorLog += $"[OnMockTimerTick] CursorPosition adjusted from {oldPos:F3} to {CursorPosition:F3}\n";
                 }
+                
+                // 重置标志
+                _cursorJustCentered = false;
+                cursorLog += $"[OnMockTimerTick] _cursorJustCentered reset to false\n";
+                
+                System.IO.File.AppendAllText(@"C:\temp\debug.log", cursorLog);
                 if (CursorAPosition < minAllowed || CursorAPosition > maxAllowed)
                 {
                     CursorAPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorAPosition));
@@ -1295,7 +1355,14 @@ namespace serial_scope_wpf.Controls
             if (IsCursorActive && CursorPosition >= _viewXMin && CursorPosition <= _viewXMax)
             {
                 double x = MapX(CursorPosition, left, right);
+                string drawLog = $"[DrawCursors] Drawing cursor at CursorPosition={CursorPosition:F3}, x={x:F1}, view=[{_viewXMin:F3}, {_viewXMax:F3}]\n";
+                System.IO.File.AppendAllText(@"C:\temp\debug.log", drawLog);
                 dc.DrawLine(_cursorPen, new Point(x, top), new Point(x, bottom));
+            }
+            else if (IsCursorActive)
+            {
+                string skipLog = $"[DrawCursors] Skipping cursor draw: CursorPosition={CursorPosition:F3}, view=[{_viewXMin:F3}, {_viewXMax:F3}]\n";
+                System.IO.File.AppendAllText(@"C:\temp\debug.log", skipLog);
             }
 
             // 差分光标（双光标）

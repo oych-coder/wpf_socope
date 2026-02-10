@@ -229,9 +229,9 @@
                     <!-- #11 点线/纯线切换 Toggle -->
                     <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding ShowDataPoints}" Content="&#xE8D4;" ToolTip="显示/隐藏数据点 (D)" />
                     <!-- #12 测量光标 Toggle -->
-                    <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsCursorActive}" Content="&#xEd5e;" ToolTip="激活测量光标 (C)" />
+                    <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsCursorActive}" Command="{Binding ToggleCursorCommand}" Content="&#xEd5e;" ToolTip="激活测量光标 (C)" />
                     <!-- #13 差分光标 Toggle -->
-                    <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsDiffCursorActive}" Content="&#xE9d9;" ToolTip="激活差分光标 (Shift+C)" />
+                    <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsDiffCursorActive}" Command="{Binding ToggleDiffCursorCommand}" Content="&#xE9d9;" ToolTip="激活差分光标 (Shift+C)" />
                 </WrapPanel>
             </Border>
 
