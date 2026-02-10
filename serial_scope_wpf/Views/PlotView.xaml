@@ -152,7 +152,8 @@
                     ShowGrid="{Binding ShowGrid}"
                     IsUpdating="{Binding IsUpdating}"
                     ShowDataPoints="{Binding ShowDataPoints}"
-                    IsListMode="{Binding IsListMode}" />
+                    IsListMode="{Binding IsListMode}"
+                    Signals="{Binding Signals}" />
             </Border>
 
             <!-- 光标信息栏 -->

@@ -1,11 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using serial_scope_wpf.Models;
+using serial_scope_wpf.ViewModels;
 
 namespace serial_scope_wpf.Controls
 {
@@ -141,6 +144,11 @@ namespace serial_scope_wpf.Controls
                 typeof(MultiChannelPlotControl),
                 new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender));
 
+        public static readonly DependencyProperty SignalsProperty =
+            DependencyProperty.Register(nameof(Signals), typeof(ObservableCollection<SignalItemViewModel>),
+                typeof(MultiChannelPlotControl),
+                new FrameworkPropertyMetadata(null, OnSignalsChanged));
+
         public bool ShowGrid
         {
             get => (bool)GetValue(ShowGridProperty);
@@ -165,6 +173,68 @@ namespace serial_scope_wpf.Controls
         {
             get => (bool)GetValue(IsListModeProperty);
             set => SetValue(IsListModeProperty, value);
+        }
+
+        /// <summary>信号列表集合</summary>
+        public ObservableCollection<SignalItemViewModel> Signals
+        {
+            get => (ObservableCollection<SignalItemViewModel>)GetValue(SignalsProperty);
+            set => SetValue(SignalsProperty, value);
+        }
+
+        private static void OnSignalsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            var control = (MultiChannelPlotControl)d;
+            var oldSignals = e.OldValue as ObservableCollection<SignalItemViewModel>;
+            var newSignals = e.NewValue as ObservableCollection<SignalItemViewModel>;
+
+            if (oldSignals != null)
+            {
+                oldSignals.CollectionChanged -= control.OnSignalsCollectionChanged;
+                foreach (var signal in oldSignals)
+                {
+                    signal.PropertyChanged -= control.OnSignalPropertyChanged;
+                }
+            }
+
+            if (newSignals != null)
+            {
+                newSignals.CollectionChanged += control.OnSignalsCollectionChanged;
+                foreach (var signal in newSignals)
+                {
+                    signal.PropertyChanged += control.OnSignalPropertyChanged;
+                }
+                control.InitChannelsFromSignals();
+            }
+        }
+
+        private void OnSignalsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            if (e.OldItems != null)
+            {
+                foreach (SignalItemViewModel signal in e.OldItems)
+                {
+                    signal.PropertyChanged -= OnSignalPropertyChanged;
+                }
+            }
+
+            if (e.NewItems != null)
+            {
+                foreach (SignalItemViewModel signal in e.NewItems)
+                {
+                    signal.PropertyChanged += OnSignalPropertyChanged;
+                }
+            }
+
+            InitChannelsFromSignals();
+        }
+
+        private void OnSignalPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(SignalItemViewModel.IsVisible) || e.PropertyName == nameof(SignalItemViewModel.Color))
+            {
+                InvalidateVisual();
+            }
         }
 
         // ═══════════════════════════════════════════════════
@@ -361,42 +431,96 @@ namespace serial_scope_wpf.Controls
         //  Mock 数据
         // ═══════════════════════════════════════════════════
 
+        private void InitChannelsFromSignals()
+        {
+            _channels.Clear();
+
+            if (Signals == null) return;
+
+            foreach (var signal in Signals)
+            {
+                // 根据信号名称判断是否为数字量信号和单位
+                bool isDigital = signal.Name.Contains("AdvSts") || signal.Name.Contains("ScanSts") || signal.Name.Contains("Connected");
+                string unit = signal.Unit;
+                if (string.IsNullOrEmpty(unit))
+                {
+                    if (signal.Name.Contains("RSSI")) unit = "dBm";
+                    else if (signal.Name.Contains("Second")) unit = "s";
+                }
+
+                var channel = new PlotChannel
+                {
+                    Name = signal.Name,
+                    Unit = unit,
+                    Color = ((SolidColorBrush)signal.Color).Color,
+                    IsDigital = isDigital,
+                    HighLabel = isDigital ? "active" : "",
+                    LowLabel = isDigital ? "no active" : "",
+                    YMin = isDigital ? -0.2 : (signal.Name.Contains("RSSI") ? -200 : 0),
+                    YMax = isDigital ? 1.2 : (signal.Name.Contains("RSSI") ? 0 : (signal.Name.Contains("Second") ? 60 : 10))
+                };
+
+                _channels.Add(channel);
+            }
+        }
+
         private void InitMockChannels()
         {
             if (_channels.Count > 0) return;
 
-            // 3 个数字量通道 + 3 个模拟量通道 = 6 通道
-            _channels.Add(new PlotChannel { Name = "BL_DBG_MBLE_AdvSts", Unit = "", Color = Color.FromRgb(0x00, 0x78, 0xD4), IsDigital = true, HighLabel = "active", LowLabel = "no active", YMin = -0.2, YMax = 1.2 });
-            _channels.Add(new PlotChannel { Name = "BL_DBG_MBLE_ScanSts", Unit = "", Color = Color.FromRgb(0xE8, 0x11, 0x23), IsDigital = true, HighLabel = "active", LowLabel = "no active", YMin = -0.2, YMax = 1.2 });
-            _channels.Add(new PlotChannel { Name = "BL_DBG_MBLE_Connected_1", Unit = "", Color = Color.FromRgb(0x10, 0x7C, 0x10), IsDigital = true, HighLabel = "active", LowLabel = "no active", YMin = -0.2, YMax = 1.2 });
-            _channels.Add(new PlotChannel { Name = "BL_BLE_Polling_RSSI", Unit = "dBm", Color = Color.FromRgb(0x88, 0x17, 0x98), YMin = -200, YMax = 0 });
-            _channels.Add(new PlotChannel { Name = "BL_TBOX_CDCU_RTCDate_Second", Unit = "s", Color = Color.FromRgb(0xFF, 0x8C, 0x00), YMin = 0, YMax = 60 });
-            _channels.Add(new PlotChannel { Name = "BL_DBG_MBLE_RstCntr", Unit = "", Color = Color.FromRgb(0x00, 0x78, 0xD4), YMin = 0, YMax = 10 });
+            // 如果没有绑定Signals，使用默认的6个通道
+            if (Signals == null || Signals.Count == 0)
+            {
+                // 3 个数字量通道 + 3 个模拟量通道 = 6 通道
+                _channels.Add(new PlotChannel { Name = "BL_DBG_MBLE_AdvSts", Unit = "", Color = Color.FromRgb(0x00, 0x78, 0xD4), IsDigital = true, HighLabel = "active", LowLabel = "no active", YMin = -0.2, YMax = 1.2 });
+                _channels.Add(new PlotChannel { Name = "BL_DBG_MBLE_ScanSts", Unit = "", Color = Color.FromRgb(0xE8, 0x11, 0x23), IsDigital = true, HighLabel = "active", LowLabel = "no active", YMin = -0.2, YMax = 1.2 });
+                _channels.Add(new PlotChannel { Name = "BL_DBG_MBLE_Connected_1", Unit = "", Color = Color.FromRgb(0x10, 0x7C, 0x10), IsDigital = true, HighLabel = "active", LowLabel = "no active", YMin = -0.2, YMax = 1.2 });
+                _channels.Add(new PlotChannel { Name = "BL_BLE_Polling_RSSI", Unit = "dBm", Color = Color.FromRgb(0x88, 0x17, 0x98), YMin = -200, YMax = 0 });
+                _channels.Add(new PlotChannel { Name = "BL_TBOX_CDCU_RTCDate_Second", Unit = "s", Color = Color.FromRgb(0xFF, 0x8C, 0x00), YMin = 0, YMax = 60 });
+                _channels.Add(new PlotChannel { Name = "BL_DBG_MBLE_RstCntr", Unit = "", Color = Color.FromRgb(0x00, 0x78, 0xD4), YMin = 0, YMax = 10 });
+            }
+            else
+            {
+                InitChannelsFromSignals();
+            }
         }
 
         private void OnMockTimerTick(object? sender, EventArgs e)
         {
             _mockTime += 0.01;
 
-            // 数字量信号
-            if (_channels.Count >= 3)
+            // 根据通道名称生成相应的模拟数据
+            for (int i = 0; i < _channels.Count; i++)
             {
-                _channels[0].AddPoint(_mockTime, Math.Sin(_mockTime * 3.0) > 0.3 ? 1.0 : 0.0);
-                _channels[1].AddPoint(_mockTime, Math.Sin(_mockTime * 2.0 + 0.7) > 0.5 ? 1.0 : 0.0);
-                _channels[2].AddPoint(_mockTime, (_mockTime % 5.0) > 3.0 ? 1.0 : 0.0);
-            }
+                var channel = _channels[i];
+                double value = 0.0;
 
-            // 模拟量信号
-            if (_channels.Count >= 6)
-            {
-                double rssi = -80 + Math.Sin(_mockTime * 1.2) * 25 + Math.Cos(_mockTime * 0.4) * 15;
-                _channels[3].AddPoint(_mockTime, rssi);
+                if (channel.Name.Contains("AdvSts"))
+                {
+                    value = Math.Sin(_mockTime * 3.0) > 0.3 ? 1.0 : 0.0;
+                }
+                else if (channel.Name.Contains("ScanSts"))
+                {
+                    value = Math.Sin(_mockTime * 2.0 + 0.7) > 0.5 ? 1.0 : 0.0;
+                }
+                else if (channel.Name.Contains("Connected"))
+                {
+                    value = (_mockTime % 5.0) > 3.0 ? 1.0 : 0.0;
+                }
+                else if (channel.Name.Contains("RSSI"))
+                {
+                    value = -80 + Math.Sin(_mockTime * 1.2) * 25 + Math.Cos(_mockTime * 0.4) * 15;
+                }
+                else if (channel.Name.Contains("Second"))
+                {
+                    value = (_mockTime * 2) % 60;
+                }
+                else if (channel.Name.Contains("RstCntr"))
+                {
+                    value = Math.Floor(_mockTime / 3.0) % 10;
+                }
 
-                double sec = (_mockTime * 2) % 60;
-                _channels[4].AddPoint(_mockTime, sec);
-
-                double cnt = Math.Floor(_mockTime / 3.0) % 10;
-                _channels[5].AddPoint(_mockTime, cnt);
+                channel.AddPoint(_mockTime, value);
             }
 
             // 自动滚动：更新可视范围
@@ -433,9 +557,18 @@ namespace serial_scope_wpf.Controls
 
             // 计算可见通道
             var visibleChannels = new List<PlotChannel>();
-            foreach (var ch in _channels)
+            for (int i = 0; i < _channels.Count; i++)
             {
-                if (ch.IsVisible) visibleChannels.Add(ch);
+                var channel = _channels[i];
+                // 根据Signals集合中的IsVisible属性决定通道是否可见
+                bool isVisible = true;
+                if (Signals != null && i < Signals.Count)
+                {
+                    isVisible = Signals[i].IsVisible;
+                    // 同步颜色
+                    channel.Color = ((SolidColorBrush)Signals[i].Color).Color;
+                }
+                if (isVisible) visibleChannels.Add(channel);
             }
             if (visibleChannels.Count == 0) return;
 

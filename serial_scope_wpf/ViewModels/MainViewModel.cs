@@ -239,28 +239,9 @@ namespace serial_scope_wpf.ViewModels
             Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_AdvSts", Value = "active" }));
             Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_ScanSts", Value = "active" }));
             Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_Connected_1", Value = "no active" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_BLE_Polling_RSSI", Value = "-254" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_Connected_2", Value = "--" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_Connected_3", Value = "--" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_HeartBeat", Value = "--" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_IndicateEnable_1", Value = "--" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_IndicateEnable_2", Value = "--" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_IndicateEnable_3", Value = "--" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_Role_1", Value = "--" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_Role_2", Value = "--" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_Role_3", Value = "--" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_SwVer", Value = "--" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_UserRstRsn", Value = "90" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_TBOX_CDCU_RTCDate_Hour", Value = "10" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_TBOX_CDCU_RTCDate_Minute", Value = "18" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_TBOX_CDCU_RTCDate_Second", Value = "23" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_BLE_RSSI_KEY2", Value = "--" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_BLE_RSSI_KEY3", Value = "--" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_BLE_Polling_RSSI", Value = "-254", Unit = "dBm" }));
+            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_TBOX_CDCU_RTCDate_Second", Value = "23", Unit = "s" }));
             Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_RstCntr", Value = "1" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MMCU_RstBleCntr", Value = "0" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MMCU_RstBleRsn", Value = "0" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MMCU_RstSource", Value = "6" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MMCU_SelfRstRsn", Value = "0" }));
         }
 
         private void LoadTraceEntries()
