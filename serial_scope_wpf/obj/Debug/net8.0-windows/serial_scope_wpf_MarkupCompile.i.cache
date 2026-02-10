@@ -16,5 +16,5 @@ D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\App.x
 198-1127337667
 Controls\DockablePanel.xaml;Views\DbcSendView.xaml;Views\FloatingPanelWindow.xaml;Views\MainWindow.xaml;Views\PlotView.xaml;Views\RawSendView.xaml;Views\ReplayView.xaml;Views\TraceView.xaml;
 
-True
+False
 
