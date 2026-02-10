@@ -31,7 +31,7 @@ namespace serial_scope_wpf.Controls
         // ═══════════════════════════════════════════════════
 
         private const double YAxisWidth = 56;         // Y 轴标签区域宽度
-        private const double XAxisHeight = 28;        // X 轴刻度区域高度
+        private const double XAxisHeight = 40;        // X 轴刻度区域高度
         private const double TrackPaddingTop = 4;     // 通道内上边距
         private const double TrackPaddingBottom = 4;  // 通道内下边距
         private const double MinTrackHeight = 40;     // 通道最小高度
@@ -181,14 +181,14 @@ namespace serial_scope_wpf.Controls
             _xAxisBgBrush = new SolidColorBrush(Color.FromRgb(0xF7, 0xF8, 0xFA));
             _xAxisBgBrush.Freeze();
 
-            // 网格线（淡灰色虚线）
-            var gridBrush = new SolidColorBrush(Color.FromRgb(0xE8, 0xEB, 0xEF));
+            // 网格线（灰色虚线，增加对比度）
+            var gridBrush = new SolidColorBrush(Color.FromRgb(0xc0, 0xc6, 0xcE));
             gridBrush.Freeze();
-            _gridPen = new Pen(gridBrush, 1) { DashStyle = DashStyles.Dot };
+            _gridPen = new Pen(gridBrush, 2) { DashStyle = DashStyles.Dot };
             _gridPen.Freeze();
 
             // 通道分隔线（深灰色 1px 实线）
-            var sepBrush = new SolidColorBrush(Color.FromRgb(0xC0, 0xC6, 0xCE));
+            var sepBrush = new SolidColorBrush(Color.FromRgb(0x00, 0x00, 0x00));
             sepBrush.Freeze();
             _separatorPen = new Pen(sepBrush, 1);
             _separatorPen.Freeze();
@@ -309,11 +309,21 @@ namespace serial_scope_wpf.Controls
         /// <summary>向左滚动一个刻度步长（#6）</summary>
         public void ScrollLeft()
         {
-            var (tickStep, _) = CalcXTickStep();
+            double plotWidth = ActualWidth - YAxisWidth;
+            var (tickStep, _, _) = CalcXTickStep(plotWidth);
             if (tickStep <= 0) return;
 
             _viewXMin -= tickStep;
             _viewXMax -= tickStep;
+            
+            // 确保 X 轴最小值不小于 0
+            if (_viewXMin < 0)
+            {
+                double offset = -_viewXMin;
+                _viewXMin = 0;
+                _viewXMax += offset;
+            }
+            
             _isAutoScroll = false;
             InvalidateVisual();
         }
@@ -321,7 +331,8 @@ namespace serial_scope_wpf.Controls
         /// <summary>向右滚动一个刻度步长（#7）</summary>
         public void ScrollRight()
         {
-            var (tickStep, _) = CalcXTickStep();
+            double plotWidth = ActualWidth - YAxisWidth;
+            var (tickStep, _, _) = CalcXTickStep(plotWidth);
             if (tickStep <= 0) return;
 
             _viewXMin += tickStep;
@@ -394,6 +405,14 @@ namespace serial_scope_wpf.Controls
                 double windowWidth = _viewXMax - _viewXMin;
                 _viewXMax = _mockTime;
                 _viewXMin = _mockTime - windowWidth;
+                
+                // 确保 X 轴最小值不小于 0
+                if (_viewXMin < 0)
+                {
+                    double offset = -_viewXMin;
+                    _viewXMin = 0;
+                    _viewXMax += offset;
+                }
             }
         }
 
@@ -469,11 +488,11 @@ namespace serial_scope_wpf.Controls
 
                     DrawYAxis(dc, channel, trackTop, trackHeight);
 
-                    // 通道分隔线
+                    // 通道分隔线（不覆盖Y轴区域）
                     if (i < visibleChannels.Count - 1)
                     {
                         double sepY = Snap(trackBottom);
-                        dc.DrawLine(_separatorPen, new Point(0, sepY), new Point(w, sepY));
+                        dc.DrawLine(_separatorPen, new Point(YAxisWidth, sepY), new Point(w, sepY));
                     }
                 }
             }
@@ -537,7 +556,7 @@ namespace serial_scope_wpf.Controls
             }
 
             // 垂直网格线：与 X 轴刻度对齐
-            var (tickStep, _) = CalcXTickStep();
+            var (tickStep, _, _) = CalcXTickStep(trackRect.Width);
             if (tickStep <= 0) return;
 
             double firstTick = Math.Ceiling(_viewXMin / tickStep) * tickStep;
@@ -773,10 +792,10 @@ namespace serial_scope_wpf.Controls
                 new Point(Snap(left), Snap(top)),
                 new Point(Snap(right), Snap(top)));
 
-            var (tickStep, format) = CalcXTickStep();
+            var (tickStep, format, unitLabel) = CalcXTickStep(right - left);
             if (tickStep <= 0) return;
 
-            const int subDivisions = 10;           // 大刻度之间分 10 格（密度提高 2x）
+            const int subDivisions = 5;            // 大刻度之间分 5 格（4个小刻度）
             double subStep = tickStep / subDivisions; // 小刻度间距
             const double majorTickLen = 12;        // 大刻度线长度（稍长以提高可见性）
             const double minorTickLen = 6;         // 小刻度线长度（稍长以提高可见性）
@@ -802,7 +821,7 @@ namespace serial_scope_wpf.Controls
                         new Point(sx, top),
                         new Point(sx, top + majorTickLen));
 
-                    string label = FormatXValue(t, format);
+                    string label = FormatXValue(t, format, unitLabel);
                     var text = MakeText(label, 9, _tickLabelBrush, _monoTypeface);
                     dc.DrawText(text, new Point(x - text.Width / 2, top + majorTickLen + 2));
                 }
@@ -814,6 +833,13 @@ namespace serial_scope_wpf.Controls
                         new Point(sx, top + minorTickLen));
                 }
             }
+
+            // 在右下角显示单位标签（放在刻度标签下一行）
+            if (!string.IsNullOrEmpty(unitLabel))
+            {
+                var unitText = MakeText($"[{unitLabel}]", 9, _tickLabelBrush, _monoTypeface);
+                dc.DrawText(unitText, new Point(right - unitText.Width - 5, top + majorTickLen + 16));
+            }
         }
 
         // ═══════════════════════════════════════════════════
@@ -821,15 +847,39 @@ namespace serial_scope_wpf.Controls
         // ═══════════════════════════════════════════════════
 
         /// <summary>
-        /// 根据可视范围自动计算合适的刻度步长和格式
+        /// 根据可视范围和像素宽度计算合适的刻度步长、格式和单位标签，使密度固定不随窗口大小变化
         /// </summary>
-        private (double step, string format) CalcXTickStep()
+        private (double step, string format, string unitLabel) CalcXTickStep(double plotWidth)
         {
             double span = _viewXMax - _viewXMin;
-            if (span <= 0) return (0, "");
+            if (span <= 0 || plotWidth <= 0) return (0, "", "");
 
-            // 目标：大约 8~12 个刻度
-            double rawStep = span / 10.0;
+            // 固定密度：每 50 像素一个大刻度
+            const double pixelsPerTick = 50.0;
+            double targetTicks = plotWidth / pixelsPerTick;
+
+            double rawStep = span / targetTicks;
+
+            // 根据时间跨度选择单位
+            string unitLabel;
+            double unitMultiplier;
+            if (span < 60) // 秒
+            {
+                unitLabel = "s";
+                unitMultiplier = 1.0;
+            }
+            else if (span < 3600) // 分钟:秒
+            {
+                unitLabel = "min:s";
+                unitMultiplier = 1.0 / 60.0; // 转换为分钟
+                rawStep *= unitMultiplier;
+            }
+            else // 小时:分钟
+            {
+                unitLabel = "h:min";
+                unitMultiplier = 1.0 / 3600.0; // 转换为小时
+                rawStep *= unitMultiplier;
+            }
 
             // 规整到 1-2-5 系列
             double magnitude = Math.Pow(10, Math.Floor(Math.Log10(rawStep)));
@@ -843,6 +893,9 @@ namespace serial_scope_wpf.Controls
 
             double step = niceStep * magnitude;
 
+            // 转换回原始单位（秒）
+            step /= unitMultiplier;
+
             // 确定格式
             string format;
             if (span < 2) format = "F2";           // 0.10, 0.20
@@ -850,7 +903,44 @@ namespace serial_scope_wpf.Controls
             else if (span < 300) format = "F0";    // 10, 20
             else format = "F0";
 
-            return (step, format);
+            return (step, format, unitLabel);
+        }
+
+        /// <summary>
+        /// 根据单位标签格式化 X 轴时间值
+        /// </summary>
+        private string FormatXValue(double time, string format, string unitLabel)
+        {
+            if (unitLabel == "s")
+            {
+                return time.ToString(format);
+            }
+            else if (unitLabel == "min:s")
+            {
+                int minutes = (int)(time / 60);
+                double seconds = time % 60;
+                if (seconds >= 59.995) // 处理浮点精度问题，接近60秒时进位到下一分钟
+                {
+                    minutes++;
+                    seconds = 0;
+                }
+                return $"{minutes}:{seconds.ToString(format)}";
+            }
+            else if (unitLabel == "h:min")
+            {
+                int hours = (int)(time / 3600);
+                int minutes = (int)((time % 3600) / 60);
+                if (minutes >= 60) // 处理边界情况
+                {
+                    hours++;
+                    minutes = 0;
+                }
+                return $"{hours}:{minutes:D2}";
+            }
+            else
+            {
+                return time.ToString(format);
+            }
         }
 
         // ═══════════════════════════════════════════════════
@@ -1014,7 +1104,14 @@ namespace serial_scope_wpf.Controls
 
             _viewXMin = centerTime - newSpan * mouseRatio;
             _viewXMax = centerTime + newSpan * (1 - mouseRatio);
-            _isAutoScroll = false; // 手动缩放后停止自动滚动
+            
+            // 确保 X 轴最小值不小于 0
+            if (_viewXMin < 0)
+            {
+                double offset = -_viewXMin;
+                _viewXMin = 0;
+                _viewXMax += offset;
+            }
 
             InvalidateVisual();
         }
@@ -1112,6 +1209,15 @@ namespace serial_scope_wpf.Controls
 
                 _viewXMin = _dragStartXMin + timeDelta;
                 _viewXMax = _dragStartXMax + timeDelta;
+                
+                // 确保 X 轴最小值不小于 0
+                if (_viewXMin < 0)
+                {
+                    double offset = -_viewXMin;
+                    _viewXMin = 0;
+                    _viewXMax += offset;
+                }
+                
                 _isAutoScroll = false;
 
                 InvalidateVisual();
@@ -1197,7 +1303,7 @@ namespace serial_scope_wpf.Controls
             if (globalMin >= globalMax) return;
 
             double margin = (globalMax - globalMin) * 0.02;
-            _viewXMin = globalMin - margin;
+            _viewXMin = Math.Max(0, globalMin - margin);  // 确保不小于0
             _viewXMax = globalMax + margin;
             _isAutoScroll = false;
 
