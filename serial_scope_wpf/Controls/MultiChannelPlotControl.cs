@@ -49,6 +49,9 @@ namespace serial_scope_wpf.Controls
         private readonly Pen _axisBorderPen;
         private readonly Pen _majorTickPen;       // 大刻度线画笔（深色）
         private readonly Pen _minorTickPen;       // 小刻度线画笔（中灰色）
+        private readonly Pen _cursorPen;          // 测量光标画笔（红色）
+        private readonly Pen _cursorAPen;         // 差分光标A画笔（蓝色）
+        private readonly Pen _cursorBPen;         // 差分光标B画笔（绿色）
         private readonly Brush _bgBrush;
         private readonly Brush _yAxisBgBrush;
         private readonly Brush _xAxisBgBrush;
@@ -77,7 +80,7 @@ namespace serial_scope_wpf.Controls
         // ═══════════════════════════════════════════════════
 
         /// <summary>拖拽操作类型</summary>
-        private enum DragMode { None, PanX, PanY }
+        private enum DragMode { None, PanX, PanY, Cursor, CursorA, CursorB }
 
         private DragMode _dragMode = DragMode.None;
         private Point _dragStart;                  // 拖拽起始点（屏幕坐标）
@@ -86,6 +89,7 @@ namespace serial_scope_wpf.Controls
         private double _dragStartYMin;             // 拖拽起始时的 Y 轴范围（Y轴拖拽）
         private double _dragStartYMax;
         private int _dragChannelIndex = -1;        // 正在拖拽 Y 轴的通道索引
+        private double _dragStartCursorPos;        // 拖拽起始时光标位置
 
         // ── 缓存的布局信息（供鼠标事件使用） ──
         private double _cachedPlotLeft;
@@ -120,13 +124,23 @@ namespace serial_scope_wpf.Controls
                 {
                     if (d is MultiChannelPlotControl c)
                     {
-                        if ((bool)e.NewValue)
+                        // 检查 ViewModel 的暂停状态，如果用户主动暂停，则不启动更新
+                        bool isPausedByUser = false;
+                        if (c.DataContext is PlotViewModel vm)
+                        {
+                            isPausedByUser = vm.IsPausedByUser;
+                        }
+                        
+                        bool newValue = (bool)e.NewValue;
+                        
+                        if (newValue && !isPausedByUser)
                         {
                             c._isAutoScroll = true;
                             c._refreshTimer.Start();
                         }
                         else
                         {
+                            c._isAutoScroll = false;  // 暂停时也禁用自动滚动
                             c._refreshTimer.Stop();
                         }
                     }
@@ -148,6 +162,31 @@ namespace serial_scope_wpf.Controls
             DependencyProperty.Register(nameof(Signals), typeof(ObservableCollection<SignalItemViewModel>),
                 typeof(MultiChannelPlotControl),
                 new FrameworkPropertyMetadata(null, OnSignalsChanged));
+
+        public static readonly DependencyProperty IsCursorActiveProperty =
+            DependencyProperty.Register(nameof(IsCursorActive), typeof(bool),
+                typeof(MultiChannelPlotControl),
+                new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        public static readonly DependencyProperty IsDiffCursorActiveProperty =
+            DependencyProperty.Register(nameof(IsDiffCursorActive), typeof(bool),
+                typeof(MultiChannelPlotControl),
+                new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        public static readonly DependencyProperty CursorPositionProperty =
+            DependencyProperty.Register(nameof(CursorPosition), typeof(double),
+                typeof(MultiChannelPlotControl),
+                new FrameworkPropertyMetadata(5.0, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        public static readonly DependencyProperty CursorAPositionProperty =
+            DependencyProperty.Register(nameof(CursorAPosition), typeof(double),
+                typeof(MultiChannelPlotControl),
+                new FrameworkPropertyMetadata(4.5, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        public static readonly DependencyProperty CursorBPositionProperty =
+            DependencyProperty.Register(nameof(CursorBPosition), typeof(double),
+                typeof(MultiChannelPlotControl),
+                new FrameworkPropertyMetadata(5.5, FrameworkPropertyMetadataOptions.AffectsRender));
 
         public bool ShowGrid
         {
@@ -180,6 +219,41 @@ namespace serial_scope_wpf.Controls
         {
             get => (ObservableCollection<SignalItemViewModel>)GetValue(SignalsProperty);
             set => SetValue(SignalsProperty, value);
+        }
+
+        /// <summary>测量光标是否激活</summary>
+        public bool IsCursorActive
+        {
+            get => (bool)GetValue(IsCursorActiveProperty);
+            set => SetValue(IsCursorActiveProperty, value);
+        }
+
+        /// <summary>差分光标是否激活</summary>
+        public bool IsDiffCursorActive
+        {
+            get => (bool)GetValue(IsDiffCursorActiveProperty);
+            set => SetValue(IsDiffCursorActiveProperty, value);
+        }
+
+        /// <summary>测量光标时间位置（秒）</summary>
+        public double CursorPosition
+        {
+            get => (double)GetValue(CursorPositionProperty);
+            set => SetValue(CursorPositionProperty, value);
+        }
+
+        /// <summary>差分光标A时间位置（秒）</summary>
+        public double CursorAPosition
+        {
+            get => (double)GetValue(CursorAPositionProperty);
+            set => SetValue(CursorAPositionProperty, value);
+        }
+
+        /// <summary>差分光标B时间位置（秒）</summary>
+        public double CursorBPosition
+        {
+            get => (double)GetValue(CursorBPositionProperty);
+            set => SetValue(CursorBPositionProperty, value);
         }
 
         private static void OnSignalsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -281,6 +355,24 @@ namespace serial_scope_wpf.Controls
             _minorTickPen = new Pen(minorTickBrush, 1);
             _minorTickPen.Freeze();
 
+            // 测量光标（红色）
+            var cursorBrush = new SolidColorBrush(Color.FromRgb(0xE8, 0x11, 0x23));
+            cursorBrush.Freeze();
+            _cursorPen = new Pen(cursorBrush, 2);
+            _cursorPen.Freeze();
+
+            // 差分光标A（蓝色）
+            var cursorABrush = new SolidColorBrush(Color.FromRgb(0x00, 0x78, 0xD4));
+            cursorABrush.Freeze();
+            _cursorAPen = new Pen(cursorABrush, 2);
+            _cursorAPen.Freeze();
+
+            // 差分光标B（绿色）
+            var cursorBBrush = new SolidColorBrush(Color.FromRgb(0x10, 0x7C, 0x10));
+            cursorBBrush.Freeze();
+            _cursorBPen = new Pen(cursorBBrush, 2);
+            _cursorBPen.Freeze();
+
             // 刻度标签颜色
             _tickLabelBrush = new SolidColorBrush(Color.FromRgb(0x60, 0x68, 0x72));
             _tickLabelBrush.Freeze();
@@ -344,6 +436,26 @@ namespace serial_scope_wpf.Controls
         {
             _viewXMin = xMin;
             _viewXMax = xMax;
+            
+            // 调整光标位置，确保它们不会离可视范围太远（允许10%的余量）
+            double timeSpan = _viewXMax - _viewXMin;
+            double margin = timeSpan * 0.1;
+            double minAllowed = _viewXMin - margin;
+            double maxAllowed = _viewXMax + margin;
+            
+            if (CursorPosition < minAllowed || CursorPosition > maxAllowed)
+            {
+                CursorPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorPosition));
+            }
+            if (CursorAPosition < minAllowed || CursorAPosition > maxAllowed)
+            {
+                CursorAPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorAPosition));
+            }
+            if (CursorBPosition < minAllowed || CursorBPosition > maxAllowed)
+            {
+                CursorBPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorBPosition));
+            }
+            
             _isAutoScroll = false;
             InvalidateVisual();
         }
@@ -353,6 +465,22 @@ namespace serial_scope_wpf.Controls
         {
             _isAutoScroll = true;
             InvalidateVisual();
+        }
+
+        /// <summary>将测量光标居中到当前视图</summary>
+        public void CenterCursorInView()
+        {
+            double viewCenter = (_viewXMin + _viewXMax) / 2.0;
+            CursorPosition = viewCenter;
+        }
+
+        /// <summary>将差分光标居中到当前视图</summary>
+        public void CenterDiffCursorsInView()
+        {
+            double viewCenter = (_viewXMin + _viewXMax) / 2.0;
+            double offset = (_viewXMax - _viewXMin) * 0.1; // 10%的偏移
+            CursorAPosition = viewCenter - offset;
+            CursorBPosition = viewCenter + offset;
         }
 
         /// <summary>跳到数据起始位置（#5）</summary>
@@ -372,6 +500,26 @@ namespace serial_scope_wpf.Controls
             double windowWidth = _viewXMax - _viewXMin;
             _viewXMin = globalMin;
             _viewXMax = globalMin + windowWidth;
+            
+            // 调整光标位置，确保它们不会离可视范围太远（允许10%的余量）
+            double timeSpan = _viewXMax - _viewXMin;
+            double margin = timeSpan * 0.1;
+            double minAllowed = _viewXMin - margin;
+            double maxAllowed = _viewXMax + margin;
+            
+            if (CursorPosition < minAllowed || CursorPosition > maxAllowed)
+            {
+                CursorPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorPosition));
+            }
+            if (CursorAPosition < minAllowed || CursorAPosition > maxAllowed)
+            {
+                CursorAPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorAPosition));
+            }
+            if (CursorBPosition < minAllowed || CursorBPosition > maxAllowed)
+            {
+                CursorBPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorBPosition));
+            }
+            
             _isAutoScroll = false;
             InvalidateVisual();
         }
@@ -394,6 +542,25 @@ namespace serial_scope_wpf.Controls
                 _viewXMax += offset;
             }
             
+            // 调整光标位置，确保它们不会离可视范围太远（允许10%的余量）
+            double timeSpan = _viewXMax - _viewXMin;
+            double margin = timeSpan * 0.1;
+            double minAllowed = _viewXMin - margin;
+            double maxAllowed = _viewXMax + margin;
+            
+            if (CursorPosition < minAllowed || CursorPosition > maxAllowed)
+            {
+                CursorPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorPosition));
+            }
+            if (CursorAPosition < minAllowed || CursorAPosition > maxAllowed)
+            {
+                CursorAPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorAPosition));
+            }
+            if (CursorBPosition < minAllowed || CursorBPosition > maxAllowed)
+            {
+                CursorBPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorBPosition));
+            }
+            
             _isAutoScroll = false;
             InvalidateVisual();
         }
@@ -407,6 +574,26 @@ namespace serial_scope_wpf.Controls
 
             _viewXMin += tickStep;
             _viewXMax += tickStep;
+            
+            // 调整光标位置，确保它们不会离可视范围太远（允许10%的余量）
+            double timeSpan = _viewXMax - _viewXMin;
+            double margin = timeSpan * 0.1;
+            double minAllowed = _viewXMin - margin;
+            double maxAllowed = _viewXMax + margin;
+            
+            if (CursorPosition < minAllowed || CursorPosition > maxAllowed)
+            {
+                CursorPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorPosition));
+            }
+            if (CursorAPosition < minAllowed || CursorAPosition > maxAllowed)
+            {
+                CursorAPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorAPosition));
+            }
+            if (CursorBPosition < minAllowed || CursorBPosition > maxAllowed)
+            {
+                CursorBPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorBPosition));
+            }
+            
             _isAutoScroll = false;
             InvalidateVisual();
         }
@@ -536,6 +723,25 @@ namespace serial_scope_wpf.Controls
                     double offset = -_viewXMin;
                     _viewXMin = 0;
                     _viewXMax += offset;
+                }
+                
+                // 调整光标位置，确保它们不会离可视范围太远（允许10%的余量）
+                double timeSpan = _viewXMax - _viewXMin;
+                double margin = timeSpan * 0.1;
+                double minAllowed = _viewXMin - margin;
+                double maxAllowed = _viewXMax + margin;
+                
+                if (CursorPosition < minAllowed || CursorPosition > maxAllowed)
+                {
+                    CursorPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorPosition));
+                }
+                if (CursorAPosition < minAllowed || CursorAPosition > maxAllowed)
+                {
+                    CursorAPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorAPosition));
+                }
+                if (CursorBPosition < minAllowed || CursorBPosition > maxAllowed)
+                {
+                    CursorBPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorBPosition));
                 }
             }
         }
@@ -672,6 +878,9 @@ namespace serial_scope_wpf.Controls
             // ── 绘制绘图区外框 ──
             dc.DrawRectangle(null, _axisBorderPen,
                 new Rect(Snap(plotLeft), Snap(plotTop), plotWidth, plotBottom - plotTop));
+
+            // ── 绘制光标 ──
+            DrawCursors(dc, plotLeft, plotTop, plotRight, plotBottom);
         }
 
         // ═══════════════════════════════════════════════════
@@ -1077,6 +1286,38 @@ namespace serial_scope_wpf.Controls
         }
 
         // ═══════════════════════════════════════════════════
+        //  光标绘制
+        // ═══════════════════════════════════════════════════
+
+        private void DrawCursors(DrawingContext dc, double left, double top, double right, double bottom)
+        {
+            // 测量光标（单光标）
+            if (IsCursorActive && CursorPosition >= _viewXMin && CursorPosition <= _viewXMax)
+            {
+                double x = MapX(CursorPosition, left, right);
+                dc.DrawLine(_cursorPen, new Point(x, top), new Point(x, bottom));
+            }
+
+            // 差分光标（双光标）
+            if (IsDiffCursorActive)
+            {
+                // 光标A
+                if (CursorAPosition >= _viewXMin && CursorAPosition <= _viewXMax)
+                {
+                    double xA = MapX(CursorAPosition, left, right);
+                    dc.DrawLine(_cursorAPen, new Point(xA, top), new Point(xA, bottom));
+                }
+
+                // 光标B
+                if (CursorBPosition >= _viewXMin && CursorBPosition <= _viewXMax)
+                {
+                    double xB = MapX(CursorBPosition, left, right);
+                    dc.DrawLine(_cursorBPen, new Point(xB, top), new Point(xB, bottom));
+                }
+            }
+        }
+
+        // ═══════════════════════════════════════════════════
         //  坐标映射
         // ═══════════════════════════════════════════════════
 
@@ -1282,13 +1523,54 @@ namespace serial_scope_wpf.Controls
             }
             else if (IsInPlotArea(pos.X, pos.Y))
             {
-                // 绘图区域拖拽：平移 X 轴
-                _dragMode = DragMode.PanX;
-                _dragStart = pos;
-                _dragStartXMin = _viewXMin;
-                _dragStartXMax = _viewXMax;
-                CaptureMouse();
-                Cursor = Cursors.ScrollWE;
+                // 检查是否点击在光标上
+                if (IsCursorActive && IsNearCursor(pos.X, CursorPosition, _cachedPlotLeft, _cachedPlotRight))
+                {
+                    _dragMode = DragMode.Cursor;
+                    _dragStart = pos;
+                    _dragStartCursorPos = CursorPosition;
+                    CaptureMouse();
+                    Cursor = Cursors.SizeWE;
+                }
+                else if (IsDiffCursorActive)
+                {
+                    if (IsNearCursor(pos.X, CursorAPosition, _cachedPlotLeft, _cachedPlotRight))
+                    {
+                        _dragMode = DragMode.CursorA;
+                        _dragStart = pos;
+                        _dragStartCursorPos = CursorAPosition;
+                        CaptureMouse();
+                        Cursor = Cursors.SizeWE;
+                    }
+                    else if (IsNearCursor(pos.X, CursorBPosition, _cachedPlotLeft, _cachedPlotRight))
+                    {
+                        _dragMode = DragMode.CursorB;
+                        _dragStart = pos;
+                        _dragStartCursorPos = CursorBPosition;
+                        CaptureMouse();
+                        Cursor = Cursors.SizeWE;
+                    }
+                    else
+                    {
+                        // 绘图区域拖拽：平移 X 轴
+                        _dragMode = DragMode.PanX;
+                        _dragStart = pos;
+                        _dragStartXMin = _viewXMin;
+                        _dragStartXMax = _viewXMax;
+                        CaptureMouse();
+                        Cursor = Cursors.ScrollWE;
+                    }
+                }
+                else
+                {
+                    // 绘图区域拖拽：平移 X 轴
+                    _dragMode = DragMode.PanX;
+                    _dragStart = pos;
+                    _dragStartXMin = _viewXMin;
+                    _dragStartXMax = _viewXMax;
+                    CaptureMouse();
+                    Cursor = Cursors.ScrollWE;
+                }
             }
 
             e.Handled = true;
@@ -1314,7 +1596,15 @@ namespace serial_scope_wpf.Controls
                 }
                 else if (IsInPlotArea(pos.X, pos.Y))
                 {
-                    Cursor = Cursors.Cross;
+                    // 检查是否靠近光标，如果是则显示双向箭头
+                    bool nearCursor = false;
+                    if (IsCursorActive && IsNearCursor(pos.X, CursorPosition, _cachedPlotLeft, _cachedPlotRight))
+                        nearCursor = true;
+                    else if (IsDiffCursorActive && (IsNearCursor(pos.X, CursorAPosition, _cachedPlotLeft, _cachedPlotRight) || 
+                                                   IsNearCursor(pos.X, CursorBPosition, _cachedPlotLeft, _cachedPlotRight)))
+                        nearCursor = true;
+                    
+                    Cursor = nearCursor ? Cursors.SizeWE : Cursors.Cross;
                 }
                 else if (IsInXAxisArea(pos.X, pos.Y))
                 {
@@ -1351,6 +1641,25 @@ namespace serial_scope_wpf.Controls
                     _viewXMax += offset;
                 }
                 
+                // 调整光标位置，确保它们不会离可视范围太远（允许10%的余量）
+                double currentTimeSpan = _viewXMax - _viewXMin;
+                double margin = currentTimeSpan * 0.1;
+                double minAllowed = _viewXMin - margin;
+                double maxAllowed = _viewXMax + margin;
+                
+                if (CursorPosition < minAllowed || CursorPosition > maxAllowed)
+                {
+                    CursorPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorPosition));
+                }
+                if (CursorAPosition < minAllowed || CursorAPosition > maxAllowed)
+                {
+                    CursorAPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorAPosition));
+                }
+                if (CursorBPosition < minAllowed || CursorBPosition > maxAllowed)
+                {
+                    CursorBPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorBPosition));
+                }
+                
                 _isAutoScroll = false;
 
                 InvalidateVisual();
@@ -1372,6 +1681,54 @@ namespace serial_scope_wpf.Controls
                 channel.YMax = _dragStartYMax + valueDelta;
 
                 InvalidateVisual();
+            }
+            else if (_dragMode == DragMode.Cursor)
+            {
+                // 测量光标拖拽
+                double plotWidth = _cachedPlotRight - _cachedPlotLeft;
+                if (plotWidth <= 0) return;
+
+                double timeSpan = _viewXMax - _viewXMin;
+                double timeDelta = dx / plotWidth * timeSpan;
+
+                double newPos = _dragStartCursorPos + timeDelta;
+                // 允许光标超出可视范围10%，以便用户可以拖动边界上的光标
+                double margin = timeSpan * 0.1;
+                newPos = Math.Max(_viewXMin - margin, Math.Min(_viewXMax + margin, newPos));
+
+                CursorPosition = newPos;
+            }
+            else if (_dragMode == DragMode.CursorA)
+            {
+                // 差分光标A拖拽
+                double plotWidth = _cachedPlotRight - _cachedPlotLeft;
+                if (plotWidth <= 0) return;
+
+                double timeSpan = _viewXMax - _viewXMin;
+                double timeDelta = dx / plotWidth * timeSpan;
+
+                double newPos = _dragStartCursorPos + timeDelta;
+                // 允许光标超出可视范围10%，以便用户可以拖动边界上的光标
+                double margin = timeSpan * 0.1;
+                newPos = Math.Max(_viewXMin - margin, Math.Min(_viewXMax + margin, newPos));
+
+                CursorAPosition = newPos;
+            }
+            else if (_dragMode == DragMode.CursorB)
+            {
+                // 差分光标B拖拽
+                double plotWidth = _cachedPlotRight - _cachedPlotLeft;
+                if (plotWidth <= 0) return;
+
+                double timeSpan = _viewXMax - _viewXMin;
+                double timeDelta = dx / plotWidth * timeSpan;
+
+                double newPos = _dragStartCursorPos + timeDelta;
+                // 允许光标超出可视范围10%，以便用户可以拖动边界上的光标
+                double margin = timeSpan * 0.1;
+                newPos = Math.Max(_viewXMin - margin, Math.Min(_viewXMax + margin, newPos));
+
+                CursorBPosition = newPos;
             }
         }
 
@@ -1441,6 +1798,43 @@ namespace serial_scope_wpf.Controls
             _isAutoScroll = false;
 
             InvalidateVisual();
+        }
+
+        /// <summary>检查鼠标位置是否靠近光标（用于拖拽检测）</summary>
+        private bool IsNearCursor(double mouseX, double cursorTime, double plotLeft, double plotRight)
+        {
+            double cursorX = MapX(cursorTime, plotLeft, plotRight);
+            const double tolerance = 12.0; // 12像素容差，增加点击区域
+            return Math.Abs(mouseX - cursorX) <= tolerance;
+        }
+
+        /// <summary>获取指定时间点的所有信号值（供View层调用）</summary>
+        public Dictionary<int, double> GetSignalValuesAtTime(double time)
+        {
+            var result = new Dictionary<int, double>();
+
+            for (int i = 0; i < _channels.Count; i++)
+            {
+                var channel = _channels[i];
+                if (!channel.IsVisible || channel.TimeData.Count == 0)
+                {
+                    result[i] = double.NaN;
+                    continue;
+                }
+
+                // 找到最接近的时间点
+                int idx = FindTimeIndex(channel, time);
+                if (idx >= 0 && idx < channel.ValueData.Count)
+                {
+                    result[i] = channel.ValueData[idx];
+                }
+                else
+                {
+                    result[i] = double.NaN;
+                }
+            }
+
+            return result;
         }
     }
 }

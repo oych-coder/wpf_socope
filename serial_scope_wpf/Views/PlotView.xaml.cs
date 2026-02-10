@@ -27,6 +27,14 @@ namespace serial_scope_wpf.Views
                 vm.ScrollToEndAction = () => PlotControl.ScrollToEnd();
                 vm.AutoFitAction = () => PlotControl.AutoFitAll();
                 vm.ToggleMaximizeAction = () => FindParentMdiChildWindow()?.ToggleMaxRestore();
+
+                // 注入光标值更新委托
+                vm.UpdateCursorValuesAction = time => UpdateCursorValues(time);
+                vm.UpdateDiffCursorValuesAction = (timeA, timeB) => UpdateDiffCursorValues(timeA, timeB);
+
+                // 注入光标居中委托
+                vm.CenterCursorAction = () => PlotControl.CenterCursorInView();
+                vm.CenterDiffCursorsAction = () => PlotControl.CenterDiffCursorsInView();
             }
         }
 
@@ -40,6 +48,92 @@ namespace serial_scope_wpf.Views
                 current = VisualTreeHelper.GetParent(current);
             }
             return null;
+        }
+
+        /// <summary>更新测量光标的值显示</summary>
+        private void UpdateCursorValues(double time)
+        {
+            if (DataContext is PlotViewModel vm && vm.Signals != null)
+            {
+                var values = PlotControl.GetSignalValuesAtTime(time);
+                for (int i = 0; i < vm.Signals.Count && i < values.Count; i++)
+                {
+                    if (vm.Signals[i].IsVisible && !double.IsNaN(values[i]))
+                    {
+                        vm.Signals[i].CursorValue = FormatValue(values[i], vm.Signals[i].Unit);
+                    }
+                    else
+                    {
+                        vm.Signals[i].CursorValue = "--";
+                    }
+                }
+            }
+        }
+
+        /// <summary>更新差分光标的值显示</summary>
+        private void UpdateDiffCursorValues(double timeA, double timeB)
+        {
+            if (DataContext is PlotViewModel vm && vm.Signals != null)
+            {
+                var valuesA = PlotControl.GetSignalValuesAtTime(timeA);
+                var valuesB = PlotControl.GetSignalValuesAtTime(timeB);
+
+                for (int i = 0; i < vm.Signals.Count && i < valuesA.Count && i < valuesB.Count; i++)
+                {
+                    if (vm.Signals[i].IsVisible)
+                    {
+                        if (!double.IsNaN(valuesA[i]))
+                        {
+                            vm.Signals[i].CursorAValue = FormatValue(valuesA[i], vm.Signals[i].Unit);
+                        }
+                        else
+                        {
+                            vm.Signals[i].CursorAValue = "--";
+                        }
+
+                        if (!double.IsNaN(valuesB[i]))
+                        {
+                            vm.Signals[i].CursorBValue = FormatValue(valuesB[i], vm.Signals[i].Unit);
+                            if (!double.IsNaN(valuesA[i]))
+                            {
+                                double delta = valuesB[i] - valuesA[i];
+                                vm.Signals[i].DeltaValue = FormatValue(delta, vm.Signals[i].Unit);
+                            }
+                            else
+                            {
+                                vm.Signals[i].DeltaValue = "--";
+                            }
+                        }
+                        else
+                        {
+                            vm.Signals[i].CursorBValue = "--";
+                            vm.Signals[i].DeltaValue = "--";
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>格式化数值显示</summary>
+        private string FormatValue(double value, string unit)
+        {
+            // 根据单位进行不同的格式化
+            if (unit == "dBm" || unit == "°C")
+            {
+                return $"{value:F1}";
+            }
+            else if (unit == "V" || unit == "A")
+            {
+                return $"{value:F3}";
+            }
+            else if (unit == "bytes")
+            {
+                return $"{value:F0}";
+            }
+            else
+            {
+                return $"{value:F2}";
+            }
         }
     }
 }

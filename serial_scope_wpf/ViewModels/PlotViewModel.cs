@@ -1,3 +1,4 @@
+using System;
 using System.Collections.ObjectModel;
 using System.Windows;
 using serial_scope_wpf.ViewModels.Base;
@@ -13,8 +14,8 @@ namespace serial_scope_wpf.ViewModels
     {
         // ── 信号列表面板 ──
         private bool _isSignalListVisible = true;
-        private GridLength _signalListWidth = new GridLength(280);
-        private double _lastSignalListWidth = 280;
+        private GridLength _signalListWidth = new GridLength(350);
+        private double _lastSignalListWidth = 350;
 
         /// <summary>信号列表集合（由 MainViewModel 传入共享）</summary>
         public ObservableCollection<SignalItemViewModel> Signals { get; }
@@ -53,11 +54,26 @@ namespace serial_scope_wpf.ViewModels
         }
 
         private bool _isUpdating = true;
+        private bool _isPausedByUser = false; // 用户主动暂停的标志
+        /// <summary>用户是否主动暂停了更新（用于控件判断是否启动渲染定时器）</summary>
+        public bool IsPausedByUser => _isPausedByUser;
         /// <summary>更新/暂停 Toggle（Skill #3），默认更新中</summary>
         public bool IsUpdating
         {
             get => _isUpdating;
-            set => SetProperty(ref _isUpdating, value);
+            set
+            {
+                // 如果用户主动暂停，则忽略外部设置的true值
+                if (_isPausedByUser && value)
+                    return;
+                
+                if (SetProperty(ref _isUpdating, value))
+                {
+                    // 如果外部强制设置为false，则清除用户暂停标志
+                    if (!value)
+                        _isPausedByUser = false;
+                }
+            }
         }
 
         private bool _isListMode = true;
@@ -115,6 +131,49 @@ namespace serial_scope_wpf.ViewModels
         }
 
         // ── 光标读数（阶段5实现） ──
+
+        private double _cursorPosition;
+        /// <summary>测量光标时间位置（秒）</summary>
+        public double CursorPosition
+        {
+            get => _cursorPosition;
+            set
+            {
+                if (SetProperty(ref _cursorPosition, value))
+                {
+                    UpdateCursorValues();
+                    CursorTime = FormatTime(_cursorPosition);
+                }
+            }
+        }
+
+        private double _cursorAPosition;
+        /// <summary>差分光标A时间位置（秒）</summary>
+        public double CursorAPosition
+        {
+            get => _cursorAPosition;
+            set
+            {
+                if (SetProperty(ref _cursorAPosition, value))
+                {
+                    UpdateDiffCursorValues();
+                }
+            }
+        }
+
+        private double _cursorBPosition;
+        /// <summary>差分光标B时间位置（秒）</summary>
+        public double CursorBPosition
+        {
+            get => _cursorBPosition;
+            set
+            {
+                if (SetProperty(ref _cursorBPosition, value))
+                {
+                    UpdateDiffCursorValues();
+                }
+            }
+        }
 
         private string _cursorTime = "--";
         /// <summary>光标时间显示</summary>
@@ -176,6 +235,18 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>放大/还原 MdiChildWindow 的委托</summary>
         public Action? ToggleMaximizeAction { get; set; }
 
+        /// <summary>更新测量光标值的委托</summary>
+        public Action<double>? UpdateCursorValuesAction { get; set; }
+
+        /// <summary>更新差分光标值的委托</summary>
+        public Action<double, double>? UpdateDiffCursorValuesAction { get; set; }
+
+        /// <summary>将测量光标居中到当前视图的委托</summary>
+        public Action? CenterCursorAction { get; set; }
+
+        /// <summary>将差分光标居中到当前视图的委托</summary>
+        public Action? CenterDiffCursorsAction { get; set; }
+
         public PlotViewModel(ObservableCollection<SignalItemViewModel> signals)
         {
             Signals = signals;
@@ -184,7 +255,12 @@ namespace serial_scope_wpf.ViewModels
 
             ToggleMaximizeCommand = new RelayCommand(_ => ToggleMaximizeAction?.Invoke());
             AddSignalCommand = new RelayCommand(_ => { /* 阶段5实现：弹出信号选择对话框 */ });
-            ToggleUpdateCommand = new RelayCommand(_ => IsUpdating = !IsUpdating);
+            ToggleUpdateCommand = new RelayCommand(_ => 
+            {
+                _isPausedByUser = !_isPausedByUser;
+                // 直接设置 _isUpdating，避免 setter 的副作用
+                SetProperty(ref _isUpdating, !_isPausedByUser, nameof(IsUpdating));
+            });
             ToggleYAxisModeCommand = new RelayCommand(_ => IsListMode = !IsListMode);
             ScrollToStartCommand = new RelayCommand(_ => ScrollToStartAction?.Invoke());
             ScrollLeftCommand = new RelayCommand(_ => ScrollLeftAction?.Invoke());
@@ -193,8 +269,22 @@ namespace serial_scope_wpf.ViewModels
             AutoFitCommand = new RelayCommand(_ => AutoFitAction?.Invoke());
             ToggleGridCommand = new RelayCommand(_ => ShowGrid = !ShowGrid);
             ToggleDataPointsCommand = new RelayCommand(_ => ShowDataPoints = !ShowDataPoints);
-            ToggleCursorCommand = new RelayCommand(_ => IsCursorActive = !IsCursorActive);
-            ToggleDiffCursorCommand = new RelayCommand(_ => IsDiffCursorActive = !IsDiffCursorActive);
+            ToggleCursorCommand = new RelayCommand(_ => 
+            {
+                IsCursorActive = !IsCursorActive;
+                if (IsCursorActive)
+                {
+                    CenterCursorAction?.Invoke();
+                }
+            });
+            ToggleDiffCursorCommand = new RelayCommand(_ => 
+            {
+                IsDiffCursorActive = !IsDiffCursorActive;
+                if (IsDiffCursorActive)
+                {
+                    CenterDiffCursorsAction?.Invoke();
+                }
+            });
         }
 
         /// <summary>切换信号列表面板显示/隐藏</summary>
@@ -211,6 +301,39 @@ namespace serial_scope_wpf.ViewModels
             {
                 SignalListWidth = new GridLength(_lastSignalListWidth);
                 IsSignalListVisible = true;
+            }
+        }
+
+        /// <summary>更新测量光标的值显示</summary>
+        private void UpdateCursorValues()
+        {
+            // 由控件层实现：根据光标时间位置计算各信号值
+            UpdateCursorValuesAction?.Invoke(_cursorPosition);
+        }
+
+        /// <summary>更新差分光标的值显示</summary>
+        private void UpdateDiffCursorValues()
+        {
+            double deltaTime = Math.Abs(_cursorBPosition - _cursorAPosition);
+            DeltaTime = $"Δt = {FormatTime(deltaTime)}";
+            // 由控件层实现：根据A、B光标时间位置计算各信号差分值
+            UpdateDiffCursorValuesAction?.Invoke(_cursorAPosition, _cursorBPosition);
+        }
+
+        /// <summary>格式化时间显示</summary>
+        private string FormatTime(double seconds)
+        {
+            if (seconds < 0.001)
+                return $"{seconds * 1000:F1}ms";
+            else if (seconds < 1)
+                return $"{seconds * 1000:F0}ms";
+            else if (seconds < 60)
+                return $"{seconds:F2}s";
+            else
+            {
+                int minutes = (int)(seconds / 60);
+                double remainingSeconds = seconds % 60;
+                return $"{minutes}:{remainingSeconds:F2}";
             }
         }
     }

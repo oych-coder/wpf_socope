@@ -77,5 +77,57 @@ namespace serial_scope_wpf.ViewModels
                 }
             }
         }
+
+        public string CursorValue
+        {
+            get => _model.CursorValue;
+            set
+            {
+                if (_model.CursorValue != value)
+                {
+                    _model.CursorValue = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public string CursorAValue
+        {
+            get => _model.CursorAValue;
+            set
+            {
+                if (_model.CursorAValue != value)
+                {
+                    _model.CursorAValue = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public string CursorBValue
+        {
+            get => _model.CursorBValue;
+            set
+            {
+                if (_model.CursorBValue != value)
+                {
+                    _model.CursorBValue = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
+
+        public string DeltaValue
+        {
+            get => _model.DeltaValue;
+            set
+            {
+                if (_model.DeltaValue != value)
+                {
+                    _model.DeltaValue = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
     }
 }

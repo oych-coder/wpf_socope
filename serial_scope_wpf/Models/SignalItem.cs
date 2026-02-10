@@ -9,5 +9,13 @@ namespace serial_scope_wpf.Models
         public string Name { get; set; } = string.Empty;
         public string Unit { get; set; } = string.Empty;
         public string Value { get; set; } = "--";
+
+        // 测量光标相关
+        public string CursorValue { get; set; } = "--";
+
+        // 差分光标相关
+        public string CursorAValue { get; set; } = "--";
+        public string CursorBValue { get; set; } = "--";
+        public string DeltaValue { get; set; } = "--";
     }
 }
