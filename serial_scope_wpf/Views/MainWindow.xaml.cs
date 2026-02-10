@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using serial_scope_wpf.ViewModels;
 
@@ -8,8 +9,34 @@ namespace serial_scope_wpf.Views
         public MainWindow()
         {
             InitializeComponent();
-            DataContext = new MainViewModel();
+            var vm = new MainViewModel();
+            DataContext = vm;
+
+            // 设置 View 工厂：根据 PanelId 创建对应的 View，并绑定 DataContext
+            MdiHost.ViewFactory = panelId => CreateViewForPanel(panelId, vm);
         }
 
+        /// <summary>
+        /// 根据面板 ID 创建对应的 View 实例
+        /// 每个 View 的 DataContext 绑定到对应的子 ViewModel
+        /// </summary>
+        private static FrameworkElement CreateViewForPanel(string panelId, MainViewModel vm)
+        {
+            return panelId switch
+            {
+                "Plot" => new PlotView { DataContext = vm.PlotViewModel },
+                "Trace" => new TraceView { DataContext = vm.TraceViewModel },
+                "DbcSend" => new DbcSendView { DataContext = vm.DbcSendViewModel },
+                "RawSend" => new RawSendView { DataContext = vm.RawSendViewModel },
+                "Replay" => new ReplayView { DataContext = vm.ReplayViewModel },
+                _ => new System.Windows.Controls.TextBlock { Text = $"未知面板: {panelId}" }
+            };
+        }
+
+        /// <summary>窗口关闭时清理</summary>
+        private void MainWindow_Closing(object? sender, CancelEventArgs e)
+        {
+            // MDI 子窗口都在主窗口内部，无需特殊清理
+        }
     }
 }

@@ -52,7 +52,7 @@ namespace serial_scope_wpf.Views {
                 return;
             }
             _contentLoaded = true;
-            System.Uri resourceLocater = new System.Uri("/serial_scope_wpf;component/views/rawsendview.xaml", System.UriKind.Relative);
+            System.Uri resourceLocater = new System.Uri("/serial_scope_wpf;V1.0.0.0;component/views/rawsendview.xaml", System.UriKind.Relative);
             
             #line 1 "..\..\..\..\Views\RawSendView.xaml"
             System.Windows.Application.LoadComponent(this, resourceLocater);

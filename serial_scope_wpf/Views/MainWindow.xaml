@@ -8,32 +8,12 @@
         xmlns:views="clr-namespace:serial_scope_wpf.Views"
         xmlns:behaviors="clr-namespace:serial_scope_wpf.Behaviors"
         mc:Ignorable="d"
-        Title="Serial Scope" Height="720" Width="1200" Icon="/Resources/Icons/app.ico">
+        Title="Serial Scope" Height="720" Width="1200" Icon="/Resources/Icons/app.ico"
+        Closing="MainWindow_Closing">
     <DockPanel>
         <!-- ═══ 顶部菜单栏 ═══ -->
         <DockPanel DockPanel.Dock="Top" LastChildFill="True">
-            <Menu DockPanel.Dock="Top" Background="#F0F2F5" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,0,1">
-                <MenuItem Header="文件">
-                    <MenuItem Header="新建" />
-                    <MenuItem Header="打开" />
-                    <MenuItem Header="保存" />
-                    <Separator />
-                    <MenuItem Header="退出" />
-                </MenuItem>
-                <MenuItem Header="视图">
-                    <MenuItem Header="显示网格" IsCheckable="True" IsChecked="True" />
-                    <MenuItem Header="点/线" IsCheckable="True" IsChecked="True" />
-                </MenuItem>
-                <MenuItem Header="工具">
-                    <MenuItem Header="设置" Command="{Binding OpenSettingsCommand}" />
-                    <MenuItem Header="日志回放" />
-                </MenuItem>
-                <MenuItem Header="帮助">
-                    <MenuItem Header="关于" />
-                </MenuItem>
-            </Menu>
-
-            <!-- ═══ 工具栏：操作按钮 + 布局模式 + 串口选择 ═══ -->
+            <!-- ═══ 工具栏：操作按钮 + 布局模式 + 面板切换 + 串口选择 ═══ -->
             <Border Background="#E1E6ED" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,0,1">
                 <DockPanel>
                     <!-- 右侧：串口选择区域 -->
@@ -50,15 +30,22 @@
                         <!-- 开始/暂停/停止/清空 -->
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE768;" ToolTip="开始" Command="{Binding StartCommand}" />
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE769;" ToolTip="暂停" />
-                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE71A;" ToolTip="停止" Command="{Binding StopCommand}" />
-                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE74F;" ToolTip="重置" Command="{Binding ResetCommand}" />
                         <Separator />
 
                         <!-- 布局模式切换 -->
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A7;" ToolTip="Cascade 层叠" Command="{Binding SetLayoutCommand}" CommandParameter="Cascade" />
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A1;" ToolTip="Tile H 左右平分" Command="{Binding SetLayoutCommand}" CommandParameter="TileH" />
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A0;" ToolTip="Tile V 上下平分" Command="{Binding SetLayoutCommand}" CommandParameter="TileV" />
-                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A3;" ToolTip="Window 独立窗口" Command="{Binding SetLayoutCommand}" CommandParameter="Window" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE740;" ToolTip="Maximize 最大化活动窗口" Command="{Binding SetLayoutCommand}" CommandParameter="Maximize" />
+                        <Separator />
+
+                        <!-- 面板显示切换 -->
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE9D9;" ToolTip="显示 Plot" Command="{Binding ShowPanelCommand}" CommandParameter="Plot" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE7BC;" ToolTip="显示 Trace" Command="{Binding ShowPanelCommand}" CommandParameter="Trace" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE724;" ToolTip="显示 DBC发送" Command="{Binding ShowPanelCommand}" CommandParameter="DbcSend" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE8F3;" ToolTip="显示 普通发送" Command="{Binding ShowPanelCommand}" CommandParameter="RawSend" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE768;" ToolTip="显示 回放" Command="{Binding ShowPanelCommand}" CommandParameter="Replay" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A9;" ToolTip="显示所有面板" Command="{Binding ShowAllPanelsCommand}" />
                         <Separator />
 
                         <!-- 设置 -->
@@ -109,91 +96,12 @@
             </StatusBarItem>
         </StatusBar>
 
-        <!-- ═══ 主内容区：信号列表 + Tab 页签 ═══ -->
-        <Grid>
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="{Binding SignalListWidth}" MinWidth="0" />
-                <ColumnDefinition Width="{Binding SignalListSplitterWidth}" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-
-            <!-- 信号列表面板 -->
-            <Border Grid.Column="0" Background="{StaticResource BrushPanelBackground}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0">
-                <DockPanel>
-                    <TextBlock DockPanel.Dock="Top" Text="信号列表" FontWeight="SemiBold" Margin="10,8" />
-                    <ListView Margin="6" ItemsSource="{Binding Signals}" BorderThickness="0" SelectionMode="Single" FontSize="11">
-                        <ListView.ItemContainerStyle>
-                            <Style TargetType="ListViewItem">
-                                <Setter Property="Padding" Value="2" />
-                                <Setter Property="Margin" Value="0,1" />
-                                <Setter Property="Background" Value="Transparent" />
-                                <Setter Property="BorderThickness" Value="1" />
-                                <Setter Property="BorderBrush" Value="Transparent" />
-                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                <Setter Property="VerticalContentAlignment" Value="Center" />
-                                <Style.Triggers>
-                                    <Trigger Property="IsSelected" Value="True">
-                                        <Setter Property="Background" Value="#DCEBFF" />
-                                        <Setter Property="BorderBrush" Value="#4A78B5" />
-                                    </Trigger>
-                                </Style.Triggers>
-                            </Style>
-                        </ListView.ItemContainerStyle>
-                        <ListView.View>
-                            <GridView AllowsColumnReorder="False">
-                                <GridViewColumn Width="260">
-                                    <GridViewColumn.Header>
-                                        <TextBlock Text="名称" Margin="34,0,0,0" />
-                                    </GridViewColumn.Header>
-                                    <GridViewColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="22" />
-                                                    <ColumnDefinition Width="22" />
-                                                    <ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <CheckBox Grid.Column="0" IsChecked="{Binding IsVisible}" VerticalAlignment="Center" HorizontalAlignment="Center" />
-                                                <Border Grid.Column="1" Width="14" Height="14" Background="{Binding Color}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" Margin="6,0,0,0" TextTrimming="CharacterEllipsis" />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </GridViewColumn.CellTemplate>
-                                </GridViewColumn>
-                                <GridViewColumn Header="值" Width="90" DisplayMemberBinding="{Binding Value}" />
-                            </GridView>
-                        </ListView.View>
-                    </ListView>
-                </DockPanel>
-            </Border>
-
-            <!-- GridSplitter -->
-            <GridSplitter Grid.Column="1" Width="3" Background="#E1E6ED" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" ResizeBehavior="PreviousAndNext" />
-
-            <!-- 折叠按钮 -->
-            <Border Grid.Column="2" Background="#E1E6ED" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0">
-                <ToggleButton Width="12" Height="64" VerticalAlignment="Center" Content="&lt;&lt;" Command="{Binding ToggleSignalListCommand}" ToolTip="隐藏/显示" />
-            </Border>
-
-            <!-- ═══ 5 个 Tab 页签（Plot / Trace / DBC发送 / 普通发送 / 回放） ═══ -->
-            <TabControl Grid.Column="3">
-                <TabItem Header="Plot">
-                    <views:PlotView DataContext="{Binding PlotViewModel}" />
-                </TabItem>
-                <TabItem Header="Trace">
-                    <views:TraceView DataContext="{Binding TraceViewModel}" />
-                </TabItem>
-                <TabItem Header="DBC发送">
-                    <views:DbcSendView DataContext="{Binding DbcSendViewModel}" />
-                </TabItem>
-                <TabItem Header="普通发送">
-                    <views:RawSendView DataContext="{Binding RawSendViewModel}" />
-                </TabItem>
-                <TabItem Header="回放">
-                    <views:ReplayView DataContext="{Binding ReplayViewModel}" />
-                </TabItem>
-            </TabControl>
-        </Grid>
+        <!-- ═══ 主内容区：MDI 容器管理5个子窗口 ═══ -->
+        <Border Background="{StaticResource BrushAppBackground}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,1,0,0">
+            <controls:MdiContainer
+                x:Name="MdiHost"
+                Panels="{Binding DockPanels}"
+                LayoutMode="{Binding LayoutMode}" />
+        </Border>
     </DockPanel>
 </Window>

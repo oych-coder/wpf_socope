@@ -36,3 +36,7 @@ D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\D
 D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\serial_scope_wpf.application
 D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\Views\RawSendView.baml
 D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\Views\RawSendView.g.cs
+D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\Controls\DockablePanel.baml
+D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\Controls\DockablePanel.g.cs
+D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\Views\FloatingPanelWindow.g.cs
+D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\obj\Debug\net8.0-windows\Views\FloatingPanelWindow.baml

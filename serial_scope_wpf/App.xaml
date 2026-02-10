@@ -117,6 +117,97 @@
             <Style TargetType="StatusBar">
                 <Setter Property="Background" Value="#E1E6ED" />
             </Style>
+
+            <!-- ═══ MDI 子窗口标题栏按钮样式 ═══ -->
+            <Style x:Key="MdiCaptionButton" TargetType="Button">
+                <Setter Property="Width" Value="24" />
+                <Setter Property="Height" Value="18" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Margin" Value="1,0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
+                <Setter Property="FontSize" Value="9" />
+                <Setter Property="Foreground" Value="#333" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="#C8D0DA" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
+            <!-- ═══ MDI 子窗口关闭按钮（红色悬浮） ═══ -->
+            <Style x:Key="MdiCloseButton" TargetType="Button" BasedOn="{StaticResource MdiCaptionButton}">
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="#E81123" />
+                        <Setter Property="Foreground" Value="White" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
+            <!-- ═══ MdiChildWindow 默认 ControlTemplate ═══ -->
+            <Style TargetType="{x:Type controls:MdiChildWindow}" xmlns:controls="clr-namespace:serial_scope_wpf.Controls">
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="{x:Type controls:MdiChildWindow}">
+                            <Border x:Name="RootBorder" BorderThickness="1" CornerRadius="2"
+                                    BorderBrush="{StaticResource BrushBorder}" Background="{StaticResource BrushPanelBackground}">
+                                <DockPanel>
+                                    <!-- ═══ 标题栏 26px ═══ -->
+                                    <Border x:Name="PART_TitleBar" DockPanel.Dock="Top" Height="26"
+                                            Background="#D6DCE4" CornerRadius="2,2,0,0">
+                                        <DockPanel Margin="4,0">
+                                            <!-- 右侧控制按钮 -->
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,2,0">
+                                                <Button x:Name="PART_MinimizeButton" Style="{StaticResource MdiCaptionButton}" Content="&#xE921;" ToolTip="最小化" />
+                                                <Button x:Name="PART_MaximizeButton" Style="{StaticResource MdiCaptionButton}" Content="&#xE922;" ToolTip="最大化" />
+                                                <Button x:Name="PART_CloseButton" Style="{StaticResource MdiCloseButton}" Content="&#xE8BB;" ToolTip="关闭" />
+                                            </StackPanel>
+                                            <!-- 左侧图标+标题 -->
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{TemplateBinding IconGlyph}" FontFamily="Segoe MDL2 Assets" FontSize="11"
+                                                           VerticalAlignment="Center" Margin="2,0,5,0" Foreground="#555" />
+                                                <TextBlock Text="{TemplateBinding Title}" FontSize="11" FontWeight="SemiBold"
+                                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="#1E2329" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                    <!-- ═══ 内容区 ═══ -->
+                                    <Border x:Name="PART_ContentBorder">
+                                        <ContentPresenter />
+                                    </Border>
+                                </DockPanel>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <!-- 活动窗口标题栏高亮 -->
+                                <Trigger Property="IsActiveChild" Value="True">
+                                    <Setter TargetName="PART_TitleBar" Property="Background" Value="{StaticResource BrushAccent}" />
+                                    <Setter TargetName="RootBorder" Property="BorderBrush" Value="{StaticResource BrushAccent}" />
+                                </Trigger>
+                                <!-- 最大化时按钮改为还原图标 -->
+                                <Trigger Property="IsMaximized" Value="True">
+                                    <Setter TargetName="PART_MaximizeButton" Property="Content" Value="&#xE923;" />
+                                    <Setter TargetName="PART_MaximizeButton" Property="ToolTip" Value="还原" />
+                                </Trigger>
+                                <!-- 活动窗口标题栏文字白色 -->
+                                <MultiTrigger>
+                                    <MultiTrigger.Conditions>
+                                        <Condition Property="IsActiveChild" Value="True" />
+                                    </MultiTrigger.Conditions>
+                                    <MultiTrigger.Setters>
+                                        <Setter TargetName="PART_MinimizeButton" Property="Foreground" Value="White" />
+                                        <Setter TargetName="PART_MaximizeButton" Property="Foreground" Value="White" />
+                                        <Setter TargetName="PART_CloseButton" Property="Foreground" Value="White" />
+                                    </MultiTrigger.Setters>
+                                </MultiTrigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

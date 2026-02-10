@@ -1,0 +1,63 @@
+<Window x:Class="serial_scope_wpf.Views.FloatingPanelWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:serial_scope_wpf.Controls"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ResizeMode="CanResizeWithGrip" ShowInTaskbar="False"
+        Width="{Binding FloatWidth, Mode=TwoWay}"
+        Height="{Binding FloatHeight, Mode=TwoWay}"
+        Left="{Binding FloatLeft, Mode=TwoWay}"
+        Top="{Binding FloatTop, Mode=TwoWay}">
+    <Border BorderBrush="{StaticResource BrushAccent}" BorderThickness="2" Background="{StaticResource BrushPanelBackground}" CornerRadius="3">
+        <DockPanel>
+            <!-- ═══ 浮动窗口标题栏 ═══ -->
+            <Border DockPanel.Dock="Top" Height="28" Background="#C8CFD9"
+                    MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <DockPanel Margin="6,0">
+                    <!-- 右侧窗口控制按钮 -->
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- 停靠回主窗口 -->
+                        <Button Width="20" Height="20" Padding="0" Margin="1,0"
+                                FontFamily="Segoe MDL2 Assets" FontSize="10" Content="&#xE8A0;"
+                                ToolTip="停靠到主窗口" Background="Transparent" BorderThickness="0"
+                                Command="{Binding DockCommand}" />
+                        <!-- 最小化 -->
+                        <Button Width="20" Height="20" Padding="0" Margin="1,0"
+                                FontFamily="Segoe MDL2 Assets" FontSize="10" Content="&#xE921;"
+                                ToolTip="最小化" Background="Transparent" BorderThickness="0"
+                                Command="{Binding MinimizeCommand}" />
+                        <!-- 关闭 -->
+                        <Button Width="20" Height="20" Padding="0" Margin="1,0"
+                                FontFamily="Segoe MDL2 Assets" FontSize="10" Content="&#xE8BB;"
+                                ToolTip="关闭" Background="Transparent" BorderThickness="0"
+                                Command="{Binding CloseCommand}">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Setter Property="Background" Value="Transparent" />
+                                    <Setter Property="BorderThickness" Value="0" />
+                                    <Setter Property="Padding" Value="0" />
+                                    <Setter Property="Margin" Value="1,0" />
+                                    <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="Background" Value="#E81123" />
+                                            <Setter Property="Foreground" Value="White" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- 左侧标题 -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Icon}" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                        <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+
+            <!-- ═══ 浮动窗口内容区（由外部设置） ═══ -->
+            <ContentPresenter x:Name="FloatContent" />
+        </DockPanel>
+    </Border>
+</Window>

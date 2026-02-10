@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+using System.Windows;
 using serial_scope_wpf.ViewModels.Base;
 
 namespace serial_scope_wpf.ViewModels
@@ -5,9 +7,41 @@ namespace serial_scope_wpf.ViewModels
     /// <summary>
     /// 波形图 ViewModel
     /// 按 signal-plot Skill 定义的 13 个工具栏按钮，提供对应属性和空命令
+    /// 信号列表面板绑定在 Plot 页面左侧，仅 Plot 页面可见
     /// </summary>
     public sealed class PlotViewModel : ObservableObject
     {
+        // ── 信号列表面板 ──
+        private bool _isSignalListVisible = true;
+        private GridLength _signalListWidth = new GridLength(280);
+        private double _lastSignalListWidth = 280;
+
+        /// <summary>信号列表集合（由 MainViewModel 传入共享）</summary>
+        public ObservableCollection<SignalItemViewModel> Signals { get; }
+
+        /// <summary>信号列表面板是否可见</summary>
+        public bool IsSignalListVisible
+        {
+            get => _isSignalListVisible;
+            set => SetProperty(ref _isSignalListVisible, value);
+        }
+
+        /// <summary>信号列表面板宽度</summary>
+        public GridLength SignalListWidth
+        {
+            get => _signalListWidth;
+            set
+            {
+                if (SetProperty(ref _signalListWidth, value))
+                {
+                    if (value.Value > 0)
+                        _lastSignalListWidth = value.Value;
+                }
+            }
+        }
+
+        /// <summary>隐藏/显示信号列表面板</summary>
+        public RelayCommand ToggleSignalListCommand { get; }
         // ── Toggle 状态属性 ──
 
         private bool _isMaximized;
@@ -127,8 +161,12 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>差分光标（#13）</summary>
         public RelayCommand ToggleDiffCursorCommand { get; }
 
-        public PlotViewModel()
+        public PlotViewModel(ObservableCollection<SignalItemViewModel> signals)
         {
+            Signals = signals;
+
+            ToggleSignalListCommand = new RelayCommand(_ => ToggleSignalList());
+
             ToggleMaximizeCommand = new RelayCommand(_ => IsMaximized = !IsMaximized);
             AddSignalCommand = new RelayCommand(_ => { /* 阶段5实现：弹出信号选择对话框 */ });
             ToggleUpdateCommand = new RelayCommand(_ => IsUpdating = !IsUpdating);
@@ -142,6 +180,23 @@ namespace serial_scope_wpf.ViewModels
             ToggleDataPointsCommand = new RelayCommand(_ => ShowDataPoints = !ShowDataPoints);
             ToggleCursorCommand = new RelayCommand(_ => IsCursorActive = !IsCursorActive);
             ToggleDiffCursorCommand = new RelayCommand(_ => IsDiffCursorActive = !IsDiffCursorActive);
+        }
+
+        /// <summary>切换信号列表面板显示/隐藏</summary>
+        private void ToggleSignalList()
+        {
+            if (IsSignalListVisible)
+            {
+                if (SignalListWidth.Value > 0)
+                    _lastSignalListWidth = SignalListWidth.Value;
+                SignalListWidth = new GridLength(0);
+                IsSignalListVisible = false;
+            }
+            else
+            {
+                SignalListWidth = new GridLength(_lastSignalListWidth);
+                IsSignalListVisible = true;
+            }
         }
     }
 }

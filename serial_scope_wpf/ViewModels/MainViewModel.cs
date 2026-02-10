@@ -1,5 +1,6 @@
 using System;
 using System.Collections.ObjectModel;
+using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using serial_scope_wpf.Services;
@@ -11,15 +12,10 @@ namespace serial_scope_wpf.ViewModels
     /// <summary>
     /// 主窗口 ViewModel
     /// 管理布局、工具栏、状态栏、串口配置、子页面 ViewModel
+    /// 管理5个可停靠面板的生命周期和布局模式切换
     /// </summary>
     public sealed class MainViewModel : ObservableObject
     {
-        // ── 信号列表面板 ──
-        private bool _isSignalListVisible = true;
-        private GridLength _signalListWidth = new GridLength(380);
-        private double _lastSignalListWidth = 380;
-        private GridLength _signalListSplitterWidth = new GridLength(3);
-
         // ── 串口配置（工具栏） ──
         private string _selectedPort = "COM3";
         private string _selectedBaudRate = "115200";
@@ -36,7 +32,7 @@ namespace serial_scope_wpf.ViewModels
         private string _runTime = "00:00:00";
 
         // ── 布局模式 ──
-        private string _layoutMode = "TileH";
+        private string _layoutMode = "Cascade";
 
         // ── 集合 ──
         public ObservableCollection<SignalItemViewModel> Signals { get; } = new();
@@ -52,34 +48,70 @@ namespace serial_scope_wpf.ViewModels
         public DbcSendViewModel DbcSendViewModel { get; }
         public RawSendViewModel RawSendViewModel { get; }
 
+        // ── 面板管理 ──
+        /// <summary>所有可停靠面板的集合</summary>
+        public ObservableCollection<DockPanelViewModel> DockPanels { get; } = new();
+
+        /// <summary>Plot 面板</summary>
+        public DockPanelViewModel PlotPanel { get; }
+        /// <summary>Trace 面板</summary>
+        public DockPanelViewModel TracePanel { get; }
+        /// <summary>DBC 发送面板</summary>
+        public DockPanelViewModel DbcSendPanel { get; }
+        /// <summary>普通发送面板</summary>
+        public DockPanelViewModel RawSendPanel { get; }
+        /// <summary>回放面板</summary>
+        public DockPanelViewModel ReplayPanel { get; }
+
         // ── 命令 ──
-        public RelayCommand ToggleSignalListCommand { get; }
         public RelayCommand StartCommand { get; }
         public RelayCommand StopCommand { get; }
         public RelayCommand ResetCommand { get; }
         public RelayCommand ConnectCommand { get; }
         public RelayCommand SetLayoutCommand { get; }
         public RelayCommand OpenSettingsCommand { get; }
+        /// <summary>显示指定面板命令（参数为 PanelId）</summary>
+        public RelayCommand ShowPanelCommand { get; }
+        /// <summary>显示所有面板</summary>
+        public RelayCommand ShowAllPanelsCommand { get; }
 
         public MainViewModel()
         {
-            ToggleSignalListCommand = new RelayCommand(_ => ToggleSignalList());
             StartCommand = new RelayCommand(_ => { /* 阶段2实现 */ });
             StopCommand = new RelayCommand(_ => { /* 阶段2实现 */ });
             ResetCommand = new RelayCommand(_ => { /* 阶段2实现 */ });
             ConnectCommand = new RelayCommand(_ => ToggleConnection());
             SetLayoutCommand = new RelayCommand(p => { if (p is string m) LayoutMode = m; });
             OpenSettingsCommand = new RelayCommand(_ => { /* 阶段5实现 */ });
+            ShowPanelCommand = new RelayCommand(p =>
+            {
+                if (p is string panelId)
+                    ShowPanel(panelId);
+            });
+            ShowAllPanelsCommand = new RelayCommand(_ => ShowAllPanels());
 
             LoadSignals();
             LoadTraceEntries();
             LoadReplayFiles();
 
-            PlotViewModel = new PlotViewModel();
+            PlotViewModel = new PlotViewModel(Signals);
             TraceViewModel = new TraceViewModel(TraceEntries);
             ReplayViewModel = new ReplayViewModel(ReplayFiles);
             DbcSendViewModel = new DbcSendViewModel();
             RawSendViewModel = new RawSendViewModel();
+
+            // ── 初始化5个可停靠面板 ──
+            PlotPanel = new DockPanelViewModel("Plot", "Plot", "\uE9D9") { Content = PlotViewModel };
+            TracePanel = new DockPanelViewModel("Trace", "Trace", "\uE7BC") { Content = TraceViewModel };
+            DbcSendPanel = new DockPanelViewModel("DbcSend", "DBC发送", "\uE724") { Content = DbcSendViewModel };
+            RawSendPanel = new DockPanelViewModel("RawSend", "普通发送", "\uE8F3") { Content = RawSendViewModel };
+            ReplayPanel = new DockPanelViewModel("Replay", "回放", "\uE768") { Content = ReplayViewModel };
+
+            DockPanels.Add(PlotPanel);
+            DockPanels.Add(TracePanel);
+            DockPanels.Add(DbcSendPanel);
+            DockPanels.Add(RawSendPanel);
+            DockPanels.Add(ReplayPanel);
 
             ApplySignalPalette();
             foreach (var signal in Signals)
@@ -179,39 +211,37 @@ namespace serial_scope_wpf.ViewModels
             set => SetProperty(ref _layoutMode, value);
         }
 
-        // ── 信号列表面板 ──
-
-        public bool IsSignalListVisible
-        {
-            get => _isSignalListVisible;
-            set => SetProperty(ref _isSignalListVisible, value);
-        }
-
-        public GridLength SignalListWidth
-        {
-            get => _signalListWidth;
-            set
-            {
-                if (SetProperty(ref _signalListWidth, value))
-                {
-                    if (value.Value > 0)
-                        _lastSignalListWidth = value.Value;
-                }
-            }
-        }
-
-        public GridLength SignalListSplitterWidth
-        {
-            get => _signalListSplitterWidth;
-            set => SetProperty(ref _signalListSplitterWidth, value);
-        }
-
         // ── 私有方法 ──
 
         private void ToggleConnection()
         {
             IsConnected = !IsConnected;
             // 阶段2：接入 SerialService 实现真实连接/断开
+        }
+
+        /// <summary>显示指定面板（如果已关闭则恢复为停靠状态）</summary>
+        private void ShowPanel(string panelId)
+        {
+            var panel = DockPanels.FirstOrDefault(p => p.PanelId == panelId);
+            if (panel != null && panel.IsClosed)
+            {
+                panel.State = PanelState.Docked;
+            }
+        }
+
+        /// <summary>显示所有面板（将所有关闭的面板恢复）并重新排列</summary>
+        private void ShowAllPanels()
+        {
+            foreach (var panel in DockPanels)
+            {
+                if (panel.IsClosed)
+                {
+                    panel.State = PanelState.Docked;
+                }
+            }
+            // 触发重新排列
+            var current = LayoutMode;
+            OnPropertyChanged(nameof(LayoutMode));
         }
 
         private void LoadSignals()
@@ -308,22 +338,5 @@ namespace serial_scope_wpf.ViewModels
             }
         }
 
-        private void ToggleSignalList()
-        {
-            if (IsSignalListVisible)
-            {
-                if (SignalListWidth.Value > 0)
-                    _lastSignalListWidth = SignalListWidth.Value;
-                SignalListWidth = new GridLength(0);
-                SignalListSplitterWidth = new GridLength(0);
-                IsSignalListVisible = false;
-            }
-            else
-            {
-                SignalListWidth = new GridLength(_lastSignalListWidth);
-                SignalListSplitterWidth = new GridLength(3);
-                IsSignalListVisible = true;
-            }
-        }
     }
 }

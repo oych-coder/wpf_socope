@@ -10,15 +10,41 @@ description: 生成串口分析上位机的 WPF XAML 界面代码。当用户要
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │ 工具栏（顶部）                                                │
-│ [▶开始][□停止][↻重置][📊波形] | Cascade|TileH|TileV|Window|设置│
+│ [▶开始][⏸暂停] | Cascade|TileH|TileV|Maximize                │
+│ | Plot|Trace|DBC|Raw|Replay|全部 | 设置                      │
 │                                      串口:[COM▼] 波特率:[115200▼]│
-├────────────────────────────┬────────────────────────────────┤
-│ Trace 页面（左半/上半）      │ Plot 页面（右半/下半）           │
-│ 支持平分屏幕宽度             │ 支持平分屏幕宽度                │
-│ 或上下分割显示               │ 或上下分割显示                  │
-├────────────────────────────┴────────────────────────────────┤
-│ 底部 Tab 页签                                                │
-│ [Trace][Plot][DBC发送][普通发送][回放]                         │
+├─────────────────────────────────────────────────────────────┤
+│ MDI 容器（Canvas）                                            │
+│                                                              │
+│ 5个 MDI 子窗口，可自由拖拽移动 + 8方向缩放                     │
+│ 每个子窗口标题栏：图标+标题 + 最小化+最大化/还原+关闭           │
+│                                                              │
+│  ┌── Plot ────────────── _ □ X ──┐                           │
+│  │ ┌信号列表┐  波形区             │                           │
+│  │ │CheckBox│  ████████           │                           │
+│  │ └────────┘  ████████    ┌── Trace ──────── _ □ X ──┐     │
+│  │                         │ 帧列表表格               │      │
+│  └─────────────────────────│ 时间|帧ID|数据...        │      │
+│                            │                          │      │
+│                            └──────────────────────────┘      │
+│                                                              │
+│ 布局模式（排列所有可见子窗口）：                                │
+│  - Cascade：层叠排列，每个偏移30px，标题栏可见                  │
+│  - TileH：左右等分填满 Canvas                                  │
+│  - TileV：上下等分填满 Canvas                                  │
+│  - Maximize：活动子窗口最大化占满 Canvas                       │
+│                                                              │
+│ 子窗口操作：                                                  │
+│  - 拖拽标题栏移动子窗口位置                                    │
+│  - 拖拽边框/角落调整子窗口大小（8方向）                        │
+│  - 最小化：折叠为仅显示标题栏（200x26px），                    │
+│    排列在容器底部左侧，从左到右依次排列，                      │
+│    间隔2px，超出容器宽度时上移一行                             │
+│  - 还原：恢复最小化前的位置和大小                              │
+│  - 最大化：占满 Canvas，不可拖拽/缩放                          │
+│  - 关闭：隐藏子窗口，可通过工具栏重新打开                      │
+│  - 双击标题栏：切换最大化/还原                                 │
+│  - 点击子窗口：激活置顶 + 标题栏高亮                           │
 ├─────────────────────────────────────────────────────────────┤
 │ 状态栏                                                       │
 │ 🔴未连接|接收:0|发送:0|错误:0|缓冲区:0%|速率:0KB/s|00:00:00    │
@@ -26,10 +52,42 @@ description: 生成串口分析上位机的 WPF XAML 界面代码。当用户要
 ```
 
 ## 布局模式
-- **Cascade**：页面层叠显示
-- **Tile H**：Trace 和 Plot 左右平分屏幕宽度
-- **Tile V**：Trace 和 Plot 上下平分屏幕高度
-- **Window**：各页面独立窗口
+- **Cascade**：子窗口层叠排列，每个偏移30px，标题栏可见（经典 MDI 默认模式）
+- **Tile H**：所有可见子窗口左右等分填满容器
+- **Tile V**：所有可见子窗口上下等分填满容器
+- **Maximize**：活动子窗口最大化占满整个容器
+
+## MDI 架构
+```
+MdiContainer (UserControl, Content=Canvas)
+├── Panels: ObservableCollection<DockPanelViewModel>
+├── LayoutMode: string (Cascade/TileH/TileV/Maximize)
+├── ViewFactory: Func<string, FrameworkElement>
+├── ArrangeChildren(): 按模式排列所有子窗口
+├── ArrangeMinimizedWindows(): 将最小化窗口排列在容器底部左侧
+│   - 从左到右排列，每个200px宽，间隔2px
+│   - 超出容器宽度时上移一行继续排列
+│   - 容器尺寸变化时自动重新排列
+│
+└── MdiChildWindow (ContentControl) × N
+    ├── ControlTemplate: 标题栏(PART_TitleBar) + 内容区(PART_ContentBorder)
+    ├── 标题栏按钮: PART_MinimizeButton, PART_MaximizeButton, PART_CloseButton
+    ├── 拖拽移动: 标题栏 MouseLeftButtonDown + MouseMove
+    ├── 8方向缩放: 边框检测 + CaptureMouse
+    ├── 激活/置顶: Canvas.ZIndex + IsActiveChild
+    ├── 最小化行为:
+    │   - 保存当前位置(_restoreLeft/_restoreTop)和大小
+    │   - 折叠内容区，仅保留标题栏(200x26px)
+    │   - 通知父 MdiContainer 调用 ArrangeMinimizedWindows()
+    │   - 还原时恢复保存的位置和大小
+    └── 属性: Title, IconGlyph, IsMaximized, IsMinimized, IsActiveChild
+
+DockPanelViewModel:
+├── PanelId, Title, Icon
+├── State: PanelState (Docked/Closed)
+├── Content: object (子 ViewModel)
+└── 命令: MinimizeCommand, RestoreCommand, MaximizeCommand, CloseCommand
+```
 
 ## Trace 页面布局
 ```xml

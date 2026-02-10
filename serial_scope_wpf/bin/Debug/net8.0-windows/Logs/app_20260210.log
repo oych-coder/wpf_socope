@@ -3,3 +3,23 @@
 2026-02-10 00:33:37.698 [INFO] Application exit
 2026-02-10 00:33:43.804 [INFO] Application started
 2026-02-10 00:33:47.035 [INFO] Application exit
+2026-02-10 00:35:34.727 [INFO] Application started
+2026-02-10 00:37:29.654 [INFO] Application started
+2026-02-10 00:37:50.019 [INFO] Application exit
+2026-02-10 09:11:14.261 [INFO] Application started
+2026-02-10 09:11:15.486 [ERROR] UnhandledException | System.ComponentModel.Win32Exception (8): 内存资源不足，无法处理此命令。
+   at MS.Win32.HwndWrapper..ctor(Int32 classStyle, Int32 style, Int32 exStyle, Int32 x, Int32 y, Int32 width, Int32 height, String name, IntPtr parent, HwndWrapperHook[] hooks)
+   at System.Windows.Threading.Dispatcher..ctor()
+   at System.Windows.Threading.Dispatcher.get_CurrentDispatcher()
+   at System.Windows.Threading.DispatcherTimer..ctor(DispatcherPriority priority)
+   at Microsoft.VisualStudio.DesignTools.WpfTap.WpfVisualTreeService.VisualTree.RootSourceFinder.HwndWatcher(Object waitDispatcherEvent)
+   at System.Threading.ExecutionContext.RunInternal(ExecutionContext executionContext, ContextCallback callback, Object state)
+--- End of stack trace from previous location ---
+   at System.Threading.ExecutionContext.RunInternal(ExecutionContext executionContext, ContextCallback callback, Object state)
+2026-02-10 09:30:00.494 [INFO] Application started
+2026-02-10 09:36:12.443 [INFO] Application exit
+2026-02-10 09:43:10.206 [INFO] Application started
+2026-02-10 09:45:20.235 [INFO] Application exit
+2026-02-10 09:53:20.383 [INFO] Application started
+2026-02-10 09:54:42.698 [INFO] Application exit
+2026-02-10 10:00:48.796 [INFO] Application started
