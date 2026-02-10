@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:controls="clr-namespace:serial_scope_wpf.Controls"
              mc:Ignorable="d">
     <Grid Margin="6">
         <Grid.RowDefinitions>
@@ -17,12 +18,59 @@
                 <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsPaused}" Content="&#xE769;" ToolTip="暂停/继续更新" />
                 <Separator Margin="4,0" />
                 <CheckBox Content="自动滚动" IsChecked="{Binding IsAutoScroll}" VerticalAlignment="Center" Margin="4,0" />
+                <Separator Margin="4,0" />
+                <!-- 智能滚动状态指示器 -->
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0">
+                    <TextBlock Text="滚动状态:" FontSize="11" VerticalAlignment="Center" />
+                    <Ellipse Width="8" Height="8" Margin="4,0" StrokeThickness="1">
+                        <Ellipse.Style>
+                            <Style TargetType="Ellipse">
+                                <Style.Triggers>
+                                    <!-- 自动滚动且未被用户打断 -->
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding IsAutoScroll}" Value="True" />
+                                            <Condition Binding="{Binding UserHasScrolled}" Value="False" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Fill" Value="#FF107C10" />
+                                        <Setter Property="Stroke" Value="#FF107C10" />
+                                        <Setter Property="ToolTip" Value="自动滚动中" />
+                                    </MultiDataTrigger>
+                                    <!-- 自动滚动但被用户打断 -->
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding IsAutoScroll}" Value="True" />
+                                            <Condition Binding="{Binding UserHasScrolled}" Value="True" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="Fill" Value="#FFFF8C00" />
+                                        <Setter Property="Stroke" Value="#FFFF8C00" />
+                                        <Setter Property="ToolTip" Value="用户暂停 - 向上滚动查看历史数据" />
+                                    </MultiDataTrigger>
+                                    <!-- 自动滚动关闭 -->
+                                    <DataTrigger Binding="{Binding IsAutoScroll}" Value="False">
+                                        <Setter Property="Fill" Value="#FF666666" />
+                                        <Setter Property="Stroke" Value="#FF666666" />
+                                        <Setter Property="ToolTip" Value="自动滚动已关闭" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Ellipse.Style>
+                    </Ellipse>
+                </StackPanel>
+                <Button Content="↕" ToolTip="滚动到底部" Command="{Binding ScrollToEndCommand}" 
+                        Width="24" Height="20" FontSize="10" Margin="4,0" Padding="0"
+                        Visibility="{Binding IsAutoScroll, Converter={StaticResource BoolToVisibilityConverter}}" />
+                <Separator Margin="4,0" />
+                <Button Style="{StaticResource ToolIconButton}" 
+                        Content="&#xE121;" 
+                        ToolTip="切换时间显示格式 (相对时间/系统时间)" 
+                        Command="{Binding ToggleTimeDisplayModeCommand}" />
             </StackPanel>
         </Border>
 
         <!-- Trace 表格（含帧名称、校验状态列，启用虚拟化） -->
         <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
-            <ListView ItemsSource="{Binding TraceEntries}" BorderThickness="0"
+            <ListView x:Name="TraceListView" ItemsSource="{Binding TraceEntries}" BorderThickness="0"
                       VirtualizingStackPanel.IsVirtualizing="True"
                       VirtualizingStackPanel.VirtualizationMode="Recycling"
                       ScrollViewer.IsDeferredScrollingEnabled="True">

@@ -273,6 +273,13 @@ namespace serial_scope_wpf.Controls
             set => SetValue(CursorAPositionProperty, value);
         }
 
+        /// <summary>当前模拟时间（用于外部控制）</summary>
+        public double CurrentTime
+        {
+            get => _mockTime;
+            set => _mockTime = value;
+        }
+
         /// <summary>差分光标B时间位置（秒）</summary>
         public double CursorBPosition
         {
@@ -329,9 +336,21 @@ namespace serial_scope_wpf.Controls
 
         private void OnSignalPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
         {
-            if (e.PropertyName == nameof(SignalItemViewModel.IsVisible) || e.PropertyName == nameof(SignalItemViewModel.Color))
+            if (sender is SignalItemViewModel signal)
             {
-                InvalidateVisual();
+                if (e.PropertyName == nameof(SignalItemViewModel.Value))
+                {
+                    // 当信号值改变时，添加到对应的通道
+                    var channel = _channels.FirstOrDefault(c => c.Name == signal.Name);
+                    if (channel != null && double.TryParse(signal.Value, out double value))
+                    {
+                        channel.AddPoint(_mockTime, value);
+                    }
+                }
+                else if (e.PropertyName == nameof(SignalItemViewModel.IsVisible) || e.PropertyName == nameof(SignalItemViewModel.Color))
+                {
+                    InvalidateVisual();
+                }
             }
         }
 
@@ -461,23 +480,18 @@ namespace serial_scope_wpf.Controls
             _viewXMin = xMin;
             _viewXMax = xMax;
             
-            // 调整光标位置，确保它们不会离可视范围太远（允许10%的余量）
-            double timeSpan = _viewXMax - _viewXMin;
-            double margin = timeSpan * 0.1;
-            double minAllowed = _viewXMin - margin;
-            double maxAllowed = _viewXMax + margin;
-            
-            if (CursorPosition < minAllowed || CursorPosition > maxAllowed)
+            // 调整光标位置，确保它们不会超出当前显示区域
+            if (CursorPosition < _viewXMin || CursorPosition > _viewXMax)
             {
-                CursorPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorPosition));
+                CursorPosition = Math.Max(_viewXMin, Math.Min(_viewXMax, CursorPosition));
             }
-            if (CursorAPosition < minAllowed || CursorAPosition > maxAllowed)
+            if (CursorAPosition < _viewXMin || CursorAPosition > _viewXMax)
             {
-                CursorAPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorAPosition));
+                CursorAPosition = Math.Max(_viewXMin, Math.Min(_viewXMax, CursorAPosition));
             }
-            if (CursorBPosition < minAllowed || CursorBPosition > maxAllowed)
+            if (CursorBPosition < _viewXMin || CursorBPosition > _viewXMax)
             {
-                CursorBPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorBPosition));
+                CursorBPosition = Math.Max(_viewXMin, Math.Min(_viewXMax, CursorBPosition));
             }
             
             _isAutoScroll = false;
@@ -1708,23 +1722,18 @@ namespace serial_scope_wpf.Controls
                     _viewXMax += offset;
                 }
                 
-                // 调整光标位置，确保它们不会离可视范围太远（允许10%的余量）
-                double currentTimeSpan = _viewXMax - _viewXMin;
-                double margin = currentTimeSpan * 0.1;
-                double minAllowed = _viewXMin - margin;
-                double maxAllowed = _viewXMax + margin;
-                
-                if (CursorPosition < minAllowed || CursorPosition > maxAllowed)
+                // 调整光标位置，确保它们不会超出当前显示区域
+                if (CursorPosition < _viewXMin || CursorPosition > _viewXMax)
                 {
-                    CursorPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorPosition));
+                    CursorPosition = Math.Max(_viewXMin, Math.Min(_viewXMax, CursorPosition));
                 }
-                if (CursorAPosition < minAllowed || CursorAPosition > maxAllowed)
+                if (CursorAPosition < _viewXMin || CursorAPosition > _viewXMax)
                 {
-                    CursorAPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorAPosition));
+                    CursorAPosition = Math.Max(_viewXMin, Math.Min(_viewXMax, CursorAPosition));
                 }
-                if (CursorBPosition < minAllowed || CursorBPosition > maxAllowed)
+                if (CursorBPosition < _viewXMin || CursorBPosition > _viewXMax)
                 {
-                    CursorBPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorBPosition));
+                    CursorBPosition = Math.Max(_viewXMin, Math.Min(_viewXMax, CursorBPosition));
                 }
                 
                 _isAutoScroll = false;
@@ -1759,9 +1768,8 @@ namespace serial_scope_wpf.Controls
                 double timeDelta = dx / plotWidth * timeSpan;
 
                 double newPos = _dragStartCursorPos + timeDelta;
-                // 允许光标超出可视范围10%，以便用户可以拖动边界上的光标
-                double margin = timeSpan * 0.1;
-                newPos = Math.Max(_viewXMin - margin, Math.Min(_viewXMax + margin, newPos));
+                // 限制光标在当前显示区域内，确保始终可见
+                newPos = Math.Max(_viewXMin, Math.Min(_viewXMax, newPos));
 
                 CursorPosition = newPos;
             }
@@ -1775,9 +1783,8 @@ namespace serial_scope_wpf.Controls
                 double timeDelta = dx / plotWidth * timeSpan;
 
                 double newPos = _dragStartCursorPos + timeDelta;
-                // 允许光标超出可视范围10%，以便用户可以拖动边界上的光标
-                double margin = timeSpan * 0.1;
-                newPos = Math.Max(_viewXMin - margin, Math.Min(_viewXMax + margin, newPos));
+                // 限制光标在当前显示区域内，确保始终可见
+                newPos = Math.Max(_viewXMin, Math.Min(_viewXMax, newPos));
 
                 CursorAPosition = newPos;
             }
@@ -1791,9 +1798,8 @@ namespace serial_scope_wpf.Controls
                 double timeDelta = dx / plotWidth * timeSpan;
 
                 double newPos = _dragStartCursorPos + timeDelta;
-                // 允许光标超出可视范围10%，以便用户可以拖动边界上的光标
-                double margin = timeSpan * 0.1;
-                newPos = Math.Max(_viewXMin - margin, Math.Min(_viewXMax + margin, newPos));
+                // 限制光标在当前显示区域内，确保始终可见
+                newPos = Math.Max(_viewXMin, Math.Min(_viewXMax, newPos));
 
                 CursorBPosition = newPos;
             }

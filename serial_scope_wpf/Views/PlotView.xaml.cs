@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.ComponentModel;
 using serial_scope_wpf.Controls;
 using serial_scope_wpf.ViewModels;
 
@@ -37,6 +38,15 @@ namespace serial_scope_wpf.Views
                 // 注入光标值更新委托
                 vm.UpdateCursorValuesAction = time => UpdateCursorValues(time);
                 vm.UpdateDiffCursorValuesAction = (timeA, timeB) => UpdateDiffCursorValues(timeA, timeB);
+
+                // 监听CurrentTime变化，同步到Plot控件
+                vm.PropertyChanged += (s, args) =>
+                {
+                    if (args.PropertyName == nameof(PlotViewModel.CurrentTime))
+                    {
+                        PlotControl.CurrentTime = vm.CurrentTime;
+                    }
+                };
 
                 // 注入光标居中委托
                 vm.CenterCursorAction = () => 

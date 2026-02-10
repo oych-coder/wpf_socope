@@ -283,6 +283,9 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>将差分光标居中到当前视图的委托</summary>
         public Action? CenterDiffCursorsAction { get; set; }
 
+        /// <summary>当前模拟时间</summary>
+        public double CurrentTime { get; set; }
+
         public PlotViewModel(ObservableCollection<SignalItemViewModel> signals)
         {
             Signals = signals;

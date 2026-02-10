@@ -1,16 +1,35 @@
+using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Windows.Threading;
 using serial_scope_wpf.ViewModels.Base;
 
 namespace serial_scope_wpf.ViewModels
 {
+    /// <summary>时间显示格式枚举</summary>
+    public enum TimeFormat
+    {
+        Relative,   // 相对时间：秒.毫秒，如73.142
+        System      // 系统时间：时分秒毫秒，如16:17:31.568
+    }
+
     /// <summary>
     /// Trace 页面 ViewModel
     /// 管理帧列表显示，提供清空/暂停/自动滚动命令占位
+    /// 新增高亮变化效果支持
     /// </summary>
     public sealed class TraceViewModel : ObservableObject
     {
         private bool _isAutoScroll = true;
         private bool _isPaused;
+        private TimeFormat _timeDisplayFormat = TimeFormat.Relative;
+        private readonly DispatcherTimer _highlightFadeTimer;
+        private readonly Dictionary<string, byte[]> _lastFrameData; // 按帧ID存储上次数据
+        private readonly DateTime _baseTime; // 系统时间基准时间
+
+        // ── 智能滚动状态 ──
+        private bool _userHasScrolled = false;  // 用户是否手动滚动过
+        private bool _isNearBottom = true;      // 当前是否在底部附近
 
         public ObservableCollection<TraceEntryViewModel> TraceEntries { get; }
 
@@ -28,15 +47,137 @@ namespace serial_scope_wpf.ViewModels
             set => SetProperty(ref _isPaused, value);
         }
 
+        /// <summary>时间显示格式</summary>
+        public TimeFormat TimeDisplayFormat
+        {
+            get => _timeDisplayFormat;
+            set
+            {
+                if (SetProperty(ref _timeDisplayFormat, value))
+                {
+                    // 当时间显示格式改变时，更新所有现有条目的显示时间
+                    UpdateAllTimeDisplays();
+                }
+            }
+        }
+
+        /// <summary>用户是否手动滚动过（智能滚动状态）</summary>
+        public bool UserHasScrolled
+        {
+            get => _userHasScrolled;
+            set => SetProperty(ref _userHasScrolled, value);
+        }
+
+        /// <summary>当前是否在底部附近（智能滚动状态）</summary>
+        public bool IsNearBottom
+        {
+            get => _isNearBottom;
+            set => SetProperty(ref _isNearBottom, value);
+        }
+
         // ── 命令 ──
         public RelayCommand ClearCommand { get; }
         public RelayCommand TogglePauseCommand { get; }
+        public RelayCommand ToggleTimeDisplayModeCommand { get; }
+        public RelayCommand ScrollToEndCommand { get; }
 
-        public TraceViewModel(ObservableCollection<TraceEntryViewModel> traceEntries)
+        // ── 控件操作委托（由 TraceView.xaml.cs 注入，实现 MVVM 与控件方法的桥接） ──
+        /// <summary>滚动到最新条目的委托</summary>
+        public Action? ScrollToEndAction { get; set; }
+
+        public TraceViewModel(ObservableCollection<TraceEntryViewModel> traceEntries, DateTime baseTime)
         {
             TraceEntries = traceEntries;
-            ClearCommand = new RelayCommand(_ => TraceEntries.Clear());
+            _lastFrameData = new Dictionary<string, byte[]>();
+            _baseTime = baseTime;
+
+            ClearCommand = new RelayCommand(_ => ClearTrace());
             TogglePauseCommand = new RelayCommand(_ => IsPaused = !IsPaused);
+            ToggleTimeDisplayModeCommand = new RelayCommand(_ => ToggleTimeDisplayFormat());
+            ScrollToEndCommand = new RelayCommand(_ => ScrollToEnd());
+
+            // 高亮褪色定时器（每100ms更新一次）
+            _highlightFadeTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(100)
+            };
+            _highlightFadeTimer.Tick += OnHighlightFadeTimerTick;
+            _highlightFadeTimer.Start();
+        }
+
+        /// <summary>添加新的Trace条目（带高亮效果）</summary>
+        public void AddTraceEntry(TraceEntryViewModel entry)
+        {
+            if (IsPaused) return;
+
+            // 处理高亮效果
+            if (entry.RawData != null && !string.IsNullOrEmpty(entry.FrameId))
+            {
+                // 检查是否有同帧ID的历史数据
+                if (_lastFrameData.TryGetValue(entry.FrameId, out byte[]? lastData))
+                {
+                    entry.UpdateHighlight(entry.RawData);
+                }
+
+                // 更新历史数据
+                _lastFrameData[entry.FrameId] = (byte[])entry.RawData.Clone();
+            }
+
+            // 设置时间显示格式
+            entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
+
+            TraceEntries.Add(entry);
+
+            // 智能自动滚动：只有在自动滚动启用且用户没有手动滚动过的情况下才滚动
+            if (IsAutoScroll && !UserHasScrolled)
+            {
+                ScrollToEndAction?.Invoke();
+            }
+        }
+
+        /// <summary>清空Trace（同时清空历史数据）</summary>
+        private void ClearTrace()
+        {
+            TraceEntries.Clear();
+            _lastFrameData.Clear();
+        }
+
+        /// <summary>切换时间显示格式</summary>
+        private void ToggleTimeDisplayFormat()
+        {
+            TimeDisplayFormat = TimeDisplayFormat == TimeFormat.Relative 
+                ? TimeFormat.System 
+                : TimeFormat.Relative;
+        }
+
+        /// <summary>滚动到底部（重置智能滚动状态）</summary>
+        private void ScrollToEnd()
+        {
+            ScrollToEndAction?.Invoke();
+            // 重置用户滚动状态，恢复自动滚动
+            UserHasScrolled = false;
+            IsNearBottom = true;
+        }
+
+        /// <summary>更新所有条目的时间显示</summary>
+        private void UpdateAllTimeDisplays()
+        {
+            foreach (var entry in TraceEntries)
+            {
+                entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
+            }
+        }
+
+        /// <summary>高亮褪色定时器回调</summary>
+        private void OnHighlightFadeTimerTick(object? sender, EventArgs e)
+        {
+            foreach (var entry in TraceEntries)
+            {
+                entry.UpdateHighlightOpacity();
+            }
+
+            // 如果没有活跃的高亮效果，可以考虑停止定时器以节省资源
+            // 但为了简单起见，保持定时器一直运行
         }
     }
 }

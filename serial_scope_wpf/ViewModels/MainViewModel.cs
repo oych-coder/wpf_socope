@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Threading;
 using serial_scope_wpf.Services;
 using serial_scope_wpf.Models;
 using serial_scope_wpf.ViewModels.Base;
@@ -33,6 +34,12 @@ namespace serial_scope_wpf.ViewModels
 
         // ── 布局模式 ──
         private string _layoutMode = "Cascade";
+
+        // ── 模拟数据生成 ──
+        private readonly DispatcherTimer _mockDataTimer;
+        private double _mockTime;
+        private int _traceIndex;
+        private readonly DateTime _baseTime; // 系统时间基准时间
 
         // ── 集合 ──
         public ObservableCollection<SignalItemViewModel> Signals { get; } = new();
@@ -77,6 +84,9 @@ namespace serial_scope_wpf.ViewModels
 
         public MainViewModel()
         {
+            // 初始化基准时间为当前系统时间
+            _baseTime = DateTime.Now;
+
             StartCommand = new RelayCommand(_ => { /* 阶段2实现 */ });
             StopCommand = new RelayCommand(_ => { /* 阶段2实现 */ });
             ResetCommand = new RelayCommand(_ => { /* 阶段2实现 */ });
@@ -95,7 +105,7 @@ namespace serial_scope_wpf.ViewModels
             LoadReplayFiles();
 
             PlotViewModel = new PlotViewModel(Signals);
-            TraceViewModel = new TraceViewModel(TraceEntries);
+            TraceViewModel = new TraceViewModel(TraceEntries, _baseTime);
             ReplayViewModel = new ReplayViewModel(ReplayFiles);
             DbcSendViewModel = new DbcSendViewModel();
             RawSendViewModel = new RawSendViewModel();
@@ -114,6 +124,14 @@ namespace serial_scope_wpf.ViewModels
             DockPanels.Add(ReplayPanel);
 
             ApplySignalPalette();
+
+            // ── 初始化模拟数据生成器 ──
+            _mockDataTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(200) // 每200ms生成一条数据
+            };
+            _mockDataTimer.Tick += OnMockDataTimerTick;
+            _mockDataTimer.Start();
         }
 
         // ── 串口配置属性 ──
@@ -246,28 +264,8 @@ namespace serial_scope_wpf.ViewModels
 
         private void LoadTraceEntries()
         {
-            // Mock 多条 Trace 数据（含帧名称、校验状态）
-            TraceEntries.Add(new TraceEntryViewModel(new TraceEntry
-            {
-                Index = 9974, TimeStamp = "7079.521000", Channel = "0",
-                FrameId = "0x33E", FrameName = "BLE_Status", Direction = "Rx",
-                Length = "16", Data = "00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
-                CheckStatus = "OK"
-            }));
-            TraceEntries.Add(new TraceEntryViewModel(new TraceEntry
-            {
-                Index = 9975, TimeStamp = "7079.625000", Channel = "0",
-                FrameId = "0x1F0", FrameName = "MCU_Debug", Direction = "Rx",
-                Length = "8", Data = "5A 01 02 03 04 05 06 07",
-                CheckStatus = "OK"
-            }));
-            TraceEntries.Add(new TraceEntryViewModel(new TraceEntry
-            {
-                Index = 9976, TimeStamp = "7079.730000", Channel = "0",
-                FrameId = "0x03", FrameName = "BLE_RSSI", Direction = "Tx",
-                Length = "4", Data = "AA 55 03 D2",
-                CheckStatus = "Error"
-            }));
+            // 删除预设的Trace数据，让Trace页面从空的开始
+            // 这样可以更好地观察模拟数据生成的效果
         }
 
         private void LoadReplayFiles()
@@ -300,6 +298,147 @@ namespace serial_scope_wpf.ViewModels
             for (int i = 0; i < Signals.Count; i++)
             {
                 Signals[i].Color = palette[i % palette.Length];
+            }
+        }
+
+        /// <summary>
+        /// 模拟数据定时器回调：生成Trace数据并更新Plot信号
+        /// </summary>
+        private void OnMockDataTimerTick(object? sender, EventArgs e)
+        {
+            _mockTime += 0.2; // 每次增加0.2秒
+            _traceIndex++;
+
+            // 更新Plot时间
+            PlotViewModel.CurrentTime = _mockTime;
+
+            // 生成模拟Trace数据（BLE协议格式）
+            var traceEntry = GenerateMockTraceEntry();
+            if (traceEntry != null)
+            {
+                TraceViewModel.AddTraceEntry(traceEntry);
+            }
+
+            // 更新Plot信号数据
+            UpdatePlotSignals();
+        }
+
+        /// <summary>
+        /// 生成模拟Trace条目
+        /// </summary>
+        private TraceEntryViewModel? GenerateMockTraceEntry()
+        {
+            // 随机选择帧类型
+            var frameTypes = new[]
+            {
+                ("0x33E", "BLE_Status", 16),
+                ("0x1F0", "MCU_Debug", 8),
+                ("0x03", "BLE_RSSI", 4)
+            };
+
+            var random = new Random();
+            var frameType = frameTypes[random.Next(frameTypes.Length)];
+            var frameId = frameType.Item1;
+            var frameName = frameType.Item2;
+            var length = frameType.Item3;
+
+            // 生成随机数据
+            var data = new byte[length];
+            random.NextBytes(data);
+
+            // 特殊处理某些帧的数据
+            if (frameName == "BLE_Status")
+            {
+                // BLE状态帧：模拟一些状态数据
+                data[0] = (byte)(Math.Sin(_mockTime) > 0 ? 1 : 0); // AdvSts
+                data[1] = (byte)(Math.Sin(_mockTime * 0.8) > 0 ? 1 : 0); // ScanSts
+                data[2] = (byte)((_mockTime % 5) > 3 ? 1 : 0); // Connected
+                data[3] = (byte)(-80 + Math.Sin(_mockTime * 1.2) * 25); // RSSI
+            }
+            else if (frameName == "BLE_RSSI")
+            {
+                // RSSI帧：只包含RSSI值
+                data[0] = (byte)(-80 + Math.Sin(_mockTime * 1.2) * 25);
+            }
+
+            // 转换为十六进制字符串
+            var dataString = BitConverter.ToString(data).Replace("-", " ");
+
+            var traceEntry = new TraceEntry
+            {
+                Index = _traceIndex,
+                TimeStamp = $"{_mockTime:F3}",
+                Channel = "0",
+                FrameId = frameId,
+                FrameName = frameName,
+                Direction = "Rx",
+                Length = length.ToString(),
+                Data = dataString,
+                CheckStatus = "OK",
+                RawData = data
+            };
+
+            return new TraceEntryViewModel(traceEntry);
+        }
+
+        /// <summary>
+        /// 更新Plot信号数据
+        /// </summary>
+        private void UpdatePlotSignals()
+        {
+            foreach (var signal in Signals)
+            {
+                double value = 0.0;
+
+                if (signal.Name.Contains("AdvSts"))
+                {
+                    value = Math.Sin(_mockTime * 3.0) > 0.3 ? 1.0 : 0.0;
+                }
+                else if (signal.Name.Contains("ScanSts"))
+                {
+                    value = Math.Sin(_mockTime * 2.0 + 0.7) > 0.5 ? 1.0 : 0.0;
+                }
+                else if (signal.Name.Contains("Connected"))
+                {
+                    value = (_mockTime % 5.0) > 3.0 ? 1.0 : 0.0;
+                }
+                else if (signal.Name.Contains("RSSI"))
+                {
+                    value = -80 + Math.Sin(_mockTime * 1.2) * 25 + Math.Cos(_mockTime * 0.4) * 15;
+                }
+                else if (signal.Name.Contains("Second"))
+                {
+                    value = (_mockTime * 2) % 60;
+                }
+                else if (signal.Name.Contains("RstCntr"))
+                {
+                    value = Math.Floor(_mockTime / 3.0) % 10;
+                }
+
+                signal.Value = FormatSignalValue(value, signal.Unit);
+            }
+        }
+
+        /// <summary>
+        /// 格式化信号值显示
+        /// </summary>
+        private string FormatSignalValue(double value, string unit)
+        {
+            if (unit == "dBm")
+            {
+                return $"{value:F1}";
+            }
+            else if (unit == "V" || unit == "A")
+            {
+                return $"{value:F3}";
+            }
+            else if (unit == "bytes")
+            {
+                return $"{value:F0}";
+            }
+            else
+            {
+                return $"{value:F2}";
             }
         }
 
