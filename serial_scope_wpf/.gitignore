@@ -1,0 +1,37 @@
+# .NET Core / .NET Framework
+bin/
+obj/
+*.user
+*.suo
+*.tmp
+*.log
+*.cache
+*.pdb
+*.exe
+*.dll
+*.exe.config
+*.dll.config
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.tmp
+*.log
+
+# Build outputs
+bin/
+obj/
+
+# NuGet
+*.nupkg
+*.snupkg
+packages/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
