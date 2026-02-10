@@ -114,16 +114,6 @@ namespace serial_scope_wpf.ViewModels
             DockPanels.Add(ReplayPanel);
 
             ApplySignalPalette();
-            foreach (var signal in Signals)
-            {
-                signal.PropertyChanged += (_, args) =>
-                {
-                    if (args.PropertyName == nameof(signal.IsVisible))
-                    {
-                        ApplySignalPalette();
-                    }
-                };
-            }
         }
 
         // ── 串口配置属性 ──
@@ -319,22 +309,16 @@ namespace serial_scope_wpf.ViewModels
             }));
         }
 
+        /// <summary>
+        /// 按信号的固定位置索引分配颜色，颜色一旦分配不再改变
+        /// 不受 IsVisible 影响，避免勾选/取消导致后续信号颜色串位
+        /// </summary>
         private void ApplySignalPalette()
         {
             var palette = new ColorPaletteService().GetDefaultPalette();
-            var index = 0;
-            foreach (var signal in Signals)
+            for (int i = 0; i < Signals.Count; i++)
             {
-                if (signal.IsVisible)
-                {
-                    if (index < palette.Length)
-                        signal.Color = palette[index];
-                    index++;
-                }
-                else
-                {
-                    signal.Color = Brushes.LightGray;
-                }
+                Signals[i].Color = palette[i % palette.Length];
             }
         }
 

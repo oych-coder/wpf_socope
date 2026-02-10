@@ -51,12 +51,42 @@
                                             </Grid.ColumnDefinitions>
                                             <CheckBox Grid.Column="0" IsChecked="{Binding IsVisible}" VerticalAlignment="Center" HorizontalAlignment="Center" />
                                             <Border Grid.Column="1" Width="14" Height="14" Background="{Binding Color}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" Margin="6,0,0,0" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="2" Text="{Binding Name}" VerticalAlignment="Center" Margin="6,0,0,0" TextTrimming="CharacterEllipsis">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}" />
+                                                        <Style.Triggers>
+                                                            <!-- 未勾选时信号名称文字变灰 -->
+                                                            <DataTrigger Binding="{Binding IsVisible}" Value="False">
+                                                                <Setter Property="Foreground" Value="#999999" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
                                         </Grid>
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            <GridViewColumn Header="值" Width="70" DisplayMemberBinding="{Binding Value}" />
+                            <GridViewColumn Header="值" Width="70">
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Value}" TextTrimming="CharacterEllipsis">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{DynamicResource {x:Static SystemColors.ControlTextBrushKey}}" />
+                                                    <Style.Triggers>
+                                                        <!-- 未勾选时值也变灰 -->
+                                                        <DataTrigger Binding="{Binding IsVisible}" Value="False">
+                                                            <Setter Property="Foreground" Value="#999999" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
                         </GridView>
                     </ListView.View>
                 </ListView>
@@ -118,9 +148,11 @@
 
             <!-- 波形显示区域 -->
             <Border Grid.Row="1" Margin="0,6,6,0" Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
-                <controls:MultiChannelPlotControl
+                <controls:MultiChannelPlotControl x:Name="PlotControl"
                     ShowGrid="{Binding ShowGrid}"
-                    IsUpdating="{Binding IsUpdating}" />
+                    IsUpdating="{Binding IsUpdating}"
+                    ShowDataPoints="{Binding ShowDataPoints}"
+                    IsListMode="{Binding IsListMode}" />
             </Border>
 
             <!-- 光标信息栏 -->

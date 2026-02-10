@@ -31,7 +31,7 @@ namespace serial_scope_wpf.Controls
         // ═══════════════════════════════════════════════════
 
         private const double YAxisWidth = 56;         // Y 轴标签区域宽度
-        private const double XAxisHeight = 22;        // X 轴刻度区域高度
+        private const double XAxisHeight = 28;        // X 轴刻度区域高度
         private const double TrackPaddingTop = 4;     // 通道内上边距
         private const double TrackPaddingBottom = 4;  // 通道内下边距
         private const double MinTrackHeight = 40;     // 通道最小高度
@@ -44,6 +44,8 @@ namespace serial_scope_wpf.Controls
         private readonly Pen _gridPen;
         private readonly Pen _separatorPen;
         private readonly Pen _axisBorderPen;
+        private readonly Pen _majorTickPen;       // 大刻度线画笔（深色）
+        private readonly Pen _minorTickPen;       // 小刻度线画笔（中灰色）
         private readonly Brush _bgBrush;
         private readonly Brush _yAxisBgBrush;
         private readonly Brush _xAxisBgBrush;
@@ -127,6 +129,18 @@ namespace serial_scope_wpf.Controls
                     }
                 }));
 
+        /// <summary>是否显示数据点圆圈（#11 点线切换）</summary>
+        public static readonly DependencyProperty ShowDataPointsProperty =
+            DependencyProperty.Register(nameof(ShowDataPoints), typeof(bool),
+                typeof(MultiChannelPlotControl),
+                new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        /// <summary>Y轴模式：true=列表模式（多通道独立Y轴），false=合并模式（所有信号叠加在一个区域）</summary>
+        public static readonly DependencyProperty IsListModeProperty =
+            DependencyProperty.Register(nameof(IsListMode), typeof(bool),
+                typeof(MultiChannelPlotControl),
+                new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender));
+
         public bool ShowGrid
         {
             get => (bool)GetValue(ShowGridProperty);
@@ -137,6 +151,20 @@ namespace serial_scope_wpf.Controls
         {
             get => (bool)GetValue(IsUpdatingProperty);
             set => SetValue(IsUpdatingProperty, value);
+        }
+
+        /// <summary>是否显示数据点圆圈</summary>
+        public bool ShowDataPoints
+        {
+            get => (bool)GetValue(ShowDataPointsProperty);
+            set => SetValue(ShowDataPointsProperty, value);
+        }
+
+        /// <summary>Y轴模式：true=列表模式，false=合并模式</summary>
+        public bool IsListMode
+        {
+            get => (bool)GetValue(IsListModeProperty);
+            set => SetValue(IsListModeProperty, value);
         }
 
         // ═══════════════════════════════════════════════════
@@ -170,6 +198,18 @@ namespace serial_scope_wpf.Controls
             borderBrush.Freeze();
             _axisBorderPen = new Pen(borderBrush, 1);
             _axisBorderPen.Freeze();
+
+            // 大刻度线（黑色，高对比度）
+            var majorTickBrush = new SolidColorBrush(Color.FromRgb(0x00, 0x00, 0x00));
+            majorTickBrush.Freeze();
+            _majorTickPen = new Pen(majorTickBrush, 1);
+            _majorTickPen.Freeze();
+
+            // 小刻度线（黑色，高对比度）
+            var minorTickBrush = new SolidColorBrush(Color.FromRgb(0x00, 0x00, 0x00));
+            minorTickBrush.Freeze();
+            _minorTickPen = new Pen(minorTickBrush, 1);
+            _minorTickPen.Freeze();
 
             // 刻度标签颜色
             _tickLabelBrush = new SolidColorBrush(Color.FromRgb(0x60, 0x68, 0x72));
@@ -238,10 +278,71 @@ namespace serial_scope_wpf.Controls
             InvalidateVisual();
         }
 
-        /// <summary>跳到最新数据位置，恢复自动滚动</summary>
+        /// <summary>跳到最新数据位置，恢复自动滚动（#8）</summary>
         public void ScrollToEnd()
         {
             _isAutoScroll = true;
+            InvalidateVisual();
+        }
+
+        /// <summary>跳到数据起始位置（#5）</summary>
+        public void ScrollToStart()
+        {
+            double globalMin = double.MaxValue;
+            foreach (var ch in _channels)
+            {
+                if (ch.TimeData.Count > 0)
+                {
+                    double tMin = ch.TimeData.First();
+                    if (tMin < globalMin) globalMin = tMin;
+                }
+            }
+            if (globalMin == double.MaxValue) return;
+
+            double windowWidth = _viewXMax - _viewXMin;
+            _viewXMin = globalMin;
+            _viewXMax = globalMin + windowWidth;
+            _isAutoScroll = false;
+            InvalidateVisual();
+        }
+
+        /// <summary>向左滚动一个刻度步长（#6）</summary>
+        public void ScrollLeft()
+        {
+            var (tickStep, _) = CalcXTickStep();
+            if (tickStep <= 0) return;
+
+            _viewXMin -= tickStep;
+            _viewXMax -= tickStep;
+            _isAutoScroll = false;
+            InvalidateVisual();
+        }
+
+        /// <summary>向右滚动一个刻度步长（#7）</summary>
+        public void ScrollRight()
+        {
+            var (tickStep, _) = CalcXTickStep();
+            if (tickStep <= 0) return;
+
+            _viewXMin += tickStep;
+            _viewXMax += tickStep;
+            _isAutoScroll = false;
+            InvalidateVisual();
+        }
+
+        /// <summary>自适应显示所有数据（#9，X轴+Y轴）</summary>
+        public void AutoFitAll()
+        {
+            // X 轴自适应
+            AutoFitX();
+
+            // Y 轴自适应（所有可见通道）
+            foreach (var ch in _channels)
+            {
+                if (ch.IsVisible && !ch.IsDigital)
+                    ch.AutoFitY();
+            }
+
             InvalidateVisual();
         }
 
@@ -320,65 +421,97 @@ namespace serial_scope_wpf.Controls
             if (visibleChannels.Count == 0) return;
 
             // 布局计算
-            double plotLeft = YAxisWidth;                          // 绘图区左边界
-            double plotRight = w;                                  // 绘图区右边界
-            double plotTop = 0;                                    // 绘图区上边界
-            double plotBottom = h - XAxisHeight;                   // 绘图区下边界（留出X轴区域）
+            double plotLeft = YAxisWidth;
+            double plotRight = w;
+            double plotTop = 0;
+            double plotBottom = h - XAxisHeight;
             double plotWidth = plotRight - plotLeft;
             double plotHeight = plotBottom - plotTop;
 
             if (plotWidth <= 0 || plotHeight <= 0) return;
 
-            // 计算每个通道高度
-            double trackHeight = plotHeight / visibleChannels.Count;
-            if (trackHeight < MinTrackHeight)
-                trackHeight = MinTrackHeight;
-
-            // ── 缓存布局信息供鼠标事件使用 ──
-            _cachedPlotLeft = plotLeft;
-            _cachedPlotRight = plotRight;
-            _cachedPlotTop = plotTop;
-            _cachedPlotBottom = plotBottom;
-            _cachedTrackHeight = trackHeight;
-            _cachedVisibleCount = visibleChannels.Count;
-            _cachedVisibleChannels = visibleChannels;
-
-            // ── 绘制 Y 轴背景 ──
-            dc.DrawRectangle(_yAxisBgBrush, null, new Rect(0, 0, YAxisWidth, plotBottom));
-
-            // ── 绘制 X 轴背景 ──
-            dc.DrawRectangle(_xAxisBgBrush, null, new Rect(0, plotBottom, w, XAxisHeight));
-
-            // ── 逐通道绘制 ──
-            for (int i = 0; i < visibleChannels.Count; i++)
+            if (IsListMode)
             {
-                var channel = visibleChannels[i];
-                double trackTop = plotTop + i * trackHeight;
-                double trackBottom = trackTop + trackHeight;
-                var trackRect = new Rect(plotLeft, trackTop, plotWidth, trackHeight);
+                // ═══ 列表模式：每个通道独立 Y 轴，上下排列 ═══
+                double trackHeight = plotHeight / visibleChannels.Count;
+                if (trackHeight < MinTrackHeight)
+                    trackHeight = MinTrackHeight;
 
-                // 绘制通道内网格
-                if (_showGrid)
+                // 缓存布局信息供鼠标事件使用
+                _cachedPlotLeft = plotLeft;
+                _cachedPlotRight = plotRight;
+                _cachedPlotTop = plotTop;
+                _cachedPlotBottom = plotBottom;
+                _cachedTrackHeight = trackHeight;
+                _cachedVisibleCount = visibleChannels.Count;
+                _cachedVisibleChannels = visibleChannels;
+
+                // 绘制 Y 轴背景
+                dc.DrawRectangle(_yAxisBgBrush, null, new Rect(0, 0, YAxisWidth, plotBottom));
+                // 绘制 X 轴背景
+                dc.DrawRectangle(_xAxisBgBrush, null, new Rect(0, plotBottom, w, XAxisHeight));
+
+                // 逐通道绘制
+                for (int i = 0; i < visibleChannels.Count; i++)
                 {
-                    DrawTrackGrid(dc, trackRect);
-                }
+                    var channel = visibleChannels[i];
+                    double trackTop = plotTop + i * trackHeight;
+                    double trackBottom = trackTop + trackHeight;
+                    var trackRect = new Rect(plotLeft, trackTop, plotWidth, trackHeight);
 
-                // 绘制信号曲线（裁剪到通道区域，防止 Y 轴缩放后曲线溢出）
-                dc.PushClip(new RectangleGeometry(trackRect));
-                DrawChannelCurve(dc, channel, trackRect);
+                    if (_showGrid)
+                        DrawTrackGrid(dc, trackRect);
+
+                    // 曲线裁剪到通道区域
+                    dc.PushClip(new RectangleGeometry(trackRect));
+                    DrawChannelCurve(dc, channel, trackRect);
+                    dc.Pop();
+
+                    DrawYAxis(dc, channel, trackTop, trackHeight);
+
+                    // 通道分隔线
+                    if (i < visibleChannels.Count - 1)
+                    {
+                        double sepY = Snap(trackBottom);
+                        dc.DrawLine(_separatorPen, new Point(0, sepY), new Point(w, sepY));
+                    }
+                }
+            }
+            else
+            {
+                // ═══ 合并模式：所有信号叠加在同一区域，各自保留独立 Y 轴范围 ═══
+                double trackHeight = plotHeight;
+
+                // 缓存布局信息（合并模式视为单通道高度）
+                _cachedPlotLeft = plotLeft;
+                _cachedPlotRight = plotRight;
+                _cachedPlotTop = plotTop;
+                _cachedPlotBottom = plotBottom;
+                _cachedTrackHeight = trackHeight;
+                _cachedVisibleCount = visibleChannels.Count;
+                _cachedVisibleChannels = visibleChannels;
+
+                // 绘制 Y 轴背景
+                dc.DrawRectangle(_yAxisBgBrush, null, new Rect(0, 0, YAxisWidth, plotBottom));
+                // 绘制 X 轴背景
+                dc.DrawRectangle(_xAxisBgBrush, null, new Rect(0, plotBottom, w, XAxisHeight));
+
+                var overlayRect = new Rect(plotLeft, plotTop, plotWidth, trackHeight);
+
+                // 绘制网格（只画一次）
+                if (_showGrid)
+                    DrawTrackGrid(dc, overlayRect);
+
+                // 裁剪到绘图区域，所有曲线共享
+                dc.PushClip(new RectangleGeometry(overlayRect));
+                foreach (var channel in visibleChannels)
+                {
+                    DrawChannelCurve(dc, channel, overlayRect);
+                }
                 dc.Pop();
 
-                // 绘制 Y 轴刻度
-                DrawYAxis(dc, channel, trackTop, trackHeight);
-
-                // 绘制通道分隔线（最后一个通道下方不画，由X轴上边界代替）
-                if (i < visibleChannels.Count - 1)
-                {
-                    double sepY = Snap(trackBottom);
-                    dc.DrawLine(_separatorPen,
-                        new Point(0, sepY),
-                        new Point(w, sepY));
-                }
+                // 合并模式 Y 轴：用各信号自身颜色绘制 Y 轴刻度
+                DrawOverlayYAxis(dc, visibleChannels, plotTop, trackHeight);
             }
 
             // ── 绘制 X 轴刻度（仅底部） ──
@@ -492,6 +625,26 @@ namespace serial_scope_wpf.Controls
             }
             geometry.Freeze();
             dc.DrawGeometry(null, signalPen, geometry);
+
+            // ── 数据点圆圈（#11 点线切换） ──
+            if (ShowDataPoints)
+            {
+                const double pointRadius = 2.5;
+                int step = Math.Max(1, pointCount / MaxDrawPointsPerChannel);
+                for (int i = startIdx; i <= endIdx; i += step)
+                {
+                    double t = channel.TimeData[i];
+                    double v = channel.ValueData[i];
+                    double px = MapX(t, trackRect.Left, trackRect.Right);
+                    double py = MapY(v, channel.YMin, channel.YMax, drawTop, drawBottom);
+
+                    // 只绘制可视区域内的点
+                    if (px >= trackRect.Left && px <= trackRect.Right)
+                    {
+                        dc.DrawEllipse(signalBrush, null, new Point(px, py), pointRadius, pointRadius);
+                    }
+                }
+            }
         }
 
         // ═══════════════════════════════════════════════════
@@ -503,11 +656,7 @@ namespace serial_scope_wpf.Controls
             double drawTop = trackTop + TrackPaddingTop;
             double drawBottom = trackTop + trackHeight - TrackPaddingBottom;
 
-            // 信号名称（通道左上角）
-            var nameBrush = new SolidColorBrush(channel.Color);
-            nameBrush.Freeze();
-            var nameText = MakeText(channel.Name, 9, nameBrush, _labelTypeface, YAxisWidth - 8);
-            dc.DrawText(nameText, new Point(4, trackTop + 2));
+            // 注：不再在 Y 轴区域绘制信号名称，信号名称由左侧信号列表面板显示
 
             if (channel.IsDigital)
             {
@@ -544,6 +693,75 @@ namespace serial_scope_wpf.Controls
             }
         }
 
+        /// <summary>
+        /// 合并模式 Y 轴绘制：多个信号的 Y 轴刻度叠加显示，各用信号自身颜色
+        /// 只显示第一个非数字量通道的刻度值（用灰色），其余通道用彩色短线标示
+        /// </summary>
+        private void DrawOverlayYAxis(DrawingContext dc, List<PlotChannel> channels, double trackTop, double trackHeight)
+        {
+            double drawTop = trackTop + TrackPaddingTop;
+            double drawBottom = trackTop + trackHeight - TrackPaddingBottom;
+            if (drawBottom <= drawTop) return;
+
+            // 逐通道绘制 Y 轴刻度（每个通道用自己的颜色）
+            for (int ci = 0; ci < channels.Count; ci++)
+            {
+                var channel = channels[ci];
+                var colorBrush = new SolidColorBrush(channel.Color);
+                colorBrush.Freeze();
+                var colorPen = new Pen(colorBrush, 1);
+                colorPen.Freeze();
+
+                if (channel.IsDigital)
+                {
+                    // 数字量：在 Y 轴左侧用彩色标注高/低标签
+                    double highY = MapY(1.0, channel.YMin, channel.YMax, drawTop, drawBottom);
+                    double lowY = MapY(0.0, channel.YMin, channel.YMax, drawTop, drawBottom);
+                    var highText = MakeText(channel.HighLabel, 8, colorBrush, _labelTypeface);
+                    var lowText = MakeText(channel.LowLabel, 8, colorBrush, _labelTypeface);
+                    dc.DrawText(highText, new Point(2, highY - highText.Height / 2));
+                    dc.DrawText(lowText, new Point(2, lowY - lowText.Height / 2));
+                }
+                else
+                {
+                    // 模拟量：用彩色短刻度线 + 第一个通道显示刻度值
+                    int tickCount = 4;
+                    bool showLabel = (ci == FindFirstAnalogIndex(channels)); // 仅第一个模拟通道显示数值
+                    for (int i = 0; i <= tickCount; i++)
+                    {
+                        double ratio = (double)i / tickCount;
+                        double value = channel.YMax - ratio * (channel.YMax - channel.YMin);
+                        double y = drawTop + ratio * (drawBottom - drawTop);
+
+                        // 彩色刻度线（每个通道偏移一点避免重叠）
+                        double lineLeft = YAxisWidth - 3 - ci * 3;
+                        if (lineLeft < 2) lineLeft = 2;
+                        dc.DrawLine(colorPen,
+                            new Point(lineLeft, Snap(y)),
+                            new Point(YAxisWidth, Snap(y)));
+
+                        if (showLabel)
+                        {
+                            string label = FormatYValue(value);
+                            var text = MakeText(label, 9, _tickLabelBrush, _monoTypeface);
+                            double textX = YAxisWidth - text.Width - 6;
+                            dc.DrawText(text, new Point(textX, y - text.Height / 2));
+                        }
+                    }
+                }
+            }
+        }
+
+        /// <summary>找到第一个模拟量通道的索引</summary>
+        private int FindFirstAnalogIndex(List<PlotChannel> channels)
+        {
+            for (int i = 0; i < channels.Count; i++)
+            {
+                if (!channels[i].IsDigital) return i;
+            }
+            return -1;
+        }
+
         // ═══════════════════════════════════════════════════
         //  X 轴绘制（仅底部唯一）
         // ═══════════════════════════════════════════════════
@@ -558,23 +776,43 @@ namespace serial_scope_wpf.Controls
             var (tickStep, format) = CalcXTickStep();
             if (tickStep <= 0) return;
 
-            double firstTick = Math.Ceiling(_viewXMin / tickStep) * tickStep;
-            for (double t = firstTick; t <= _viewXMax; t += tickStep)
+            const int subDivisions = 10;           // 大刻度之间分 10 格（密度提高 2x）
+            double subStep = tickStep / subDivisions; // 小刻度间距
+            const double majorTickLen = 12;        // 大刻度线长度（稍长以提高可见性）
+            const double minorTickLen = 6;         // 小刻度线长度（稍长以提高可见性）
+
+            // 从比可视范围稍早的位置开始，确保小刻度也能画出来
+            double startTick = Math.Floor(_viewXMin / tickStep) * tickStep;
+
+            for (double t = startTick; t <= _viewXMax + tickStep; t += subStep)
             {
                 double x = MapX(t, left, right);
-                if (x < left || x > right) continue;
+                if (x < left - 1 || x > right + 1) continue;
 
                 double sx = Snap(x);
 
-                // 刻度线
-                dc.DrawLine(_axisBorderPen,
-                    new Point(sx, top),
-                    new Point(sx, top + 4));
+                // 判断是否为大刻度（容忍浮点误差）
+                double remainder = Math.Abs(Math.Round(t / tickStep) * tickStep - t);
+                bool isMajor = remainder < subStep * 0.1;
 
-                // 刻度标签
-                string label = FormatXValue(t, format);
-                var text = MakeText(label, 9, _tickLabelBrush, _monoTypeface);
-                dc.DrawText(text, new Point(x - text.Width / 2, top + 5));
+                if (isMajor)
+                {
+                    // 大刻度：长线（深色） + 标签
+                    dc.DrawLine(_majorTickPen,
+                        new Point(sx, top),
+                        new Point(sx, top + majorTickLen));
+
+                    string label = FormatXValue(t, format);
+                    var text = MakeText(label, 9, _tickLabelBrush, _monoTypeface);
+                    dc.DrawText(text, new Point(x - text.Width / 2, top + majorTickLen + 2));
+                }
+                else
+                {
+                    // 小刻度：短线（中灰色），无标签
+                    dc.DrawLine(_minorTickPen,
+                        new Point(sx, top),
+                        new Point(sx, top + minorTickLen));
+                }
             }
         }
 

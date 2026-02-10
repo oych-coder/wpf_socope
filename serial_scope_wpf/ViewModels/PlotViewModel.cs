@@ -161,21 +161,36 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>差分光标（#13）</summary>
         public RelayCommand ToggleDiffCursorCommand { get; }
 
+        // ── 控件操作委托（由 PlotView.xaml.cs 注入，实现 MVVM 与控件方法的桥接） ──
+
+        /// <summary>滚动到起始位置的委托</summary>
+        public Action? ScrollToStartAction { get; set; }
+        /// <summary>向左滚动一步的委托</summary>
+        public Action? ScrollLeftAction { get; set; }
+        /// <summary>向右滚动一步的委托</summary>
+        public Action? ScrollRightAction { get; set; }
+        /// <summary>滚动到结束位置的委托</summary>
+        public Action? ScrollToEndAction { get; set; }
+        /// <summary>自适应显示所有数据的委托</summary>
+        public Action? AutoFitAction { get; set; }
+        /// <summary>放大/还原 MdiChildWindow 的委托</summary>
+        public Action? ToggleMaximizeAction { get; set; }
+
         public PlotViewModel(ObservableCollection<SignalItemViewModel> signals)
         {
             Signals = signals;
 
             ToggleSignalListCommand = new RelayCommand(_ => ToggleSignalList());
 
-            ToggleMaximizeCommand = new RelayCommand(_ => IsMaximized = !IsMaximized);
+            ToggleMaximizeCommand = new RelayCommand(_ => ToggleMaximizeAction?.Invoke());
             AddSignalCommand = new RelayCommand(_ => { /* 阶段5实现：弹出信号选择对话框 */ });
             ToggleUpdateCommand = new RelayCommand(_ => IsUpdating = !IsUpdating);
             ToggleYAxisModeCommand = new RelayCommand(_ => IsListMode = !IsListMode);
-            ScrollToStartCommand = new RelayCommand(_ => { /* 阶段4实现 */ });
-            ScrollLeftCommand = new RelayCommand(_ => { /* 阶段4实现 */ });
-            ScrollRightCommand = new RelayCommand(_ => { /* 阶段4实现 */ });
-            ScrollToEndCommand = new RelayCommand(_ => { /* 阶段4实现 */ });
-            AutoFitCommand = new RelayCommand(_ => { /* 阶段4实现 */ });
+            ScrollToStartCommand = new RelayCommand(_ => ScrollToStartAction?.Invoke());
+            ScrollLeftCommand = new RelayCommand(_ => ScrollLeftAction?.Invoke());
+            ScrollRightCommand = new RelayCommand(_ => ScrollRightAction?.Invoke());
+            ScrollToEndCommand = new RelayCommand(_ => ScrollToEndAction?.Invoke());
+            AutoFitCommand = new RelayCommand(_ => AutoFitAction?.Invoke());
             ToggleGridCommand = new RelayCommand(_ => ShowGrid = !ShowGrid);
             ToggleDataPointsCommand = new RelayCommand(_ => ShowDataPoints = !ShowDataPoints);
             ToggleCursorCommand = new RelayCommand(_ => IsCursorActive = !IsCursorActive);

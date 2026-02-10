@@ -372,8 +372,8 @@ namespace serial_scope_wpf.Controls
             }
         }
 
-        /// <summary>最大化/还原切换</summary>
-        private void ToggleMaxRestore()
+        /// <summary>最大化/还原切换（公共方法，供外部调用）</summary>
+        public void ToggleMaxRestore()
         {
             if (IsMinimized)
             {

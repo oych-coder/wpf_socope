@@ -1,5 +1,8 @@
 ---
+---
 name: signal-plot
+version: 1.1
+lastUpdated: 2026-02-10
 description: 处理波形图(Plot)显示与交互功能。当用户涉及波形、信号曲线、缩放、光标、Y轴、X轴、Plot工具栏图标时使用此技能。
 ---
 
@@ -155,21 +158,21 @@ description: 处理波形图(Plot)显示与交互功能。当用户涉及波形�
 
 ### 工具栏完整汇总表
 
-| # | 图标 | 名称 | 类型 | 默认状态 | 快捷键 |
-|---|------|------|------|---------|--------|
-| 1 | 🔍 | 放大/还原 | Toggle | 还原 | F11 |
-| 2 | ➕ | 添加信号 | Button | - | Ctrl+A |
-| 3 | ⏸ | 更新/暂停 | Toggle | 更新中 | Space |
-| 4 | 📊 | Y轴模式 | Toggle | 列表模式 | M |
-| 5 | ◁ | 滚动到起始 | Button | - | Home |
-| 6 | ◀ | 向左一步 | Button | - | ← |
-| 7 | ▶ | 向右一步 | Button | - | → |
-| 8 | ▷ | 滚动到结束 | Button | - | End |
-| 9 | 📐 | 自适应 | Button | - | F |
-| 10 | ⊞ | 网格 | Toggle | 显示 | G |
-| 11 | •· | 点线/纯线 | Toggle | 纯线 | D |
-| 12 | ✚ | 测量光标 | Toggle | 关闭 | C |
-| 13 | ⇔ | 差分光标 | Toggle | 关闭 | Shift+C |
+| # | 图标 | 名称 | 类型 | 默认状态 | 快捷键 | 实现状态 |
+|---|------|------|------|---------|--------|---------|
+| 1 | 🔍 | 放大/还原 | Toggle | 还原 | F11 | ✅ 已工作(MdiChildWindow.ToggleMaxRestore) |
+| 2 | ➕ | 添加信号 | Button | - | Ctrl+A | ❌ 待实现(阶段5) |
+| 3 | ⏸ | 更新/暂停 | Toggle | 更新中 | Space | ✅ 已工作 |
+| 4 | 📊 | Y轴模式 | Toggle | 列表模式 | M | ✅ 已工作(列表/合并双模式) |
+| 5 | ◁ | 滚动到起始 | Button | - | Home | ✅ 已工作 |
+| 6 | ◀ | 向左一步 | Button | - | ← | ✅ 已工作 |
+| 7 | ▶ | 向右一步 | Button | - | → | ✅ 已工作 |
+| 8 | ▷ | 滚动到结束 | Button | - | End | ✅ 已工作 |
+| 9 | 📐 | 自适应 | Button | - | F | ✅ 已工作(X+Y) |
+| 10 | ⊞ | 网格 | Toggle | 显示 | G | ✅ 已工作 |
+| 11 | •· | 点线/纯线 | Toggle | 纯线 | D | ✅ 已工作 |
+| 12 | ✚ | 测量光标 | Toggle | 关闭 | C | ❌ 待实现(批次C) |
+| 13 | ⇔ | 差分光标 | Toggle | 关闭 | Shift+C | ❌ 待实现(批次C) |
 
 ### 互斥与联动规则
 - 测量光标和差分光标**互斥**：激活差分光标时自动关闭测量光标，反之亦然
@@ -251,6 +254,11 @@ description: 处理波形图(Plot)显示与交互功能。当用户涉及波形�
 
 ### 信号列表交互
 - CheckBox 勾选/取消：控制波形通道显示/隐藏
+- **未勾选信号的视觉变化**：
+  - 信号名称文字变灰（#999999）
+  - 值列文字变灰（#999999）
+  - 颜色块**始终保持预设颜色不变**（不做透明度变化，避免重绘开销影响勾选响应速度）
+- **颜色分配规则**：按信号在列表中的**固定位置索引**分配，颜色一旦分配永不改变。勾选/取消仅控制波形是否绘制，不影响颜色。避免取消某个信号后后续信号颜色串位。
 - **上下拖拽**：调整信号排列顺序，同步 Plot 通道顺序
 - 单击信号名：高亮对应通道和 Y 轴
 - **右键空白处**：添加信号（同 ➕ 按钮功能）
@@ -275,9 +283,10 @@ MultiChannelPlotControl (FrameworkElement)
 ├── OnRender(DrawingContext dc)  ← 核心绘制入口
 ├── 布局常量
 │   ├── YAxisWidth = 56px        ← Y轴标签区域宽度（所有通道统一）
-│   ├── XAxisHeight = 22px       ← X轴刻度区域高度（仅底部）
+│   ├── XAxisHeight = 28px       ← X轴刻度区域高度（仅底部，留出更长刻度与标签）
 │   ├── TrackPaddingTop/Bottom = 4px
-│   └── MinTrackHeight = 40px
+│   ├── MinTrackHeight = 40px
+│   └── X轴刻度细节：大/小刻度为黑色；大刻度之间分 10 格（subDivisions = 10）；大刻度长度 12px，小刻度长度 6px；刻度标签目前使用深灰色，便于与刻度线区分（可配置）。
 ├── 数据
 │   ├── List<PlotChannel> _channels  ← 通道列表
 │   ├── 每通道: RingBuffer<double> × 2（时间 + 值）
@@ -298,8 +307,38 @@ MultiChannelPlotControl (FrameworkElement)
 │   ├── 数字量：阶梯式绘制（先水平再垂直）
 │   └── 模拟量：折线连续绘制
 └── 依赖属性（供 ViewModel 绑定）
-    ├── ShowGrid (bool)
-    └── IsUpdating (bool)
+    ├── ShowGrid (bool)          ← 网格显示/隐藏
+    ├── IsUpdating (bool)        ← 更新/暂停
+    ├── ShowDataPoints (bool)    ← 数据点圆圈显示/隐藏
+    └── IsListMode (bool)        ← Y轴模式：true=列表模式(多通道独立Y轴)，false=合并模式(所有信号叠加)
+
+渲染模式：
+├── 列表模式 (IsListMode=true，默认)
+│   ├── 每个通道独立 Y 轴，上下排列
+│   ├── 通道间 1px 分隔线
+│   └── 各通道独立缩放/平移 Y 轴
+└── 合并模式 (IsListMode=false)
+    ├── 所有可见信号叠加在同一区域
+    ├── 每个信号保留独立 Y 轴范围（数据不归一化）
+    ├── Y 轴刻度用各信号颜色的短线标示
+    ├── 第一个模拟通道显示灰色数值标签
+    └── 网格只绘制一次
+
+公共 API（供 PlotView.xaml.cs 通过 Action 委托桥接调用）：
+├── ScrollToStart()              ← #5 跳到数据起始位置
+├── ScrollLeft()                 ← #6 向左滚动一个刻度步长
+├── ScrollRight()                ← #7 向右滚动一个刻度步长
+├── ScrollToEnd()                ← #8 跳到最新位置，恢复自动滚动
+├── AutoFitAll()                 ← #9 X轴+Y轴全自适应
+├── SetViewRange(xMin, xMax)     ← 设置 X 轴可视范围
+└── Channels                     ← 通道列表访问
+
+ViewModel → Control 桥接模式：
+├── PlotViewModel 暴露 Action? 委托属性（ScrollToStartAction 等）
+├── PlotView.xaml.cs 在 DataContextChanged 中注入 lambda
+├── ViewModel 命令调用 Action?.Invoke()
+├── ToggleMaximizeAction → 通过 VisualTreeHelper 向上查找 MdiChildWindow.ToggleMaxRestore()
+└── 保持 MVVM 分离：ViewModel 不引用 Control 类型
 
 鼠标交互（已实现）：
 ├── X 轴区域（底部刻度区）
@@ -347,13 +386,12 @@ RingBuffer<T> (环形缓冲区)
 ### 多通道布局规则
 ```
 ┌─ Y轴区域(56px) ─┬─ 绘图区(剩余宽度) ──────────────────┐
-│ 信号名(彩色9px)  │  通道1 曲线                          │
-│ active          │  ────────~~~~~~~~~~──────────         │
-│ no active       │                                       │
+│ active          │  通道1 曲线                          │
+│ no active       │  ────────~~~~~~~~~~──────────         │
+│                 │                                       │
 │                 ├── 1px分隔线 ──────────────────────────│
-│ 信号名(彩色9px)  │  通道2 曲线                          │
-│ 0.0             │  ──~~~~~~~~~~────────~~──────         │
-│ -100.0          │                                       │
+│ 0.0             │  通道2 曲线                          │
+│ -100.0          │  ──~~~~~~~~~~────────~~──────         │
 │ -200.0          │                                       │
 │                 ├── 1px分隔线 ──────────────────────────│
 │ ...             │  ...                                  │
@@ -361,6 +399,13 @@ RingBuffer<T> (环形缓冲区)
 │                 │  0.0   1.0   2.0   3.0  (X轴刻度)    │
 └─────────────────┴──────────────────────────────────────┘
 ```
+
+> **注意**：Y 轴区域**不再显示信号名称**，只显示刻度值。
+> 信号名称由左侧信号列表面板统一展示，避免 Y 轴区域空间不足导致截断。
+
+## 变更记录
+
+- [2026-02-10] X 轴刻度视觉调整：将大/小刻度线颜色改为纯黑；大刻度之间从 5 格增加到 10 格（subDivisions = 10，约 2× 密度）；刻度长度由 10/5px 微调为 12/6px（大/小）；X 轴高度（XAxisHeight）由 22px 调整为 28px，以容纳更长刻度和标签。相关实现位于 `Controls/MultiChannelPlotControl.cs`，已本地构建通过（若正在运行程序，MSBuild 可能提示文件锁重试警告）。
 
 ### 性能策略
 - 数据存储：RingBuffer<double>，固定容量（默认 500,000 点）

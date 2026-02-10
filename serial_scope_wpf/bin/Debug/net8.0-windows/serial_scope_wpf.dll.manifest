@@ -72,13 +72,13 @@
       <dsig:DigestValue>MssU/lhSgs8p9NWSD6CpmkkGo3pCwjqGm+0VyEMjGoc=</dsig:DigestValue>
     </hash>
   </file>
-  <file name="serial_scope_wpf.dll" size="156672">
+  <file name="serial_scope_wpf.dll" size="162304">
     <hash>
       <dsig:Transforms>
         <dsig:Transform Algorithm="urn:schemas-microsoft-com:HashTransforms.Identity" />
       </dsig:Transforms>
       <dsig:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha256" />
-      <dsig:DigestValue>IF5HPRHDVL7JP8ktF8+UM3chNvIC9oemMr0mBWLhk40=</dsig:DigestValue>
+      <dsig:DigestValue>6qGI1WxjI0swUzHBpxTPHeQvIPkufnpyVEKIbtnxSXM=</dsig:DigestValue>
     </hash>
   </file>
   <file name="serial_scope_wpf.exe" size="152576">
@@ -87,7 +87,7 @@
         <dsig:Transform Algorithm="urn:schemas-microsoft-com:HashTransforms.Identity" />
       </dsig:Transforms>
       <dsig:DigestMethod Algorithm="http://www.w3.org/2000/09/xmldsig#sha256" />
-      <dsig:DigestValue>fRoVi+O6UsQQxcWT5XMfcVF7qDKuxHpPE8n63jI7BoI=</dsig:DigestValue>
+      <dsig:DigestValue>ptCdaNXhJtdcl6Zf7/vADH3aAdROoC0fxWOu2x+9iNY=</dsig:DigestValue>
     </hash>
   </file>
 </asmv1:assembly>
