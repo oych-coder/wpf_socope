@@ -256,12 +256,120 @@ description: 处理波形图(Plot)显示与交互功能。当用户涉及波形�
 - **右键空白处**：添加信号（同 ➕ 按钮功能）
 - 右键信号项：修改颜色 / 修改Y轴范围 / 上移 / 下移 / 删除
 
-## ScottPlot 性能优化
-- 数据存储：RingBuffer<double>，固定容量（默认 500000 点）
-- 降采样：可视范围内数据点 > 2000 时自动降采样
-- 刷新频率：定时器 50ms（20fps）
-- 仅刷新可视范围内的数据
-- 后台线程准备数据，UI 线程仅负责渲染
+## 渲染引擎：WPF DrawingContext 自绘
+
+### 技术选型
+- **方案**：继承 FrameworkElement，重写 OnRender(DrawingContext dc)
+- **选型理由**：
+  - 零额外依赖，纯 WPF 内置 API
+  - WPF DrawingContext 自动走 DirectX GPU 渲染管线
+  - 完全掌控像素级布局：通道间距、Y轴对齐、X轴统一
+  - 光标贯穿所有通道（单一画布），悬停气泡用 WPF 原生 FormattedText
+  - 不用 ScottPlot（多 subplot 间距/X轴冗余/跨通道光标做不到）
+  - 不用 SkiaSharp（Windows Only 不需要跨平台）
+  - 不用 Direct2D（COM 封装复杂，性价比低）
+
+### 控件架构
+```
+MultiChannelPlotControl (FrameworkElement)
+├── OnRender(DrawingContext dc)  ← 核心绘制入口
+├── 布局常量
+│   ├── YAxisWidth = 56px        ← Y轴标签区域宽度（所有通道统一）
+│   ├── XAxisHeight = 22px       ← X轴刻度区域高度（仅底部）
+│   ├── TrackPaddingTop/Bottom = 4px
+│   └── MinTrackHeight = 40px
+├── 数据
+│   ├── List<PlotChannel> _channels  ← 通道列表
+│   ├── 每通道: RingBuffer<double> × 2（时间 + 值）
+│   └── 容量 500,000 点/通道
+├── 视图状态
+│   ├── _viewXMin / _viewXMax    ← X轴可视范围
+│   ├── _isAutoScroll            ← 是否跟随最新数据
+│   └── _showGrid                ← 是否显示网格
+├── 绘制流程
+│   ├── 1. 绘制背景（白色 + Y轴区域灰色）
+│   ├── 2. 逐通道绘制：网格 → 曲线 → Y轴刻度
+│   ├── 3. 通道分隔线（仅 1px 细线）
+│   ├── 4. X轴刻度（仅底部唯一）
+│   └── 5. 绘图区外框
+├── 降采样
+│   └── MaxDrawPointsPerChannel = 2000
+├── 信号类型
+│   ├── 数字量：阶梯式绘制（先水平再垂直）
+│   └── 模拟量：折线连续绘制
+└── 依赖属性（供 ViewModel 绑定）
+    ├── ShowGrid (bool)
+    └── IsUpdating (bool)
+
+鼠标交互（已实现）：
+├── X 轴区域（底部刻度区）
+│   ├── 滚轮：以鼠标 X 位置为中心缩放 X 轴刻度（范围 0.05s ~ 3600s）
+│   └── 光标：左右缩放箭头 (SizeWE)
+├── 绘图区域（信号曲线上）
+│   ├── 滚轮：与 X 轴底部一样，以鼠标 X 位置为中心缩放 X 轴
+│   ├── 左键拖拽：平移 X 轴（右拖 = 看更早数据）
+│   ├── 双击：自适应 X 轴（显示全部数据）
+│   ├── 曲线裁剪：PushClip 到通道区域，Y 轴缩放后超出部分不显示
+│   └── 光标：十字光标 (Cross)
+├── Y 轴区域（左侧刻度区）
+│   ├── 滚轮：以鼠标 Y 位置为中心缩放该通道 Y 轴刻度
+│   ├── 左键拖拽：上下平移该通道 Y 轴
+│   ├── 双击：自动适配该通道 Y 轴到数据范围
+│   ├── 数字量通道不支持 Y 轴操作
+│   └── 光标：上下缩放箭头 (SizeNS)，数字量通道为普通箭头
+├── 其他区域
+│   └── 滚轮无效果，光标为普通箭头 (Arrow)
+├── 拖拽中光标
+│   ├── X 轴拖拽中：ScrollWE
+│   └── Y 轴拖拽中：ScrollNS
+└── 缩放/拖拽后自动停止自动滚动
+
+PlotChannel (数据模型)
+├── Name, Unit, Color, IsVisible
+├── TimeData: RingBuffer<double>     ← 时间戳
+├── ValueData: RingBuffer<double>    ← 信号值
+├── YMin / YMax                      ← Y轴范围
+├── IsDigital                        ← 数字量标记
+├── HighLabel / LowLabel             ← 数字量标签
+├── AddPoint(time, value)            ← 追加数据点
+├── AutoFitY()                       ← 自动适配Y轴
+└── Clear()                          ← 清空数据
+
+RingBuffer<T> (环形缓冲区)
+├── 固定容量，满时覆盖最旧数据
+├── Push(T item)                     ← O(1) 追加
+├── this[int index]                  ← 逻辑索引访问（0=最旧）
+├── First() / Last()
+├── CopyTo(startIndex, count, dest)
+└── Clear()
+```
+
+### 多通道布局规则
+```
+┌─ Y轴区域(56px) ─┬─ 绘图区(剩余宽度) ──────────────────┐
+│ 信号名(彩色9px)  │  通道1 曲线                          │
+│ active          │  ────────~~~~~~~~~~──────────         │
+│ no active       │                                       │
+│                 ├── 1px分隔线 ──────────────────────────│
+│ 信号名(彩色9px)  │  通道2 曲线                          │
+│ 0.0             │  ──~~~~~~~~~~────────~~──────         │
+│ -100.0          │                                       │
+│ -200.0          │                                       │
+│                 ├── 1px分隔线 ──────────────────────────│
+│ ...             │  ...                                  │
+├─────────────────┼── X轴上边界线 ────────────────────────│
+│                 │  0.0   1.0   2.0   3.0  (X轴刻度)    │
+└─────────────────┴──────────────────────────────────────┘
+```
+
+### 性能策略
+- 数据存储：RingBuffer<double>，固定容量（默认 500,000 点）
+- 降采样：可视范围内数据点 > 2000 时，按 step = pointCount / 2000 跳采
+- 刷新频率：DispatcherTimer 50ms（20fps）
+- 二分查找定位可视范围内数据起止索引
+- StreamGeometry + Freeze 减少 GC 压力
+- Pen/Brush 预创建 + Freeze 提升渲染性能
+- 像素对齐 Snap() 避免 WPF 亚像素模糊
 
 ## 实时滚动
 - 实时模式：X 轴右端跟随最新数据

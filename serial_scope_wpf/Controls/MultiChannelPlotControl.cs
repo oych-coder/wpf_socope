@@ -1,0 +1,969 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using serial_scope_wpf.Models;
+
+namespace serial_scope_wpf.Controls
+{
+    /// <summary>
+    /// 多通道波形绘制控件（WPF DrawingContext 自绘）
+    /// 
+    /// 核心特性：
+    /// - 多通道上下排列，通道之间仅 1px 细线分隔
+    /// - 只有最底部显示 X 轴刻度
+    /// - 每个通道左侧统一宽度的 Y 轴刻度
+    /// - 未来支持：光标贯穿所有通道、悬停气泡、鼠标缩放/平移
+    /// 
+    /// 渲染架构：
+    /// - 继承 FrameworkElement，重写 OnRender
+    /// - WPF DrawingContext 自动走 DirectX GPU 管线
+    /// - 50ms 定时器驱动刷新（20fps）
+    /// - 数据存储在 RingBuffer，可视范围内降采样后绘制
+    /// </summary>
+    public sealed class MultiChannelPlotControl : FrameworkElement
+    {
+        // ═══════════════════════════════════════════════════
+        //  常量
+        // ═══════════════════════════════════════════════════
+
+        private const double YAxisWidth = 56;         // Y 轴标签区域宽度
+        private const double XAxisHeight = 22;        // X 轴刻度区域高度
+        private const double TrackPaddingTop = 4;     // 通道内上边距
+        private const double TrackPaddingBottom = 4;  // 通道内下边距
+        private const double MinTrackHeight = 40;     // 通道最小高度
+        private const int MaxDrawPointsPerChannel = 2000; // 每通道最大绘制点数（降采样阈值）
+
+        // ═══════════════════════════════════════════════════
+        //  画笔/画刷（预创建 + Freeze 提升性能）
+        // ═══════════════════════════════════════════════════
+
+        private readonly Pen _gridPen;
+        private readonly Pen _separatorPen;
+        private readonly Pen _axisBorderPen;
+        private readonly Brush _bgBrush;
+        private readonly Brush _yAxisBgBrush;
+        private readonly Brush _xAxisBgBrush;
+        private readonly Brush _tickLabelBrush;
+        private readonly Typeface _labelTypeface;
+        private readonly Typeface _monoTypeface;
+
+        // ═══════════════════════════════════════════════════
+        //  数据
+        // ═══════════════════════════════════════════════════
+
+        private readonly List<PlotChannel> _channels = new();
+        private readonly DispatcherTimer _refreshTimer;
+
+        // ═══════════════════════════════════════════════════
+        //  视图状态
+        // ═══════════════════════════════════════════════════
+
+        private double _viewXMin;    // 可视范围 X 轴最小值（秒）
+        private double _viewXMax = 10.0; // 可视范围 X 轴最大值（秒）
+        private bool _isAutoScroll = true; // 是否自动跟随最新数据
+        private bool _showGrid = true;
+
+        // ═══════════════════════════════════════════════════
+        //  鼠标交互状态
+        // ═══════════════════════════════════════════════════
+
+        /// <summary>拖拽操作类型</summary>
+        private enum DragMode { None, PanX, PanY }
+
+        private DragMode _dragMode = DragMode.None;
+        private Point _dragStart;                  // 拖拽起始点（屏幕坐标）
+        private double _dragStartXMin;             // 拖拽起始时的 X 轴范围
+        private double _dragStartXMax;
+        private double _dragStartYMin;             // 拖拽起始时的 Y 轴范围（Y轴拖拽）
+        private double _dragStartYMax;
+        private int _dragChannelIndex = -1;        // 正在拖拽 Y 轴的通道索引
+
+        // ── 缓存的布局信息（供鼠标事件使用） ──
+        private double _cachedPlotLeft;
+        private double _cachedPlotRight;
+        private double _cachedPlotTop;
+        private double _cachedPlotBottom;
+        private double _cachedTrackHeight;
+        private int _cachedVisibleCount;
+        private List<PlotChannel>? _cachedVisibleChannels;
+
+        // ═══════════════════════════════════════════════════
+        //  Mock 数据生成
+        // ═══════════════════════════════════════════════════
+
+        private readonly DispatcherTimer _mockTimer;
+        private double _mockTime;
+
+        // ═══════════════════════════════════════════════════
+        //  依赖属性（供 ViewModel 绑定）
+        // ═══════════════════════════════════════════════════
+
+        public static readonly DependencyProperty ShowGridProperty =
+            DependencyProperty.Register(nameof(ShowGrid), typeof(bool),
+                typeof(MultiChannelPlotControl),
+                new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender,
+                    (d, _) => { if (d is MultiChannelPlotControl c) c._showGrid = (bool)_.NewValue; }));
+
+        public static readonly DependencyProperty IsUpdatingProperty =
+            DependencyProperty.Register(nameof(IsUpdating), typeof(bool),
+                typeof(MultiChannelPlotControl),
+                new PropertyMetadata(true, (d, e) =>
+                {
+                    if (d is MultiChannelPlotControl c)
+                    {
+                        if ((bool)e.NewValue)
+                        {
+                            c._isAutoScroll = true;
+                            c._refreshTimer.Start();
+                        }
+                        else
+                        {
+                            c._refreshTimer.Stop();
+                        }
+                    }
+                }));
+
+        public bool ShowGrid
+        {
+            get => (bool)GetValue(ShowGridProperty);
+            set => SetValue(ShowGridProperty, value);
+        }
+
+        public bool IsUpdating
+        {
+            get => (bool)GetValue(IsUpdatingProperty);
+            set => SetValue(IsUpdatingProperty, value);
+        }
+
+        // ═══════════════════════════════════════════════════
+        //  构造函数
+        // ═══════════════════════════════════════════════════
+
+        public MultiChannelPlotControl()
+        {
+            // 背景画刷
+            _bgBrush = new SolidColorBrush(Color.FromRgb(0xFF, 0xFF, 0xFF));
+            _bgBrush.Freeze();
+            _yAxisBgBrush = new SolidColorBrush(Color.FromRgb(0xF7, 0xF8, 0xFA));
+            _yAxisBgBrush.Freeze();
+            _xAxisBgBrush = new SolidColorBrush(Color.FromRgb(0xF7, 0xF8, 0xFA));
+            _xAxisBgBrush.Freeze();
+
+            // 网格线（淡灰色虚线）
+            var gridBrush = new SolidColorBrush(Color.FromRgb(0xE8, 0xEB, 0xEF));
+            gridBrush.Freeze();
+            _gridPen = new Pen(gridBrush, 1) { DashStyle = DashStyles.Dot };
+            _gridPen.Freeze();
+
+            // 通道分隔线（深灰色 1px 实线）
+            var sepBrush = new SolidColorBrush(Color.FromRgb(0xC0, 0xC6, 0xCE));
+            sepBrush.Freeze();
+            _separatorPen = new Pen(sepBrush, 1);
+            _separatorPen.Freeze();
+
+            // 绘图区外框
+            var borderBrush = new SolidColorBrush(Color.FromRgb(0xB0, 0xB8, 0xC4));
+            borderBrush.Freeze();
+            _axisBorderPen = new Pen(borderBrush, 1);
+            _axisBorderPen.Freeze();
+
+            // 刻度标签颜色
+            _tickLabelBrush = new SolidColorBrush(Color.FromRgb(0x60, 0x68, 0x72));
+            _tickLabelBrush.Freeze();
+
+            // 字体
+            _labelTypeface = new Typeface("Segoe UI");
+            _monoTypeface = new Typeface("Consolas");
+
+            // 刷新定时器（20fps）
+            _refreshTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(50)
+            };
+            _refreshTimer.Tick += (_, _) => InvalidateVisual();
+
+            // Mock 数据定时器（模拟 100Hz 采样）
+            _mockTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(10)
+            };
+            _mockTimer.Tick += OnMockTimerTick;
+
+            // 使用 Clip 防止绘制溢出
+            ClipToBounds = true;
+
+            // 启用鼠标交互
+            Focusable = true;
+            Cursor = Cursors.Cross;
+
+            Loaded += OnLoaded;
+            Unloaded += OnUnloaded;
+        }
+
+        // ═══════════════════════════════════════════════════
+        //  生命周期
+        // ═══════════════════════════════════════════════════
+
+        private void OnLoaded(object sender, RoutedEventArgs e)
+        {
+            // 初始化 Mock 通道
+            InitMockChannels();
+            _refreshTimer.Start();
+            _mockTimer.Start();
+        }
+
+        private void OnUnloaded(object sender, RoutedEventArgs e)
+        {
+            _refreshTimer.Stop();
+            _mockTimer.Stop();
+        }
+
+        // ═══════════════════════════════════════════════════
+        //  公共 API
+        // ═══════════════════════════════════════════════════
+
+        /// <summary>获取通道列表（外部可修改）</summary>
+        public List<PlotChannel> Channels => _channels;
+
+        /// <summary>设置 X 轴可视范围</summary>
+        public void SetViewRange(double xMin, double xMax)
+        {
+            _viewXMin = xMin;
+            _viewXMax = xMax;
+            _isAutoScroll = false;
+            InvalidateVisual();
+        }
+
+        /// <summary>跳到最新数据位置，恢复自动滚动</summary>
+        public void ScrollToEnd()
+        {
+            _isAutoScroll = true;
+            InvalidateVisual();
+        }
+
+        // ═══════════════════════════════════════════════════
+        //  Mock 数据
+        // ═══════════════════════════════════════════════════
+
+        private void InitMockChannels()
+        {
+            if (_channels.Count > 0) return;
+
+            // 3 个数字量通道 + 3 个模拟量通道 = 6 通道
+            _channels.Add(new PlotChannel { Name = "BL_DBG_MBLE_AdvSts", Unit = "", Color = Color.FromRgb(0x00, 0x78, 0xD4), IsDigital = true, HighLabel = "active", LowLabel = "no active", YMin = -0.2, YMax = 1.2 });
+            _channels.Add(new PlotChannel { Name = "BL_DBG_MBLE_ScanSts", Unit = "", Color = Color.FromRgb(0xE8, 0x11, 0x23), IsDigital = true, HighLabel = "active", LowLabel = "no active", YMin = -0.2, YMax = 1.2 });
+            _channels.Add(new PlotChannel { Name = "BL_DBG_MBLE_Connected_1", Unit = "", Color = Color.FromRgb(0x10, 0x7C, 0x10), IsDigital = true, HighLabel = "active", LowLabel = "no active", YMin = -0.2, YMax = 1.2 });
+            _channels.Add(new PlotChannel { Name = "BL_BLE_Polling_RSSI", Unit = "dBm", Color = Color.FromRgb(0x88, 0x17, 0x98), YMin = -200, YMax = 0 });
+            _channels.Add(new PlotChannel { Name = "BL_TBOX_CDCU_RTCDate_Second", Unit = "s", Color = Color.FromRgb(0xFF, 0x8C, 0x00), YMin = 0, YMax = 60 });
+            _channels.Add(new PlotChannel { Name = "BL_DBG_MBLE_RstCntr", Unit = "", Color = Color.FromRgb(0x00, 0x78, 0xD4), YMin = 0, YMax = 10 });
+        }
+
+        private void OnMockTimerTick(object? sender, EventArgs e)
+        {
+            _mockTime += 0.01;
+
+            // 数字量信号
+            if (_channels.Count >= 3)
+            {
+                _channels[0].AddPoint(_mockTime, Math.Sin(_mockTime * 3.0) > 0.3 ? 1.0 : 0.0);
+                _channels[1].AddPoint(_mockTime, Math.Sin(_mockTime * 2.0 + 0.7) > 0.5 ? 1.0 : 0.0);
+                _channels[2].AddPoint(_mockTime, (_mockTime % 5.0) > 3.0 ? 1.0 : 0.0);
+            }
+
+            // 模拟量信号
+            if (_channels.Count >= 6)
+            {
+                double rssi = -80 + Math.Sin(_mockTime * 1.2) * 25 + Math.Cos(_mockTime * 0.4) * 15;
+                _channels[3].AddPoint(_mockTime, rssi);
+
+                double sec = (_mockTime * 2) % 60;
+                _channels[4].AddPoint(_mockTime, sec);
+
+                double cnt = Math.Floor(_mockTime / 3.0) % 10;
+                _channels[5].AddPoint(_mockTime, cnt);
+            }
+
+            // 自动滚动：更新可视范围
+            if (_isAutoScroll)
+            {
+                double windowWidth = _viewXMax - _viewXMin;
+                _viewXMax = _mockTime;
+                _viewXMin = _mockTime - windowWidth;
+            }
+        }
+
+        // ═══════════════════════════════════════════════════
+        //  渲染入口
+        // ═══════════════════════════════════════════════════
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            base.OnRender(dc);
+
+            double w = ActualWidth;
+            double h = ActualHeight;
+            if (w <= 0 || h <= 0) return;
+
+            // 绘制整体背景
+            dc.DrawRectangle(_bgBrush, null, new Rect(0, 0, w, h));
+
+            // 计算可见通道
+            var visibleChannels = new List<PlotChannel>();
+            foreach (var ch in _channels)
+            {
+                if (ch.IsVisible) visibleChannels.Add(ch);
+            }
+            if (visibleChannels.Count == 0) return;
+
+            // 布局计算
+            double plotLeft = YAxisWidth;                          // 绘图区左边界
+            double plotRight = w;                                  // 绘图区右边界
+            double plotTop = 0;                                    // 绘图区上边界
+            double plotBottom = h - XAxisHeight;                   // 绘图区下边界（留出X轴区域）
+            double plotWidth = plotRight - plotLeft;
+            double plotHeight = plotBottom - plotTop;
+
+            if (plotWidth <= 0 || plotHeight <= 0) return;
+
+            // 计算每个通道高度
+            double trackHeight = plotHeight / visibleChannels.Count;
+            if (trackHeight < MinTrackHeight)
+                trackHeight = MinTrackHeight;
+
+            // ── 缓存布局信息供鼠标事件使用 ──
+            _cachedPlotLeft = plotLeft;
+            _cachedPlotRight = plotRight;
+            _cachedPlotTop = plotTop;
+            _cachedPlotBottom = plotBottom;
+            _cachedTrackHeight = trackHeight;
+            _cachedVisibleCount = visibleChannels.Count;
+            _cachedVisibleChannels = visibleChannels;
+
+            // ── 绘制 Y 轴背景 ──
+            dc.DrawRectangle(_yAxisBgBrush, null, new Rect(0, 0, YAxisWidth, plotBottom));
+
+            // ── 绘制 X 轴背景 ──
+            dc.DrawRectangle(_xAxisBgBrush, null, new Rect(0, plotBottom, w, XAxisHeight));
+
+            // ── 逐通道绘制 ──
+            for (int i = 0; i < visibleChannels.Count; i++)
+            {
+                var channel = visibleChannels[i];
+                double trackTop = plotTop + i * trackHeight;
+                double trackBottom = trackTop + trackHeight;
+                var trackRect = new Rect(plotLeft, trackTop, plotWidth, trackHeight);
+
+                // 绘制通道内网格
+                if (_showGrid)
+                {
+                    DrawTrackGrid(dc, trackRect);
+                }
+
+                // 绘制信号曲线（裁剪到通道区域，防止 Y 轴缩放后曲线溢出）
+                dc.PushClip(new RectangleGeometry(trackRect));
+                DrawChannelCurve(dc, channel, trackRect);
+                dc.Pop();
+
+                // 绘制 Y 轴刻度
+                DrawYAxis(dc, channel, trackTop, trackHeight);
+
+                // 绘制通道分隔线（最后一个通道下方不画，由X轴上边界代替）
+                if (i < visibleChannels.Count - 1)
+                {
+                    double sepY = Snap(trackBottom);
+                    dc.DrawLine(_separatorPen,
+                        new Point(0, sepY),
+                        new Point(w, sepY));
+                }
+            }
+
+            // ── 绘制 X 轴刻度（仅底部） ──
+            DrawXAxis(dc, plotLeft, plotRight, plotBottom);
+
+            // ── 绘制绘图区外框 ──
+            dc.DrawRectangle(null, _axisBorderPen,
+                new Rect(Snap(plotLeft), Snap(plotTop), plotWidth, plotBottom - plotTop));
+        }
+
+        // ═══════════════════════════════════════════════════
+        //  通道内网格
+        // ═══════════════════════════════════════════════════
+
+        private void DrawTrackGrid(DrawingContext dc, Rect trackRect)
+        {
+            // 水平网格线：在通道内画 4 条等分线
+            const int hLines = 4;
+            for (int i = 1; i < hLines; i++)
+            {
+                double y = Snap(trackRect.Top + trackRect.Height * i / hLines);
+                dc.DrawLine(_gridPen, new Point(trackRect.Left, y), new Point(trackRect.Right, y));
+            }
+
+            // 垂直网格线：与 X 轴刻度对齐
+            var (tickStep, _) = CalcXTickStep();
+            if (tickStep <= 0) return;
+
+            double firstTick = Math.Ceiling(_viewXMin / tickStep) * tickStep;
+            for (double t = firstTick; t <= _viewXMax; t += tickStep)
+            {
+                double x = Snap(MapX(t, trackRect.Left, trackRect.Right));
+                if (x > trackRect.Left && x < trackRect.Right)
+                {
+                    dc.DrawLine(_gridPen, new Point(x, trackRect.Top), new Point(x, trackRect.Bottom));
+                }
+            }
+        }
+
+        // ═══════════════════════════════════════════════════
+        //  信号曲线绘制
+        // ═══════════════════════════════════════════════════
+
+        private void DrawChannelCurve(DrawingContext dc, PlotChannel channel, Rect trackRect)
+        {
+            if (channel.TimeData.Count < 2) return;
+
+            // 确定可视范围内数据的起止索引
+            int startIdx = FindTimeIndex(channel, _viewXMin);
+            int endIdx = FindTimeIndex(channel, _viewXMax);
+            if (startIdx >= endIdx) return;
+
+            // 多取一个点确保曲线边缘完整
+            if (startIdx > 0) startIdx--;
+            if (endIdx < channel.TimeData.Count - 1) endIdx++;
+
+            int pointCount = endIdx - startIdx + 1;
+
+            // 内容绘制区域（留上下边距）
+            double drawTop = trackRect.Top + TrackPaddingTop;
+            double drawBottom = trackRect.Bottom - TrackPaddingBottom;
+            double drawHeight = drawBottom - drawTop;
+            if (drawHeight <= 0) return;
+
+            // 创建信号画笔
+            var signalBrush = new SolidColorBrush(channel.Color);
+            signalBrush.Freeze();
+            var signalPen = new Pen(signalBrush, channel.IsDigital ? 1.5 : 1.5);
+            signalPen.Freeze();
+
+            // 构建曲线几何
+            var geometry = new StreamGeometry();
+            using (var ctx = geometry.Open())
+            {
+                bool started = false;
+                int step = Math.Max(1, pointCount / MaxDrawPointsPerChannel); // 简单降采样
+
+                for (int i = startIdx; i <= endIdx; i += step)
+                {
+                    double t = channel.TimeData[i];
+                    double v = channel.ValueData[i];
+
+                    double x = MapX(t, trackRect.Left, trackRect.Right);
+                    double y = MapY(v, channel.YMin, channel.YMax, drawTop, drawBottom);
+
+                    if (!started)
+                    {
+                        ctx.BeginFigure(new Point(x, y), false, false);
+                        started = true;
+                    }
+                    else
+                    {
+                        if (channel.IsDigital)
+                        {
+                            // 数字量：阶梯式绘制（先水平再垂直）
+                            // 获取上一个点的 Y 值
+                            int prevIdx = Math.Max(startIdx, i - step);
+                            double prevV = channel.ValueData[prevIdx];
+                            double prevY = MapY(prevV, channel.YMin, channel.YMax, drawTop, drawBottom);
+                            // 先画水平线到当前 X
+                            ctx.LineTo(new Point(x, prevY), true, false);
+                            // 再画垂直线到当前 Y
+                            ctx.LineTo(new Point(x, y), true, false);
+                        }
+                        else
+                        {
+                            ctx.LineTo(new Point(x, y), true, false);
+                        }
+                    }
+                }
+            }
+            geometry.Freeze();
+            dc.DrawGeometry(null, signalPen, geometry);
+        }
+
+        // ═══════════════════════════════════════════════════
+        //  Y 轴绘制
+        // ═══════════════════════════════════════════════════
+
+        private void DrawYAxis(DrawingContext dc, PlotChannel channel, double trackTop, double trackHeight)
+        {
+            double drawTop = trackTop + TrackPaddingTop;
+            double drawBottom = trackTop + trackHeight - TrackPaddingBottom;
+
+            // 信号名称（通道左上角）
+            var nameBrush = new SolidColorBrush(channel.Color);
+            nameBrush.Freeze();
+            var nameText = MakeText(channel.Name, 9, nameBrush, _labelTypeface, YAxisWidth - 8);
+            dc.DrawText(nameText, new Point(4, trackTop + 2));
+
+            if (channel.IsDigital)
+            {
+                // 数字量：显示高/低标签
+                double highY = MapY(1.0, channel.YMin, channel.YMax, drawTop, drawBottom);
+                double lowY = MapY(0.0, channel.YMin, channel.YMax, drawTop, drawBottom);
+
+                var highText = MakeText(channel.HighLabel, 9, _tickLabelBrush, _labelTypeface);
+                var lowText = MakeText(channel.LowLabel, 9, _tickLabelBrush, _labelTypeface);
+                dc.DrawText(highText, new Point(4, highY - highText.Height / 2));
+                dc.DrawText(lowText, new Point(4, lowY - lowText.Height / 2));
+            }
+            else
+            {
+                // 模拟量：显示 3~5 个 Y 轴刻度值
+                int tickCount = 4;
+                for (int i = 0; i <= tickCount; i++)
+                {
+                    double ratio = (double)i / tickCount;
+                    double value = channel.YMax - ratio * (channel.YMax - channel.YMin);
+                    double y = drawTop + ratio * (drawBottom - drawTop);
+
+                    string label = FormatYValue(value);
+                    var text = MakeText(label, 9, _tickLabelBrush, _monoTypeface);
+                    // 右对齐到 Y 轴区域
+                    double textX = YAxisWidth - text.Width - 6;
+                    dc.DrawText(text, new Point(textX, y - text.Height / 2));
+
+                    // Y 轴小刻度线
+                    dc.DrawLine(_separatorPen,
+                        new Point(YAxisWidth - 3, Snap(y)),
+                        new Point(YAxisWidth, Snap(y)));
+                }
+            }
+        }
+
+        // ═══════════════════════════════════════════════════
+        //  X 轴绘制（仅底部唯一）
+        // ═══════════════════════════════════════════════════
+
+        private void DrawXAxis(DrawingContext dc, double left, double right, double top)
+        {
+            // X 轴上边界线
+            dc.DrawLine(_axisBorderPen,
+                new Point(Snap(left), Snap(top)),
+                new Point(Snap(right), Snap(top)));
+
+            var (tickStep, format) = CalcXTickStep();
+            if (tickStep <= 0) return;
+
+            double firstTick = Math.Ceiling(_viewXMin / tickStep) * tickStep;
+            for (double t = firstTick; t <= _viewXMax; t += tickStep)
+            {
+                double x = MapX(t, left, right);
+                if (x < left || x > right) continue;
+
+                double sx = Snap(x);
+
+                // 刻度线
+                dc.DrawLine(_axisBorderPen,
+                    new Point(sx, top),
+                    new Point(sx, top + 4));
+
+                // 刻度标签
+                string label = FormatXValue(t, format);
+                var text = MakeText(label, 9, _tickLabelBrush, _monoTypeface);
+                dc.DrawText(text, new Point(x - text.Width / 2, top + 5));
+            }
+        }
+
+        // ═══════════════════════════════════════════════════
+        //  X 轴刻度步长计算（动态粒度）
+        // ═══════════════════════════════════════════════════
+
+        /// <summary>
+        /// 根据可视范围自动计算合适的刻度步长和格式
+        /// </summary>
+        private (double step, string format) CalcXTickStep()
+        {
+            double span = _viewXMax - _viewXMin;
+            if (span <= 0) return (0, "");
+
+            // 目标：大约 8~12 个刻度
+            double rawStep = span / 10.0;
+
+            // 规整到 1-2-5 系列
+            double magnitude = Math.Pow(10, Math.Floor(Math.Log10(rawStep)));
+            double normalized = rawStep / magnitude;
+
+            double niceStep;
+            if (normalized < 1.5) niceStep = 1;
+            else if (normalized < 3.5) niceStep = 2;
+            else if (normalized < 7.5) niceStep = 5;
+            else niceStep = 10;
+
+            double step = niceStep * magnitude;
+
+            // 确定格式
+            string format;
+            if (span < 2) format = "F2";           // 0.10, 0.20
+            else if (span < 30) format = "F1";     // 1.0, 2.0
+            else if (span < 300) format = "F0";    // 10, 20
+            else format = "F0";
+
+            return (step, format);
+        }
+
+        // ═══════════════════════════════════════════════════
+        //  坐标映射
+        // ═══════════════════════════════════════════════════
+
+        /// <summary>时间值 → 屏幕 X 坐标</summary>
+        private double MapX(double time, double screenLeft, double screenRight)
+        {
+            double ratio = (time - _viewXMin) / (_viewXMax - _viewXMin);
+            return screenLeft + ratio * (screenRight - screenLeft);
+        }
+
+        /// <summary>信号值 → 屏幕 Y 坐标（Y 轴向下为正）</summary>
+        private static double MapY(double value, double yMin, double yMax, double screenTop, double screenBottom)
+        {
+            double ratio = (value - yMin) / (yMax - yMin);
+            return screenBottom - ratio * (screenBottom - screenTop); // 反转：值大→屏幕上方
+        }
+
+        // ═══════════════════════════════════════════════════
+        //  数据查找
+        // ═══════════════════════════════════════════════════
+
+        /// <summary>二分查找时间对应的数据索引</summary>
+        private static int FindTimeIndex(PlotChannel channel, double time)
+        {
+            int lo = 0, hi = channel.TimeData.Count - 1;
+            while (lo <= hi)
+            {
+                int mid = (lo + hi) / 2;
+                if (channel.TimeData[mid] < time)
+                    lo = mid + 1;
+                else
+                    hi = mid - 1;
+            }
+            return Math.Clamp(lo, 0, channel.TimeData.Count - 1);
+        }
+
+        // ═══════════════════════════════════════════════════
+        //  格式化工具
+        // ═══════════════════════════════════════════════════
+
+        private static string FormatYValue(double value)
+        {
+            if (Math.Abs(value) >= 1000) return value.ToString("F0");
+            if (Math.Abs(value) >= 100) return value.ToString("F0");
+            if (Math.Abs(value) >= 10) return value.ToString("F1");
+            if (Math.Abs(value) >= 1) return value.ToString("F1");
+            return value.ToString("F2");
+        }
+
+        private static string FormatXValue(double seconds, string format)
+        {
+            if (seconds < 0) seconds = 0;
+            return seconds.ToString(format, CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>创建 FormattedText（带最大宽度裁切）</summary>
+        private FormattedText MakeText(string text, double fontSize, Brush brush, Typeface typeface, double maxWidth = double.MaxValue)
+        {
+            var ft = new FormattedText(
+                text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                typeface, fontSize, brush,
+                VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            if (maxWidth < double.MaxValue)
+                ft.MaxTextWidth = maxWidth;
+            ft.Trimming = TextTrimming.CharacterEllipsis;
+            return ft;
+        }
+
+        /// <summary>像素对齐（避免 WPF 亚像素模糊）</summary>
+        private static double Snap(double value) => Math.Round(value) + 0.5;
+
+        // ═══════════════════════════════════════════════════
+        //  鼠标交互：缩放 / 平移
+        // ═══════════════════════════════════════════════════
+
+        /// <summary>
+        /// 根据鼠标 Y 坐标判断在哪个通道（返回 -1 表示不在任何通道内）
+        /// </summary>
+        private int HitTestChannel(double mouseY)
+        {
+            if (_cachedVisibleCount <= 0) return -1;
+            int index = (int)((mouseY - _cachedPlotTop) / _cachedTrackHeight);
+            if (index < 0 || index >= _cachedVisibleCount) return -1;
+            return index;
+        }
+
+        /// <summary>判断鼠标是否在 Y 轴区域内（且在通道范围内）</summary>
+        private bool IsInYAxisArea(double mouseX, double mouseY)
+            => mouseX < _cachedPlotLeft
+            && mouseY >= _cachedPlotTop && mouseY <= _cachedPlotBottom;
+
+        /// <summary>判断鼠标是否在 Y 轴区域内（仅 X 坐标判断，兼容拖拽光标）</summary>
+        private bool IsInYAxisArea(double mouseX) => mouseX < _cachedPlotLeft;
+
+        /// <summary>判断鼠标是否在绘图区域内（信号曲线区域）</summary>
+        private bool IsInPlotArea(double mouseX, double mouseY)
+            => mouseX >= _cachedPlotLeft && mouseX <= _cachedPlotRight
+            && mouseY >= _cachedPlotTop && mouseY <= _cachedPlotBottom;
+
+        /// <summary>判断鼠标是否在 X 轴刻度区域内（底部）</summary>
+        private bool IsInXAxisArea(double mouseX, double mouseY)
+            => mouseX >= _cachedPlotLeft && mouseX <= _cachedPlotRight
+            && mouseY > _cachedPlotBottom;
+
+        // ── 滚轮缩放 ──
+
+        protected override void OnMouseWheel(MouseWheelEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            var pos = e.GetPosition(this);
+
+            if (IsInYAxisArea(pos.X, pos.Y))
+            {
+                // ── 规则2：Y 轴区域滚轮 → 以鼠标 Y 位置为中心缩放该通道 Y 轴 ──
+                int chIdx = HitTestChannel(pos.Y);
+                if (chIdx < 0 || _cachedVisibleChannels == null) return;
+                var channel = _cachedVisibleChannels[chIdx];
+                if (channel.IsDigital) return; // 数字量不支持 Y 轴缩放
+
+                double factor = e.Delta > 0 ? 0.8 : 1.25; // 滚轮上=放大(缩小范围), 下=缩小(扩大范围)
+
+                // 以鼠标所在 Y 值为中心缩放
+                double drawTop = _cachedPlotTop + chIdx * _cachedTrackHeight + TrackPaddingTop;
+                double drawBottom = drawTop + _cachedTrackHeight - TrackPaddingTop - TrackPaddingBottom;
+                double mouseRatio = (pos.Y - drawTop) / (drawBottom - drawTop);
+                mouseRatio = Math.Clamp(mouseRatio, 0, 1);
+                double centerValue = channel.YMax - mouseRatio * (channel.YMax - channel.YMin);
+
+                double newHalfRange = (channel.YMax - channel.YMin) * factor * 0.5;
+                channel.YMin = centerValue - newHalfRange;
+                channel.YMax = centerValue + newHalfRange;
+
+                InvalidateVisual();
+                e.Handled = true;
+            }
+            else if (IsInXAxisArea(pos.X, pos.Y) || IsInPlotArea(pos.X, pos.Y))
+            {
+                // ── 规则1+4：X 轴区域 或 绘图区域滚轮 → 以鼠标 X 位置为中心缩放 X 轴 ──
+                ZoomXAtScreenX(pos.X, e.Delta > 0 ? 0.8 : 1.25);
+                e.Handled = true;
+            }
+            // 规则5：其他区域（如 Y 轴区域的数字量通道）不响应滚轮
+        }
+
+        /// <summary>以指定屏幕 X 坐标为中心缩放 X 轴</summary>
+        private void ZoomXAtScreenX(double screenX, double factor)
+        {
+            double plotWidth = _cachedPlotRight - _cachedPlotLeft;
+            if (plotWidth <= 0) return;
+
+            double mouseRatio = (screenX - _cachedPlotLeft) / plotWidth;
+            mouseRatio = Math.Clamp(mouseRatio, 0, 1);
+            double centerTime = _viewXMin + mouseRatio * (_viewXMax - _viewXMin);
+
+            double newSpan = (_viewXMax - _viewXMin) * factor;
+            // 限制最小范围 0.05 秒，最大范围 3600 秒
+            newSpan = Math.Clamp(newSpan, 0.05, 3600);
+
+            _viewXMin = centerTime - newSpan * mouseRatio;
+            _viewXMax = centerTime + newSpan * (1 - mouseRatio);
+            _isAutoScroll = false; // 手动缩放后停止自动滚动
+
+            InvalidateVisual();
+        }
+
+        // ── 鼠标按下：开始拖拽 ──
+
+        protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+        {
+            base.OnMouseLeftButtonDown(e);
+            var pos = e.GetPosition(this);
+
+            // ── 双击检测 ──
+            if (e.ClickCount == 2)
+            {
+                HandleDoubleClick(pos);
+                e.Handled = true;
+                return;
+            }
+
+            if (IsInYAxisArea(pos.X))
+            {
+                // Y 轴区域拖拽：平移该通道 Y 轴
+                int chIdx = HitTestChannel(pos.Y);
+                if (chIdx < 0 || _cachedVisibleChannels == null) return;
+                var channel = _cachedVisibleChannels[chIdx];
+                if (channel.IsDigital) return;
+
+                _dragMode = DragMode.PanY;
+                _dragStart = pos;
+                _dragChannelIndex = chIdx;
+                _dragStartYMin = channel.YMin;
+                _dragStartYMax = channel.YMax;
+                CaptureMouse();
+                Cursor = Cursors.ScrollNS;
+            }
+            else if (IsInPlotArea(pos.X, pos.Y))
+            {
+                // 绘图区域拖拽：平移 X 轴
+                _dragMode = DragMode.PanX;
+                _dragStart = pos;
+                _dragStartXMin = _viewXMin;
+                _dragStartXMax = _viewXMax;
+                CaptureMouse();
+                Cursor = Cursors.ScrollWE;
+            }
+
+            e.Handled = true;
+        }
+
+        // ── 鼠标移动：执行拖拽 ──
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+
+            if (_dragMode == DragMode.None)
+            {
+                // 更新光标样式
+                var pos = e.GetPosition(this);
+                if (IsInYAxisArea(pos.X, pos.Y))
+                {
+                    int chIdx = HitTestChannel(pos.Y);
+                    if (chIdx >= 0 && _cachedVisibleChannels != null && !_cachedVisibleChannels[chIdx].IsDigital)
+                        Cursor = Cursors.SizeNS;
+                    else
+                        Cursor = Cursors.Arrow;
+                }
+                else if (IsInPlotArea(pos.X, pos.Y))
+                {
+                    Cursor = Cursors.Cross;
+                }
+                else if (IsInXAxisArea(pos.X, pos.Y))
+                {
+                    Cursor = Cursors.SizeWE;
+                }
+                else
+                {
+                    Cursor = Cursors.Arrow;
+                }
+                return;
+            }
+
+            var currentPos = e.GetPosition(this);
+            double dx = currentPos.X - _dragStart.X;
+            double dy = currentPos.Y - _dragStart.Y;
+
+            if (_dragMode == DragMode.PanX)
+            {
+                // X 轴平移：鼠标右拖 = 看更早的数据（时间减小）
+                double plotWidth = _cachedPlotRight - _cachedPlotLeft;
+                if (plotWidth <= 0) return;
+
+                double timeSpan = _dragStartXMax - _dragStartXMin;
+                double timeDelta = -dx / plotWidth * timeSpan;
+
+                _viewXMin = _dragStartXMin + timeDelta;
+                _viewXMax = _dragStartXMax + timeDelta;
+                _isAutoScroll = false;
+
+                InvalidateVisual();
+            }
+            else if (_dragMode == DragMode.PanY)
+            {
+                // Y 轴平移：鼠标上拖 = 值增大（范围向上平移）
+                if (_dragChannelIndex < 0 || _cachedVisibleChannels == null) return;
+                if (_dragChannelIndex >= _cachedVisibleChannels.Count) return;
+
+                var channel = _cachedVisibleChannels[_dragChannelIndex];
+                double drawHeight = _cachedTrackHeight - TrackPaddingTop - TrackPaddingBottom;
+                if (drawHeight <= 0) return;
+
+                double valueRange = _dragStartYMax - _dragStartYMin;
+                double valueDelta = dy / drawHeight * valueRange; // 鼠标下移 → dy > 0 → 值减小
+
+                channel.YMin = _dragStartYMin + valueDelta;
+                channel.YMax = _dragStartYMax + valueDelta;
+
+                InvalidateVisual();
+            }
+        }
+
+        // ── 鼠标释放：结束拖拽 ──
+
+        protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+        {
+            base.OnMouseLeftButtonUp(e);
+
+            if (_dragMode != DragMode.None)
+            {
+                _dragMode = DragMode.None;
+                _dragChannelIndex = -1;
+                ReleaseMouseCapture();
+
+                // 恢复光标
+                var pos = e.GetPosition(this);
+                if (IsInPlotArea(pos.X, pos.Y))
+                    Cursor = Cursors.Cross;
+                else
+                    Cursor = Cursors.Arrow;
+            }
+        }
+
+        // ── 双击处理 ──
+
+        private void HandleDoubleClick(Point pos)
+        {
+            if (IsInYAxisArea(pos.X))
+            {
+                // 双击 Y 轴区域：自动适配该通道 Y 轴
+                int chIdx = HitTestChannel(pos.Y);
+                if (chIdx < 0 || _cachedVisibleChannels == null) return;
+                var channel = _cachedVisibleChannels[chIdx];
+                if (channel.IsDigital) return;
+
+                channel.AutoFitY();
+                InvalidateVisual();
+            }
+            else if (IsInPlotArea(pos.X, pos.Y))
+            {
+                // 双击绘图区域：自适应 X 轴（显示所有数据）
+                AutoFitX();
+            }
+        }
+
+        /// <summary>自适应 X 轴：显示所有通道的全部数据范围</summary>
+        private void AutoFitX()
+        {
+            double globalMin = double.MaxValue;
+            double globalMax = double.MinValue;
+
+            foreach (var ch in _channels)
+            {
+                if (!ch.IsVisible || ch.TimeData.Count == 0) continue;
+                double tMin = ch.TimeData.First();
+                double tMax = ch.TimeData.Last();
+                if (tMin < globalMin) globalMin = tMin;
+                if (tMax > globalMax) globalMax = tMax;
+            }
+
+            if (globalMin >= globalMax) return;
+
+            double margin = (globalMax - globalMin) * 0.02;
+            _viewXMin = globalMin - margin;
+            _viewXMax = globalMax + margin;
+            _isAutoScroll = false;
+
+            InvalidateVisual();
+        }
+    }
+}

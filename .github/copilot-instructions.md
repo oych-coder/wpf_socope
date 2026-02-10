@@ -68,7 +68,7 @@
 - 框架：WPF + CommunityToolkit.Mvvm
 - DI：Microsoft.Extensions.DependencyInjection
 - 日志：Serilog
-- 绘图：ScottPlot（多通道实时波形）
+- 绘图：WPF DrawingContext 自绘（FrameworkElement.OnRender，零依赖，GPU 加速）
 - 通信：System.IO.Ports（串口）
 - 数据格式：ASCII 指令格式 / Hex 十六进制格式
 
