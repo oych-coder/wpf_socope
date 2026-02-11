@@ -2,6 +2,7 @@ using System;
 using System.Collections.ObjectModel;
 using System.Windows;
 using serial_scope_wpf.ViewModels.Base;
+using serial_scope_wpf.Helpers;
 
 namespace serial_scope_wpf.ViewModels
 {
@@ -166,6 +167,25 @@ namespace serial_scope_wpf.ViewModels
             }
         }
 
+        /// <summary>时间基准切换命令</summary>
+        public RelayCommand ToggleTimeBaseCommand { get; }
+
+        private bool _isAbsoluteTime;
+        /// <summary>时间基准 Toggle，true=绝对时间 false=相对时间</summary>
+        public bool IsAbsoluteTime
+        {
+            get => _isAbsoluteTime;
+            set => SetProperty(ref _isAbsoluteTime, value);
+        }
+
+        private DateTime? _absoluteTimeBase;
+        /// <summary>绝对时间基准时间</summary>
+        public DateTime? AbsoluteTimeBase
+        {
+            get => _absoluteTimeBase;
+            set => SetProperty(ref _absoluteTimeBase, value);
+        }
+
         // ── 光标读数（阶段5实现） ──
 
         private double _cursorPosition;
@@ -322,6 +342,7 @@ namespace serial_scope_wpf.ViewModels
                 string log = $"[ToggleDiffCursorCommand] Executed\n";
                 System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
             });
+            ToggleTimeBaseCommand = new RelayCommand(_ => IsAbsoluteTime = !IsAbsoluteTime);
         }
 
         /// <summary>切换信号列表面板显示/隐藏</summary>

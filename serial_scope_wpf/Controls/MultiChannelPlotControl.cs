@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using serial_scope_wpf.Models;
 using serial_scope_wpf.ViewModels;
+using serial_scope_wpf.Helpers;
 
 namespace serial_scope_wpf.Controls
 {
@@ -212,6 +213,18 @@ namespace serial_scope_wpf.Controls
                 typeof(MultiChannelPlotControl),
                 new FrameworkPropertyMetadata(5.5, FrameworkPropertyMetadataOptions.AffectsRender));
 
+        /// <summary>时间基准（true=绝对时间，false=相对时间）</summary>
+        public static readonly DependencyProperty IsAbsoluteTimeProperty =
+            DependencyProperty.Register(nameof(IsAbsoluteTime), typeof(bool),
+                typeof(MultiChannelPlotControl),
+                new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
+        /// <summary>绝对时间基准时间</summary>
+        public static readonly DependencyProperty AbsoluteTimeBaseProperty =
+            DependencyProperty.Register(nameof(AbsoluteTimeBase), typeof(DateTime?),
+                typeof(MultiChannelPlotControl),
+                new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
         public bool ShowGrid
         {
             get => (bool)GetValue(ShowGridProperty);
@@ -285,6 +298,20 @@ namespace serial_scope_wpf.Controls
         {
             get => (double)GetValue(CursorBPositionProperty);
             set => SetValue(CursorBPositionProperty, value);
+        }
+
+        /// <summary>时间基准（true=绝对时间，false=相对时间）</summary>
+        public bool IsAbsoluteTime
+        {
+            get => (bool)GetValue(IsAbsoluteTimeProperty);
+            set => SetValue(IsAbsoluteTimeProperty, value);
+        }
+
+        /// <summary>绝对时间基准时间</summary>
+        public DateTime? AbsoluteTimeBase
+        {
+            get => (DateTime?)GetValue(AbsoluteTimeBaseProperty);
+            set => SetValue(AbsoluteTimeBaseProperty, value);
         }
 
         private static void OnSignalsChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -1201,6 +1228,13 @@ namespace serial_scope_wpf.Controls
         //  X 轴绘制（仅底部唯一）
         // ═══════════════════════════════════════════════════
 
+        /// <summary>
+        /// 绘制X轴刻度线和标签
+        /// 实现两行布局：
+        /// 第一行：主刻度标签（每5个小刻度一个大刻度）
+        /// 第二行：上下文时间戳（只在时间戳变化时显示，避免歧义）
+        /// 最右侧显示单位格式标识：[s]/[min:s]/[h:min]
+        /// </summary>
         private void DrawXAxis(DrawingContext dc, double left, double right, double top)
         {
             // X 轴上边界线
@@ -1211,13 +1245,16 @@ namespace serial_scope_wpf.Controls
             var (tickStep, format, unitLabel) = CalcXTickStep(right - left);
             if (tickStep <= 0) return;
 
-            const int subDivisions = 5;            // 大刻度之间分 5 格（4个小刻度）
+            const int subDivisions = 5;            // 每个大格固定分为 5 个小刻度
             double subStep = tickStep / subDivisions; // 小刻度间距
-            const double majorTickLen = 12;        // 大刻度线长度（稍长以提高可见性）
-            const double minorTickLen = 6;         // 小刻度线长度（稍长以提高可见性）
+            const double majorTickLen = 12;        // 大刻度线长度
+            const double minorTickLen = 6;         // 小刻度线长度
 
             // 从比可视范围稍早的位置开始，确保小刻度也能画出来
             double startTick = Math.Floor(_viewXMin / tickStep) * tickStep;
+
+            // 跟踪上一个显示的时间戳，避免重复显示相同的标签
+            string lastDisplayedTimestamp = string.Empty;
 
             for (double t = startTick; t <= _viewXMax + tickStep; t += subStep)
             {
@@ -1232,7 +1269,7 @@ namespace serial_scope_wpf.Controls
 
                 if (isMajor)
                 {
-                    // 大刻度：长线（深色） + 标签
+                    // 大刻度：长线 + 标签
                     dc.DrawLine(_majorTickPen,
                         new Point(sx, top),
                         new Point(sx, top + majorTickLen));
@@ -1240,17 +1277,26 @@ namespace serial_scope_wpf.Controls
                     string label = FormatXValue(t, format, unitLabel);
                     var text = MakeText(label, 9, _tickLabelBrush, _monoTypeface);
                     dc.DrawText(text, new Point(x - text.Width / 2, top + majorTickLen + 2));
+
+                    // 在产生歧义的刻度下方显示上下文时间戳（只有不同的时间戳才显示）
+                    string contextLabel = GetContextLabel(t, unitLabel, tickStep);
+                    if (!string.IsNullOrEmpty(contextLabel) && contextLabel != lastDisplayedTimestamp)
+                    {
+                        var contextText = MakeText(contextLabel, 8, _tickLabelBrush, _monoTypeface);
+                        dc.DrawText(contextText, new Point(x - contextText.Width / 2, top + majorTickLen + 16));
+                        lastDisplayedTimestamp = contextLabel; // 更新上一个显示的时间戳
+                    }
                 }
                 else
                 {
-                    // 小刻度：短线（中灰色），无标签
+                    // 小刻度：短线，无标签
                     dc.DrawLine(_minorTickPen,
                         new Point(sx, top),
                         new Point(sx, top + minorTickLen));
                 }
             }
 
-            // 在右下角显示单位标签（放在刻度标签下一行）
+            // 在右下角显示单位标签
             if (!string.IsNullOrEmpty(unitLabel))
             {
                 var unitText = MakeText($"[{unitLabel}]", 9, _tickLabelBrush, _monoTypeface);
@@ -1264,37 +1310,53 @@ namespace serial_scope_wpf.Controls
 
         /// <summary>
         /// 根据可视范围和像素宽度计算合适的刻度步长、格式和单位标签，使密度固定不随窗口大小变化
+        /// 时间轴显示规则：
+        /// 1. 两行布局：第一行主刻度标签，第二行上下文时间戳（只在歧义时显示）
+        /// 2. 动态单位切换：基于完整周期检测（头尾衔接或连续覆盖）
+        ///    - 秒级[s]：显示范围<60秒，显示0-59秒循环
+        ///    - 分:秒[min:s]：显示范围包含完整60秒周期，显示0:00-59:59循环
+        ///    - 小时:分钟[h:min]：显示范围包含完整3600秒周期，显示0:00-23:59循环
+        /// 3. 上下文显示：只在时间戳变化时显示第二行，避免重复
         /// </summary>
         private (double step, string format, string unitLabel) CalcXTickStep(double plotWidth)
         {
             double span = _viewXMax - _viewXMin;
             if (span <= 0 || plotWidth <= 0) return (0, "", "");
 
-            // 固定密度：每 50 像素一个大刻度
-            const double pixelsPerTick = 50.0;
+            // 固定密度：每 80 像素一个大刻度
+            const double pixelsPerTick = 80.0;
             double targetTicks = plotWidth / pixelsPerTick;
 
             double rawStep = span / targetTicks;
 
-            // 根据时间跨度选择单位
+            // 根据窗口内容判断是否需要切换显示格式
             string unitLabel;
             double unitMultiplier;
-            if (span < 60) // 秒
+
+            // 检查是否包含完整的秒循环（0-59秒）
+            bool hasCompleteSecondCycle = span >= 60 && ContainsCompleteCycle(_viewXMin, _viewXMax, 60);
+            // 检查是否包含完整的分钟循环（0-59分钟）
+            bool hasCompleteMinuteCycle = span >= 3600 && ContainsCompleteCycle(_viewXMin, _viewXMax, 3600);
+
+            if (hasCompleteMinuteCycle)
             {
+                // 包含完整分钟循环，切换到小时:分钟格式
+                unitLabel = "h:min";
+                unitMultiplier = 1.0 / 3600.0;
+                rawStep *= unitMultiplier;
+            }
+            else if (hasCompleteSecondCycle)
+            {
+                // 包含完整秒循环，切换到分钟:秒格式
+                unitLabel = "min:s";
+                unitMultiplier = 1.0 / 60.0;
+                rawStep *= unitMultiplier;
+            }
+            else
+            {
+                // 秒级显示
                 unitLabel = "s";
                 unitMultiplier = 1.0;
-            }
-            else if (span < 3600) // 分钟:秒
-            {
-                unitLabel = "min:s";
-                unitMultiplier = 1.0 / 60.0; // 转换为分钟
-                rawStep *= unitMultiplier;
-            }
-            else // 小时:分钟
-            {
-                unitLabel = "h:min";
-                unitMultiplier = 1.0 / 3600.0; // 转换为小时
-                rawStep *= unitMultiplier;
             }
 
             // 规整到 1-2-5 系列
@@ -1312,51 +1374,167 @@ namespace serial_scope_wpf.Controls
             // 转换回原始单位（秒）
             step /= unitMultiplier;
 
-            // 确定格式
+            // 根据单位确定格式
             string format;
-            if (span < 2) format = "F2";           // 0.10, 0.20
-            else if (span < 30) format = "F1";     // 1.0, 2.0
-            else if (span < 300) format = "F0";    // 10, 20
-            else format = "F0";
+            if (unitLabel == "s")
+            {
+                format = "F0"; // 秒数显示为整数
+            }
+            else if (unitLabel == "min:s")
+            {
+                format = "F0"; // 秒数部分
+            }
+            else // h:min
+            {
+                format = "D2"; // 分钟部分
+            }
 
             return (step, format, unitLabel);
         }
 
         /// <summary>
+        /// 检查时间范围是否包含完整的循环周期
+        /// 完整周期可以是头尾衔接组成的，也可以是连续的
+        /// </summary>
+        private bool ContainsCompleteCycle(double startTime, double endTime, double cycleLength)
+        {
+            double startPhase = startTime % cycleLength;
+            double endPhase = endTime % cycleLength;
+
+            // 情况1：跨越循环起点（头尾衔接组成完整周期）
+            bool crossesBoundary = startPhase > endPhase;
+
+            // 情况2：连续覆盖完整周期（时间范围长度 >= cycleLength）
+            bool coversFullCycle = (endTime - startTime) >= cycleLength;
+
+            return crossesBoundary || coversFullCycle;
+        }
+
+        /// <summary>
         /// 根据单位标签格式化 X 轴时间值
+        /// 根据显示格式动态调整：秒/分:秒/小时:分钟
         /// </summary>
         private string FormatXValue(double time, string format, string unitLabel)
         {
             if (unitLabel == "s")
             {
-                return time.ToString(format);
+                // 秒级显示：只显示秒数(0-59)，跨分钟回绕
+                int seconds = (int)(time % 60);
+                return seconds.ToString(format);
             }
             else if (unitLabel == "min:s")
             {
-                int minutes = (int)(time / 60);
+                // 分钟:秒显示：显示相对于当前小时的分钟和秒（0:00-59:59循环）
+                int minutes = (int)((time / 60) % 60);
                 double seconds = time % 60;
-                if (seconds >= 59.995) // 处理浮点精度问题，接近60秒时进位到下一分钟
+                if (seconds >= 59.995) // 处理浮点精度问题
                 {
-                    minutes++;
+                    minutes = (minutes + 1) % 60;
                     seconds = 0;
                 }
                 return $"{minutes}:{seconds.ToString(format)}";
             }
             else if (unitLabel == "h:min")
             {
-                int hours = (int)(time / 3600);
+                // 小时:分钟显示：显示相对于当前天的小时和分钟（0:00-23:59循环）
+                int hours = (int)((time / 3600) % 24);
                 int minutes = (int)((time % 3600) / 60);
                 if (minutes >= 60) // 处理边界情况
                 {
-                    hours++;
+                    hours = (hours + 1) % 24;
                     minutes = 0;
                 }
-                return $"{hours}:{minutes:D2}";
+                return $"{hours}:{minutes.ToString(format)}";
             }
             else
             {
                 return time.ToString(format);
             }
+        }
+
+        /// <summary>
+        /// 绘制跨区间时间戳：当时间轴覆盖多个分钟或小时区间时，左右两端显示完整时间戳
+        /// </summary>
+        private void DrawCrossIntervalTimestamps(DrawingContext dc, double left, double right, double top, string unitLabel)
+        {
+            // 检查是否需要显示跨区间时间戳
+            bool shouldShowTimestamps = false;
+            if (unitLabel == "min:s")
+            {
+                // 检查是否跨越了分钟边界
+                int startMinute = (int)(_viewXMin / 60);
+                int endMinute = (int)(_viewXMax / 60);
+                shouldShowTimestamps = startMinute != endMinute;
+            }
+            else if (unitLabel == "h:min")
+            {
+                // 检查是否跨越了小时边界
+                int startHour = (int)(_viewXMin / 3600);
+                int endHour = (int)(_viewXMax / 3600);
+                shouldShowTimestamps = startHour != endHour;
+            }
+
+            if (!shouldShowTimestamps) return;
+
+            // 获取绝对时间基准（如果有的话）
+            DateTime baseTime = IsAbsoluteTime && AbsoluteTimeBase.HasValue
+                ? AbsoluteTimeBase.Value
+                : DateTime.Now.Date; // 如果没有绝对时间，使用今天的日期
+
+            // 左侧时间戳（可视范围开始时间）
+            DateTime leftTime = baseTime.AddSeconds(_viewXMin);
+            string leftTimestamp = FormatTimestamp(leftTime, unitLabel);
+            var leftText = MakeText(leftTimestamp, 8, _tickLabelBrush, _monoTypeface);
+            dc.DrawText(leftText, new Point(left + 5, top + 45));
+
+            // 右侧时间戳（可视范围结束时间）
+            DateTime rightTime = baseTime.AddSeconds(_viewXMax);
+            string rightTimestamp = FormatTimestamp(rightTime, unitLabel);
+            var rightText = MakeText(rightTimestamp, 8, _tickLabelBrush, _monoTypeface);
+            dc.DrawText(rightText, new Point(right - rightText.Width - 5, top + 45));
+        }
+
+        /// <summary>
+        /// 获取上下文时间戳标签（第二行显示）
+        /// 只在时间戳发生变化时显示，避免重复
+        /// 秒级[s]：显示完整时间戳，年/月/日 时:分
+        /// 分:秒[min:s]：显示日期+小时，年/月/日 时
+        /// 小时:分钟[h:min]：显示日期，年/月/日
+        /// </summary>
+        private string GetContextLabel(double time, string unitLabel, double tickStep)
+        {
+            // 根据刻度单位确定时间戳的显示精度
+            DateTime baseTime = IsAbsoluteTime && AbsoluteTimeBase.HasValue
+                ? AbsoluteTimeBase.Value
+                : DateTime.Now.Date;
+            DateTime currentTime = baseTime.AddSeconds(time);
+
+            if (unitLabel == "s")
+            {
+                // 秒级显示：显示完整时间戳 2025/12/03 10:37
+                return $"{currentTime.Year}/{currentTime.Month:D2}/{currentTime.Day:D2} {currentTime.Hour:D2}:{currentTime.Minute:D2}";
+            }
+            else if (unitLabel == "min:s")
+            {
+                // 分钟:秒显示：显示日期+小时 2025/12/03 10
+                return $"{currentTime.Year}/{currentTime.Month:D2}/{currentTime.Day:D2} {currentTime.Hour:D2}";
+            }
+            else if (unitLabel == "h:min")
+            {
+                // 小时:分钟显示：显示日期 2025/12/03
+                return $"{currentTime.Year}/{currentTime.Month:D2}/{currentTime.Day:D2}";
+            }
+
+            return string.Empty;
+        }
+
+        /// <summary>
+        /// 格式化时间戳显示
+        /// </summary>
+        private string FormatTimestamp(DateTime time, string unitLabel)
+        {
+            // 格式：2025/12/3, 10:46
+            return $"{time.Year}/{time.Month}/{time.Day}, {time.Hour:D2}:{time.Minute:D2}";
         }
 
         // ═══════════════════════════════════════════════════
