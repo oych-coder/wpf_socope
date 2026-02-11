@@ -20,6 +20,26 @@ nodes:                           # 节点定义（可选）
   master: "上位机"
   slave: "BLE设备"
 
+# 帧协议定义 - 定义串口帧的边界和格式
+protocol:
+  format:
+    header: [0x55, 0xAA]        # 帧头字节序列 (55 AA)
+    length_field_offset: 0     # 长度字段偏移（从帧头后开始）
+    length_field_size: 2       # 长度字段大小（2字节：length_L + length_H）
+    length_includes_header: false  # 长度是否包含帧头
+    length_includes_checksum: false # 长度是否包含校验和（校验和在最后）
+    length_field_has_complement: true  # 长度字段是否有反码校验（~length_L + ~length_H）
+    footer: []                  # 帧尾字节序列
+    escape_char: null           # 转义字符
+    escape_mask: null           # 转义掩码
+    checksum_type: "modbus_crc16"  # 校验和类型: none, sum, modbus_crc16, crc8, crc16
+    checksum_size: 2            # 校验和大小（字节）
+
+  timing:
+    inter_frame_timeout: 100    # 帧间超时（ms）
+    response_timeout: 500       # 响应超时（ms）
+    min_frame_interval: 10      # 最小帧间隔（ms）
+
 frames:                          # 帧定义集合
   frame_name:                    # 帧名称（唯一标识符）
     id: 0x01                    # 帧ID（十六进制）
@@ -51,6 +71,7 @@ frames:                          # 帧定义集合
 - `sum`: 简单累加和
 - `crc8`: CRC8校验
 - `crc16`: CRC16校验
+- `modbus_crc16`: Modbus CRC16校验（多项式0xA001）
 
 ### 方向定义
 - `tx`: 发送帧（上位机到下位机）
@@ -126,6 +147,37 @@ var signalValues = new Dictionary<string, double>
 
 await sender.SendFrameAsync(frameDef, signalValues);
 ```
+
+## 帧格式详解
+
+### 标准帧格式
+系统支持灵活的帧格式配置，以下是当前配置的帧格式说明：
+
+```
+帧结构: 55 AA length_L length_H ~length_L ~length_H cmd data... crc16_l crc16_h
+```
+
+#### 字段说明
+- **帧头 (Header)**: `55 AA` (2字节) - 固定帧起始标识
+- **长度字段 (Length)**: `length_L length_H` (2字节) - 数据长度（cmd + data）
+- **反码校验 (Complement)**: `~length_L ~length_H` (2字节) - 长度字段的反码，用于校验
+- **命令码 (Command)**: `cmd` (1字节) - 指令标识
+- **数据 (Data)**: `data...` (N字节) - 指令参数数据
+- **校验和 (Checksum)**: `crc16_l crc16_h` (2字节) - Modbus CRC16校验
+
+#### 长度计算
+- `length = length_L + length_H * 256`
+- 长度字段只包含 `cmd + data` 的长度
+- 校验和不包含在长度字段中
+
+#### 校验规则
+1. **反码校验**: `~length_L == 帧[4]`, `~length_H == 帧[5]`
+2. **CRC16校验**: 对 `length_L + length_H + ~length_L + ~length_H + cmd + data...` 计算Modbus CRC16
+
+### 配置参数说明
+- `length_field_has_complement: true` - 启用长度字段反码校验
+- `checksum_type: "modbus_crc16"` - 使用Modbus CRC16算法
+- `length_includes_checksum: false` - 长度字段不包含校验和
 
 ## 最佳实践
 

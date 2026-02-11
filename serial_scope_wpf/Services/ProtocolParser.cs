@@ -2,6 +2,7 @@ using serial_scope_wpf.Models;
 using System.IO;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
+using System.Collections.Generic;
 
 namespace serial_scope_wpf.Services
 {
@@ -11,6 +12,8 @@ namespace serial_scope_wpf.Services
     public sealed class ProtocolParser : IProtocolParser
     {
         private readonly Dictionary<int, FrameDefinition> _frameDefinitions = new();
+        private YamlFrameProtocol _frameProtocol = new();
+        private FrameSynchronizer? _frameSynchronizer;
 
         /// <summary>加载协议定义文件</summary>
         public async Task<bool> LoadProtocolDefinitionAsync(string filePath)
@@ -73,6 +76,12 @@ namespace serial_scope_wpf.Services
                 if (yamlProtocol == null || yamlProtocol.Frames == null)
                     return false;
 
+                // 保存帧协议定义
+                _frameProtocol = yamlProtocol.Protocol ?? new YamlFrameProtocol();
+
+                // 初始化帧同步器
+                _frameSynchronizer = new FrameSynchronizer(_frameProtocol);
+
                 _frameDefinitions.Clear();
 
                 foreach (var kvp in yamlProtocol.Frames)
@@ -124,14 +133,40 @@ namespace serial_scope_wpf.Services
             }
         }
 
+        /// <summary>处理接收到的原始字节数据，返回解析出的帧列表</summary>
+        public IEnumerable<ProtocolFrame> ProcessRawData(byte[] data)
+        {
+            var frames = new List<ProtocolFrame>();
+
+            if (_frameSynchronizer == null)
+                return frames;
+
+            // 使用帧同步器提取完整帧
+            var rawFrames = _frameSynchronizer.ProcessData(data);
+
+            // 解析每个帧
+            foreach (var rawFrame in rawFrames)
+            {
+                var parsedFrame = ParseFrame(rawFrame);
+                if (parsedFrame != null)
+                {
+                    frames.Add(parsedFrame);
+                }
+            }
+
+            return frames;
+        }
+
         /// <summary>解析接收到的数据帧</summary>
         public ProtocolFrame? ParseFrame(byte[] data)
         {
-            if (data.Length < 2)
+            // 移除帧头和帧尾，获取有效数据
+            var validData = ExtractValidData(data);
+            if (validData.Length < 1)
                 return null;
 
-            // 假设第一个字节是帧ID
-            var frameId = data[0];
+            // 第一个字节是帧ID
+            var frameId = validData[0];
             if (!_frameDefinitions.TryGetValue(frameId, out var frameDef))
                 return null;
 
@@ -139,15 +174,15 @@ namespace serial_scope_wpf.Services
             {
                 FrameId = frameId,
                 FrameName = frameDef.Name,
-                RawData = data,
+                RawData = validData,
                 Timestamp = DateTime.Now,
-                IsValid = ValidateChecksum(data, frameDef)
+                IsValid = ValidateChecksum(validData, frameDef)
             };
 
             // 解析信号
             foreach (var signalDef in frameDef.Signals)
             {
-                var signal = DecodeSignal(data, signalDef);
+                var signal = DecodeSignal(validData, signalDef);
                 if (signal != null)
                 {
                     frame.Signals.Add(signal);
@@ -155,6 +190,60 @@ namespace serial_scope_wpf.Services
             }
 
             return frame;
+        }
+
+        /// <summary>从帧数据中提取有效数据（去掉帧头帧尾）</summary>
+        private byte[] ExtractValidData(byte[] frameData)
+        {
+            if (_frameProtocol.Format.Header == null || _frameProtocol.Format.Header.Count == 0)
+            {
+                // 无帧头，直接返回
+                return frameData;
+            }
+
+            var headerSize = _frameProtocol.Format.Header.Count;
+            var footerSize = _frameProtocol.Format.Footer?.Count ?? 0;
+
+            if (frameData.Length < headerSize + footerSize + 1) // 至少需要帧头 + 帧ID + 帧尾
+                return Array.Empty<byte>();
+
+            // 验证帧头
+            bool headerValid = true;
+            for (int i = 0; i < headerSize; i++)
+            {
+                if (frameData[i] != _frameProtocol.Format.Header[i])
+                {
+                    headerValid = false;
+                    break;
+                }
+            }
+
+            if (!headerValid)
+                return Array.Empty<byte>();
+
+            // 验证帧尾（如果有）
+            if (footerSize > 0 && _frameProtocol.Format.Footer != null)
+            {
+                bool footerValid = true;
+                for (int i = 0; i < footerSize; i++)
+                {
+                    if (frameData[frameData.Length - footerSize + i] != _frameProtocol.Format.Footer[i])
+                    {
+                        footerValid = false;
+                        break;
+                    }
+                }
+
+                if (!footerValid)
+                    return Array.Empty<byte>();
+            }
+
+            // 提取有效数据（去掉帧头和帧尾）
+            var validLength = frameData.Length - headerSize - footerSize;
+            var validData = new byte[validLength];
+            Array.Copy(frameData, headerSize, validData, 0, validLength);
+
+            return validData;
         }
 
         /// <summary>解码信号值</summary>

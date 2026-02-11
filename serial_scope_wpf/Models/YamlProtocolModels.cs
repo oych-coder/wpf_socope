@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using YamlDotNet.Serialization;
 
 namespace serial_scope_wpf.Models
 {
@@ -11,7 +12,71 @@ namespace serial_scope_wpf.Models
         public string Name { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
         public Dictionary<string, string> Nodes { get; set; } = new();
+        public YamlFrameProtocol Protocol { get; set; } = new();
         public Dictionary<string, YamlFrameDefinition> Frames { get; set; } = new();
+    }
+
+    /// <summary>
+    /// 帧协议定义
+    /// </summary>
+    public class YamlFrameProtocol
+    {
+        public YamlFrameFormat Format { get; set; } = new();
+        public YamlFrameTiming Timing { get; set; } = new();
+    }
+
+    /// <summary>
+    /// 帧格式定义
+    /// </summary>
+    public class YamlFrameFormat
+    {
+        [YamlMember(Alias = "header")]
+        public List<int> Header { get; set; } = new();           // 帧头字节序列
+
+        [YamlMember(Alias = "length_field_offset")]
+        public int? LengthFieldOffset { get; set; }             // 长度字段偏移（从帧头后开始）
+
+        [YamlMember(Alias = "length_field_size")]
+        public int? LengthFieldSize { get; set; }               // 长度字段大小（字节）
+
+        [YamlMember(Alias = "length_includes_header")]
+        public bool LengthIncludesHeader { get; set; } = false; // 长度是否包含帧头
+
+        [YamlMember(Alias = "length_includes_checksum")]
+        public bool LengthIncludesChecksum { get; set; } = true; // 长度是否包含校验和
+
+        [YamlMember(Alias = "length_field_has_complement")]
+        public bool LengthFieldHasComplement { get; set; } = false; // 长度字段是否有反码校验
+
+        [YamlMember(Alias = "footer")]
+        public List<int> Footer { get; set; } = new();           // 帧尾字节序列
+
+        [YamlMember(Alias = "escape_char")]
+        public int? EscapeChar { get; set; }                    // 转义字符
+
+        [YamlMember(Alias = "escape_mask")]
+        public int? EscapeMask { get; set; }                    // 转义掩码
+
+        [YamlMember(Alias = "checksum_type")]
+        public string ChecksumType { get; set; } = "none";      // 默认校验和类型
+
+        [YamlMember(Alias = "checksum_size")]
+        public int? ChecksumSize { get; set; } = 1;             // 校验和大小（字节）
+    }
+
+    /// <summary>
+    /// 帧时序定义
+    /// </summary>
+    public class YamlFrameTiming
+    {
+        [YamlMember(Alias = "inter_frame_timeout")]
+        public int InterFrameTimeout { get; set; } = 100;       // 帧间超时(ms)
+
+        [YamlMember(Alias = "response_timeout")]
+        public int ResponseTimeout { get; set; } = 500;         // 响应超时(ms)
+
+        [YamlMember(Alias = "min_frame_interval")]
+        public int MinFrameInterval { get; set; } = 10;         // 最小帧间隔(ms)
     }
 
     /// <summary>
@@ -33,16 +98,37 @@ namespace serial_scope_wpf.Models
     /// </summary>
     public class YamlSignalDefinition
     {
+        [YamlMember(Alias = "name")]
         public string Name { get; set; } = string.Empty;
+
+        [YamlMember(Alias = "start_bit")]
         public int StartBit { get; set; }
+
+        [YamlMember(Alias = "length")]
         public int Length { get; set; }
+
+        [YamlMember(Alias = "endianness")]
         public string Endianness { get; set; } = "little"; // little 或 big
+
+        [YamlMember(Alias = "scale")]
         public double Scale { get; set; } = 1.0;
+
+        [YamlMember(Alias = "offset")]
         public double Offset { get; set; }
+
+        [YamlMember(Alias = "min")]
         public double Min { get; set; }
+
+        [YamlMember(Alias = "max")]
         public double Max { get; set; }
+
+        [YamlMember(Alias = "unit")]
         public string Unit { get; set; } = string.Empty;
+
+        [YamlMember(Alias = "description")]
         public string Description { get; set; } = string.Empty;
+
+        [YamlMember(Alias = "enum")]
         public Dictionary<int, string>? Enum { get; set; }
     }
 }

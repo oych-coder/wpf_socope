@@ -6,6 +6,26 @@ nodes:
   master: "上位机"
   slave: "BLE设备"
 
+# 帧协议定义 - 定义串口帧的边界和格式
+protocol:
+  format:
+    header: [0x55, 0xAA]        # 帧头：55 AA
+    length_field_offset: 0     # 长度字段偏移（从帧头后开始）
+    length_field_size: 2       # 长度字段大小（2字节：length_L + length_H）
+    length_includes_header: false  # 长度不包含帧头
+    length_includes_checksum: false # 长度不包含校验和（校验和在最后）
+    length_field_has_complement: true  # 长度字段有反码校验（~length_L + ~length_H）
+    footer: []                  # 无帧尾
+    escape_char: null           # 无转义字符
+    escape_mask: null           # 无转义掩码
+    checksum_type: "modbus_crc16"  # Modbus CRC16校验
+    checksum_size: 2            # 校验和大小（2字节：crc16_l + crc16_h）
+
+  timing:
+    inter_frame_timeout: 100    # 帧间超时（ms）
+    response_timeout: 500       # 响应超时（ms）
+    min_frame_interval: 10      # 最小帧间隔（ms）
+
 frames:
   # 心跳帧 - 每秒发送一次，包含设备基本状态
   ble_heartbeat:

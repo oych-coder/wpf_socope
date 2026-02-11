@@ -1,7 +1,10 @@
 using serial_scope_wpf.Services;
+using serial_scope_wpf.Models;
 using System.IO;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using YamlDotNet.Serialization;
+using YamlDotNet.Serialization.NamingConventions;
 
 namespace ProtocolTest
 {
@@ -129,12 +132,142 @@ namespace ProtocolTest
 
                 Console.WriteLine("\n=== YAML协议测试完成 ===");
 
+                // 4. 测试帧同步器
+                await TestFrameSynchronizerAsync(serviceProvider);
+
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"YAML测试过程中发生错误: {ex.Message}");
                 Console.WriteLine($"堆栈跟踪: {ex.StackTrace}");
             }
+        }
+
+        static async Task TestFrameSynchronizerAsync(ServiceProvider serviceProvider)
+        {
+            Console.WriteLine("\n4. 测试帧同步器 (新协议格式):");
+
+            try
+            {
+                var parser = serviceProvider.GetRequiredService<IProtocolParser>();
+
+                // 加载协议定义
+                string protocolPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "serial_scope_wpf", "Configs", "frames", "protocol_template.yaml");
+                protocolPath = Path.GetFullPath(protocolPath);
+
+                // 直接加载YAML协议定义
+                var deserializer = new DeserializerBuilder()
+                    .WithNamingConvention(UnderscoredNamingConvention.Instance)
+                    .Build();
+
+                var yamlContent = await File.ReadAllTextAsync(protocolPath);
+                var protocolDef = deserializer.Deserialize<YamlProtocolDefinition>(yamlContent);
+
+                var synchronizer = new FrameSynchronizer(protocolDef.Protocol);
+
+                // 测试帧格式: 55 AA length_L length_H ~length_L ~length_H cmd data... crc16_l crc16_h
+                // 示例: cmd=0x01, data=[0x12, 0x34], length=3
+                // 数据部分: 03 00 FC FF 01 12 34
+                // Modbus CRC16 of [03 00 FC FF 01 12 34] = ?
+
+                // 先计算正确的CRC16
+                byte[] testData = new byte[] { 0x03, 0x00, 0xFC, 0xFF, 0x01, 0x12, 0x34 };
+                var crc = CalculateModbusCrc16(testData);
+                Console.WriteLine($"计算得CRC16: {crc[0]:X2} {crc[1]:X2}");
+
+                byte[] testFrame = new byte[] {
+                    0x55, 0xAA,  // 帧头
+                    0x03, 0x00,  // length_L=3, length_H=0
+                    0xFC, 0xFF,  // ~length_L, ~length_H
+                    0x01,        // cmd
+                    0x12, 0x34,  // data
+                    crc[0], crc[1]  // CRC16
+                };
+
+                Console.WriteLine($"测试帧数据: {BitConverter.ToString(testFrame)}");
+                Console.WriteLine($"帧格式: 55 AA 03 00 FC FF 01 12 34 4B 8F");
+
+                // 测试帧同步
+                var extractedFrames = synchronizer.ProcessData(testFrame).ToList();
+
+                if (extractedFrames.Count > 0)
+                {
+                    Console.WriteLine($"✓ 帧同步成功，提取到 {extractedFrames.Count} 个帧");
+                    for (int i = 0; i < extractedFrames.Count; i++)
+                    {
+                        var frame = extractedFrames[i];
+                        Console.WriteLine($"  帧 {i + 1}: {BitConverter.ToString(frame)} (长度: {frame.Length})");
+
+                        // 尝试解析帧内容
+                        var parsedFrame = parser.ParseFrame(frame);
+                        if (parsedFrame != null)
+                        {
+                            Console.WriteLine($"    解析结果: {parsedFrame.FrameName}, 校验: {(parsedFrame.IsValid ? "通过" : "失败")}");
+                        }
+                    }
+                }
+                else
+                {
+                    Console.WriteLine("✗ 帧同步失败，未提取到有效帧");
+                }
+
+                // 测试无效帧（CRC错误）
+                byte[] invalidFrame = new byte[] {
+                    0x55, 0xAA,  // 帧头
+                    0x03, 0x00,  // length_L=3, length_H=0
+                    0xFC, 0xFF,  // ~length_L, ~length_H
+                    0x01,        // cmd
+                    0x12, 0x34,  // data
+                    0x00, 0x00   // 错误的CRC
+                };
+
+                Console.WriteLine($"\n测试无效帧: {BitConverter.ToString(invalidFrame)}");
+                var invalidExtracted = synchronizer.ProcessData(invalidFrame).ToList();
+
+                if (invalidExtracted.Count == 0)
+                {
+                    Console.WriteLine("✓ 无效帧正确被过滤（CRC校验失败）");
+                }
+                else
+                {
+                    Console.WriteLine($"✗ 无效帧未被过滤，提取到 {invalidExtracted.Count} 个帧");
+                }
+
+                Console.WriteLine("\n=== 帧同步器测试完成 ===");
+
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"帧同步器测试错误: {ex.Message}");
+                Console.WriteLine($"堆栈跟踪: {ex.StackTrace}");
+            }
+        }
+
+        /// <summary>
+        /// 计算 Modbus CRC16 校验和
+        /// </summary>
+        private static byte[] CalculateModbusCrc16(byte[] data)
+        {
+            ushort crc = 0xFFFF;
+            for (int i = 0; i < data.Length; i++)
+            {
+                crc ^= data[i];
+                for (int j = 0; j < 8; j++)
+                {
+                    if ((crc & 0x0001) != 0)
+                    {
+                        crc >>= 1;
+                        crc ^= 0xA001;
+                    }
+                    else
+                    {
+                        crc >>= 1;
+                    }
+                }
+            }
+
+            // 返回小端格式的CRC16
+            return new byte[] { (byte)(crc & 0xFF), (byte)(crc >> 8) };
         }
     }
 }
