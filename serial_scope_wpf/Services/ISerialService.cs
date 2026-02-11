@@ -1,0 +1,50 @@
+using System.IO.Ports;
+
+namespace serial_scope_wpf.Services
+{
+    /// <summary>
+    /// 串口服务接口
+    /// </summary>
+    public interface ISerialService
+    {
+        /// <summary>
+        /// 获取可用串口列表
+        /// </summary>
+        string[] GetAvailablePorts();
+
+        /// <summary>
+        /// 连接串口
+        /// </summary>
+        Task<bool> ConnectAsync(string portName, int baudRate = 115200, Parity parity = Parity.None, int dataBits = 8, StopBits stopBits = StopBits.One);
+
+        /// <summary>
+        /// 断开串口连接
+        /// </summary>
+        Task<bool> DisconnectAsync();
+
+        /// <summary>
+        /// 发送数据
+        /// </summary>
+        Task<bool> SendDataAsync(byte[] data);
+
+        /// <summary>
+        /// 发送字符串数据
+        /// </summary>
+        Task<bool> SendStringAsync(string data);
+
+        /// <summary>
+        /// 获取连接状态
+        /// </summary>
+        bool IsConnected { get; }
+
+        /// <summary>
+        /// 数据接收事件
+        /// </summary>
+        event EventHandler<byte[]>? DataReceived;
+
+        /// <summary>
+        /// 连接状态改变事件
+        /// </summary>
+        event EventHandler<bool>? ConnectionStatusChanged;
+    }
+}

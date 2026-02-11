@@ -1,0 +1,231 @@
+# 串口协议定义文件 (YAML格式)
+# 版本: 2.0
+# 描述: 基于YAML的协议定义，更易于阅读和维护
+
+version: "2.0"
+name: "BLE设备监控协议"
+description: "BLE设备状态监控和传感器数据协议"
+
+# 节点定义
+nodes:
+  master: "上位机"
+  slave: "下位机"
+
+# 帧定义
+frames:
+  # 心跳帧
+  ble_heartbeat:
+    id: 0x01
+    dlc: 4
+    name: "BLE心跳包"
+    description: "每秒发送一次，包含设备基本状态"
+    checksum: "sum"  # 校验和类型: none, sum, crc8, crc16
+    signals:
+      device_status:
+        name: "设备状态"
+        start_bit: 0
+        length: 8
+        endianness: "little"  # little 或 big
+        scale: 1.0
+        offset: 0
+        min: 0
+        max: 255
+        unit: ""
+        description: "设备状态码"
+        enum:
+          0: "离线"
+          1: "在线"
+          2: "错误"
+          3: "初始化"
+
+      battery_level:
+        name: "电池电量"
+        start_bit: 8
+        length: 8
+        endianness: "little"
+        scale: 0.1
+        offset: 0
+        min: 0
+        max: 100
+        unit: "%"
+        description: "电池电量百分比"
+
+      rssi:
+        name: "信号强度"
+        start_bit: 16
+        length: 8
+        endianness: "little"
+        scale: 1.0
+        offset: 0
+        min: -127
+        max: 127
+        unit: "dBm"
+        description: "接收信号强度指示"
+
+      temperature:
+        name: "温度"
+        start_bit: 24
+        length: 8
+        endianness: "little"
+        scale: 0.5
+        offset: -40
+        min: -40
+        max: 85
+        unit: "°C"
+        description: "设备温度"
+
+  # 传感器数据帧
+  sensor_data:
+    id: 0x02
+    dlc: 8
+    name: "传感器数据"
+    description: "10Hz传感器数据包"
+    checksum: "sum"
+    signals:
+      accel_x:
+        name: "X轴加速度"
+        start_bit: 0
+        length: 16
+        endianness: "big"
+        scale: 0.001
+        offset: -10
+        min: -10
+        max: 10
+        unit: "g"
+        description: "X轴加速度"
+
+      accel_y:
+        name: "Y轴加速度"
+        start_bit: 16
+        length: 16
+        endianness: "big"
+        scale: 0.001
+        offset: -10
+        min: -10
+        max: 10
+        unit: "g"
+        description: "Y轴加速度"
+
+      accel_z:
+        name: "Z轴加速度"
+        start_bit: 32
+        length: 16
+        endianness: "big"
+        scale: 0.001
+        offset: -10
+        min: -10
+        max: 10
+        unit: "g"
+        description: "Z轴加速度"
+
+      gyro_x:
+        name: "X轴角速度"
+        start_bit: 48
+        length: 16
+        endianness: "big"
+        scale: 0.1
+        offset: -500
+        min: -500
+        max: 500
+        unit: "°/s"
+        description: "X轴角速度"
+
+  # 配置命令帧
+  config_cmd:
+    id: 0x10
+    dlc: 6
+    name: "配置命令"
+    description: "上位机发送的配置命令"
+    checksum: "sum"
+    direction: "tx"  # tx: 发送, rx: 接收, both: 双向
+    signals:
+      cmd_type:
+        name: "命令类型"
+        start_bit: 0
+        length: 8
+        endianness: "little"
+        scale: 1.0
+        offset: 0
+        min: 0
+        max: 255
+        unit: ""
+        description: "配置命令类型"
+        enum:
+          1: "设置采样率"
+          2: "设置灵敏度"
+          3: "重启设备"
+          4: "进入休眠"
+
+      param1:
+        name: "参数1"
+        start_bit: 8
+        length: 16
+        endianness: "little"
+        scale: 1.0
+        offset: 0
+        min: 0
+        max: 65535
+        unit: ""
+        description: "命令参数1"
+
+      param2:
+        name: "参数2"
+        start_bit: 24
+        length: 16
+        endianness: "little"
+        scale: 1.0
+        offset: 0
+        min: 0
+        max: 65535
+        unit: ""
+        description: "命令参数2"
+
+  # 配置响应帧
+  config_resp:
+    id: 0x11
+    dlc: 4
+    name: "配置响应"
+    description: "下位机对配置命令的响应"
+    checksum: "sum"
+    direction: "rx"
+    signals:
+      resp_code:
+        name: "响应码"
+        start_bit: 0
+        length: 8
+        endianness: "little"
+        scale: 1.0
+        offset: 0
+        min: 0
+        max: 255
+        unit: ""
+        description: "命令执行结果"
+        enum:
+          0: "成功"
+          1: "失败"
+          2: "参数错误"
+          3: "不支持的命令"
+
+      cmd_type:
+        name: "对应命令"
+        start_bit: 8
+        length: 8
+        endianness: "little"
+        scale: 1.0
+        offset: 0
+        min: 0
+        max: 255
+        unit: ""
+        description: "对应的命令类型"
+
+      result:
+        name: "执行结果"
+        start_bit: 16
+        length: 16
+        endianness: "little"
+        scale: 1.0
+        offset: 0
+        min: 0
+        max: 65535
+        unit: ""
+        description: "命令执行的详细结果"
