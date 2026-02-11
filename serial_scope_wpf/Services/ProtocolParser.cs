@@ -14,6 +14,7 @@ namespace serial_scope_wpf.Services
         private readonly Dictionary<int, FrameDefinition> _frameDefinitions = new();
         private YamlFrameProtocol _frameProtocol = new();
         private FrameSynchronizer? _frameSynchronizer;
+        private string _currentProtocolFilePath = string.Empty;
 
         /// <summary>加载协议定义文件</summary>
         public async Task<bool> LoadProtocolDefinitionAsync(string filePath)
@@ -22,6 +23,9 @@ namespace serial_scope_wpf.Services
             {
                 if (!File.Exists(filePath))
                     return false;
+
+                // 保存当前协议文件路径，用于解析相对路径的帧文件
+                _currentProtocolFilePath = filePath;
 
                 var extension = Path.GetExtension(filePath).ToLower();
                 if (extension == ".yaml" || extension == ".yml")
@@ -73,7 +77,7 @@ namespace serial_scope_wpf.Services
                     .Build();
 
                 var yamlProtocol = deserializer.Deserialize<YamlProtocolDefinition>(content);
-                if (yamlProtocol == null || yamlProtocol.Frames == null)
+                if (yamlProtocol == null)
                     return false;
 
                 // 保存帧协议定义
@@ -84,45 +88,41 @@ namespace serial_scope_wpf.Services
 
                 _frameDefinitions.Clear();
 
-                foreach (var kvp in yamlProtocol.Frames)
+                // 如果有帧文件列表，从多个文件加载帧定义
+                if (yamlProtocol.FrameFiles != null && yamlProtocol.FrameFiles.Count > 0)
                 {
-                    var yamlFrame = kvp.Value;
-                    var frameDef = new FrameDefinition
+                    foreach (var frameFile in yamlProtocol.FrameFiles)
                     {
-                        Name = kvp.Key,
-                        IdHex = yamlFrame.Id.ToString("X2"),
-                        Id = yamlFrame.Id,
-                        Dlc = yamlFrame.Dlc,
-                        Comment = yamlFrame.Description,
-                        ChecksumType = yamlFrame.Checksum,
-                        IsPeriodic = false,
-                        PeriodMs = 0
-                    };
-
-                    // 转换信号定义
-                    foreach (var signalKvp in yamlFrame.Signals)
-                    {
-                        var yamlSignal = signalKvp.Value;
-                        var signalDef = new SignalDefinition
+                        var frameFilePath = Path.Combine(Path.GetDirectoryName(_currentProtocolFilePath) ?? "", frameFile);
+                        if (File.Exists(frameFilePath))
                         {
-                            Name = signalKvp.Key,
-                            StartBit = yamlSignal.StartBit,
-                            Length = yamlSignal.Length,
-                            Endianness = yamlSignal.Endianness == "big" ? 1 : 0,
-                            Scale = yamlSignal.Scale,
-                            Offset = yamlSignal.Offset,
-                            Min = yamlSignal.Min,
-                            Max = yamlSignal.Max,
-                            Unit = yamlSignal.Unit,
-                            Comment = yamlSignal.Description,
-                            IsSigned = yamlSignal.Min < 0,
-                            EnumValues = yamlSignal.Enum
-                        };
-
-                        frameDef.Signals.Add(signalDef);
+                            LoadFramesFromFile(frameFilePath);
+                        }
                     }
+                }
 
-                    _frameDefinitions[frameDef.Id] = frameDef;
+                // 如果有DBC文件列表，从DBC文件加载帧定义
+                if (yamlProtocol.DbcFiles != null && yamlProtocol.DbcFiles.Count > 0)
+                {
+                    var dbcParser = new DbcParser();
+                    foreach (var dbcFile in yamlProtocol.DbcFiles)
+                    {
+                        var dbcFilePath = Path.Combine(Path.GetDirectoryName(_currentProtocolFilePath) ?? "", dbcFile);
+                        if (File.Exists(dbcFilePath))
+                        {
+                            var dbcFrames = dbcParser.ParseDbcFile(dbcFilePath);
+                            foreach (var kvp in dbcFrames)
+                            {
+                                _frameDefinitions[kvp.Value.Id] = kvp.Value;
+                            }
+                        }
+                    }
+                }
+
+                // 否则从当前文件的Frames部分加载
+                else if (yamlProtocol.Frames != null)
+                {
+                    LoadFramesFromDictionary(yamlProtocol.Frames);
                 }
 
                 return _frameDefinitions.Count > 0;
@@ -333,6 +333,120 @@ namespace serial_scope_wpf.Services
             }
 
             return checksum == data[data.Length - 1];
+        }
+
+        /// <summary>从文件加载帧定义</summary>
+        private void LoadFramesFromFile(string filePath)
+        {
+            try
+            {
+                var deserializer = new DeserializerBuilder()
+                    .WithNamingConvention(UnderscoredNamingConvention.Instance)
+                    .Build();
+
+                var content = File.ReadAllText(filePath);
+                var framesDict = deserializer.Deserialize<Dictionary<string, YamlFrameDefinition>>(content);
+
+                if (framesDict != null)
+                {
+                    LoadFramesFromDictionary(framesDict);
+                }
+            }
+            catch (Exception)
+            {
+                // 忽略加载失败的文件
+            }
+        }
+
+        /// <summary>获取天线显示名称</summary>
+        private string GetAntennaDisplayName(string antennaName)
+        {
+            return antennaName switch
+            {
+                "master" => "主",
+                "left" => "左",
+                "right" => "右",
+                "back" => "后",
+                _ => antennaName
+            };
+        }
+        private void LoadFramesFromDictionary(Dictionary<string, YamlFrameDefinition> framesDict)
+        {
+            foreach (var kvp in framesDict)
+            {
+                var yamlFrame = kvp.Value;
+                var frameDef = new FrameDefinition
+                {
+                    Name = kvp.Key,
+                    IdHex = yamlFrame.Id.ToString("X2"),
+                    Id = yamlFrame.Id,
+                    Dlc = yamlFrame.Dlc,
+                    Comment = yamlFrame.Description,
+                    ChecksumType = yamlFrame.Checksum,
+                    IsPeriodic = false,
+                    PeriodMs = 0
+                };
+
+                // 处理RSSI紧凑格式
+                if (yamlFrame.RssiSignals != null && yamlFrame.RssiDefaults != null)
+                {
+                    foreach (var rssiGroup in yamlFrame.RssiSignals)
+                    {
+                        foreach (var antenna in rssiGroup.Antennas)
+                        {
+                            var antennaName = antenna[0]?.ToString() ?? "unknown";
+                            var startBit = Convert.ToInt32(antenna[1]);
+
+                            var signalName = $"conn{rssiGroup.Conn}_{rssiGroup.Filter}_{antennaName}_rssi";
+                            var displayName = $"连接{rssiGroup.Conn}{(rssiGroup.Filter == "filtered" ? "滤波后" : "滤波前")}{GetAntennaDisplayName(antennaName)}RSSI";
+                            var description = $"连接{rssiGroup.Conn}{(rssiGroup.Filter == "filtered" ? "滤波后" : "滤波前")}的{GetAntennaDisplayName(antennaName)}天线RSSI";
+
+                            var signalDef = new SignalDefinition
+                            {
+                                Name = signalName,
+                                StartBit = startBit,
+                                Length = yamlFrame.RssiDefaults.Length,
+                                Endianness = yamlFrame.RssiDefaults.Endianness == "big" ? 1 : 0,
+                                Scale = yamlFrame.RssiDefaults.Scale,
+                                Offset = yamlFrame.RssiDefaults.Offset,
+                                Min = yamlFrame.RssiDefaults.Min,
+                                Max = yamlFrame.RssiDefaults.Max,
+                                Unit = yamlFrame.RssiDefaults.Unit,
+                                Comment = description,
+                                IsSigned = yamlFrame.RssiDefaults.Min < 0,
+                                EnumValues = yamlFrame.RssiDefaults.Enum
+                            };
+
+                            frameDef.Signals.Add(signalDef);
+                        }
+                    }
+                }
+
+                // 转换标准信号定义
+                foreach (var signalKvp in yamlFrame.Signals)
+                {
+                    var yamlSignal = signalKvp.Value;
+                    var signalDef = new SignalDefinition
+                    {
+                        Name = signalKvp.Key,
+                        StartBit = yamlSignal.StartBit,
+                        Length = yamlSignal.Length,
+                        Endianness = yamlSignal.Endianness == "big" ? 1 : 0,
+                        Scale = yamlSignal.Scale,
+                        Offset = yamlSignal.Offset,
+                        Min = yamlSignal.Min,
+                        Max = yamlSignal.Max,
+                        Unit = yamlSignal.Unit,
+                        Comment = yamlSignal.Description,
+                        IsSigned = yamlSignal.Min < 0,
+                        EnumValues = yamlSignal.Enum
+                    };
+
+                    frameDef.Signals.Add(signalDef);
+                }
+
+                _frameDefinitions[frameDef.Id] = frameDef;
+            }
         }
     }
 }

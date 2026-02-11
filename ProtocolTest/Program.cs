@@ -38,7 +38,7 @@ namespace ProtocolTest
             {
                 // 1. 加载YAML协议定义
                 Console.WriteLine("1. 加载YAML协议定义...");
-                string protocolPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "serial_scope_wpf", "Configs", "frames", "protocol_template.yaml");
+                string protocolPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "serial_scope_wpf", "Configs", "frames", "protocol.yaml");
                 protocolPath = Path.GetFullPath(protocolPath);
 
                 if (!File.Exists(protocolPath))
@@ -152,7 +152,7 @@ namespace ProtocolTest
                 var parser = serviceProvider.GetRequiredService<IProtocolParser>();
 
                 // 加载协议定义
-                string protocolPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "serial_scope_wpf", "Configs", "frames", "protocol_template.yaml");
+                string protocolPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "serial_scope_wpf", "Configs", "frames", "protocol.yaml");
                 protocolPath = Path.GetFullPath(protocolPath);
 
                 // 直接加载YAML协议定义

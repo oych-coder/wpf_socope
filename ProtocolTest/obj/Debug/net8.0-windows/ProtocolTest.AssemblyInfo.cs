@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("ProtocolTest")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+3d1b733d27e47e27f6656eca58568cb70991e94a")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+327464bf8865f06909c718b8d12c1d406feefd47")]
 [assembly: System.Reflection.AssemblyProductAttribute("ProtocolTest")]
 [assembly: System.Reflection.AssemblyTitleAttribute("ProtocolTest")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

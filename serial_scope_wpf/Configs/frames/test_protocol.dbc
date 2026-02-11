@@ -1,0 +1,31 @@
+// 串口协议DBC文件 - 指令ID映射
+// 版本: 1.0
+// 描述: 串口协议数据帧定义，CAN ID映射为串口指令ID
+
+BU_: Master Slave
+
+BO_ 1 Heartbeat: 8 Master
+ SG_ DeviceStatus : 0|8@1+ (1,0) [0|255] "" Slave
+ SG_ BatteryLevel : 8|8@1+ (0.5,0) [0|100] "%" Slave
+ SG_ RSSI : 16|8@1+ (1,-127) [-127|127] "dBm" Slave
+ SG_ Temperature : 24|8@1+ (1,-40) [-40|215] "°C" Slave
+
+BO_ 2 SensorData: 12 Master
+ SG_ AccelX : 0|16@1+ (0.001,-10) [-10|10] "g" Slave
+ SG_ AccelY : 16|16@1+ (0.001,-10) [-10|10] "g" Slave
+ SG_ AccelZ : 32|16@1+ (0.001,-10) [-10|10] "g" Slave
+ SG_ GyroX : 48|16@1+ (0.1,-500) [-500|500] "°/s" Slave
+ SG_ GyroY : 64|16@1+ (0.1,-500) [-500|500] "°/s" Slave
+ SG_ GyroZ : 80|16@1+ (0.1,-500) [-500|500] "°/s" Slave
+
+BO_ 16 ConfigCommand: 8 Master
+ SG_ CommandType : 0|8@1+ (1,0) [0|255] "" Slave
+ SG_ Param1 : 8|16@1+ (1,0) [0|65535] "" Slave
+ SG_ Param2 : 24|16@1+ (1,0) [0|65535] "" Slave
+ SG_ Param3 : 40|16@1+ (1,0) [0|65535] "" Slave
+
+BO_ 17 ConfigResponse: 6 Master
+ SG_ ResponseCode : 0|8@1+ (1,0) [0|255] "" Slave
+ SG_ CommandType : 8|8@1+ (1,0) [0|255] "" Slave
+ SG_ ResultValue : 16|16@1+ (1,0) [0|65535] "" Slave
+ SG_ ErrorCode : 32|16@1+ (1,0) [0|65535] "" Slave

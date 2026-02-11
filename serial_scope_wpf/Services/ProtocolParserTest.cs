@@ -17,7 +17,7 @@ namespace serial_scope_wpf.Services
             Console.WriteLine("开始协议解析器测试...");
 
             var parser = new ProtocolParser();
-            var yamlProtocolFile = @"d:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\Configs\frames\example_protocol_v2.yaml";
+            var yamlProtocolFile = @"d:\Project\DIY_Project\02_serialOscilloscope\serial_scope\serial_scope_wpf\Configs\frames\protocol.yaml";
             Console.WriteLine($"尝试加载YAML协议文件: {yamlProtocolFile}");
             Console.WriteLine($"文件是否存在: {File.Exists(yamlProtocolFile)}");
 

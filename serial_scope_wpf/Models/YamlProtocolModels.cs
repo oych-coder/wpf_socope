@@ -14,6 +14,14 @@ namespace serial_scope_wpf.Models
         public Dictionary<string, string> Nodes { get; set; } = new();
         public YamlFrameProtocol Protocol { get; set; } = new();
         public Dictionary<string, YamlFrameDefinition> Frames { get; set; } = new();
+
+        // 支持多文件加载的帧文件列表
+        [YamlMember(Alias = "frame_files")]
+        public List<string> FrameFiles { get; set; } = new();
+
+        // 支持DBC文件引用
+        [YamlMember(Alias = "dbc_files")]
+        public List<string> DbcFiles { get; set; } = new();
     }
 
     /// <summary>
@@ -91,6 +99,28 @@ namespace serial_scope_wpf.Models
         public string Checksum { get; set; } = "none";
         public string Direction { get; set; } = "both"; // tx, rx, both
         public Dictionary<string, YamlSignalDefinition> Signals { get; set; } = new();
+
+        // RSSI紧凑格式支持
+        [YamlMember(Alias = "rssi_defaults")]
+        public YamlSignalDefinition? RssiDefaults { get; set; }
+
+        [YamlMember(Alias = "rssi_signals")]
+        public List<YamlRssiGroup>? RssiSignals { get; set; }
+    }
+
+    /// <summary>
+    /// RSSI信号组定义（紧凑格式）
+    /// </summary>
+    public class YamlRssiGroup
+    {
+        [YamlMember(Alias = "conn")]
+        public int Conn { get; set; }
+
+        [YamlMember(Alias = "filter")]
+        public string Filter { get; set; } = string.Empty; // "filtered" 或 "raw"
+
+        [YamlMember(Alias = "antennas")]
+        public List<List<object>> Antennas { get; set; } = new(); // [[antenna_name, start_bit], ...]
     }
 
     /// <summary>
