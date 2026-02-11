@@ -29,4 +29,8 @@ protocol:
 # 帧定义通过DBC文件加载（推荐方式）
 # 数据字段的编解码由DBC文件定义，串口只负责帧格式
 dbc_files:
-  - test_protocol.dbc
+  - serial_protocol_data.dbc
+
+# 如果 DBC 中包含 DLC > 8 的消息（例如 RSSIData / BLMEventState），
+# 请在打开编辑器（Vector CANdb++ 等）时启用 CAN FD 支持。
+# 该项目内的 DBC 已将大帧标注为 CAN FD（BA_ "CAN_FD" BO_ <id> 1）。

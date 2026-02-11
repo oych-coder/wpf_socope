@@ -92,7 +92,7 @@ namespace serial_scope_wpf.ViewModels
             ResetCommand = new RelayCommand(_ => { /* 阶段2实现 */ });
             ConnectCommand = new RelayCommand(_ => ToggleConnection());
             SetLayoutCommand = new RelayCommand(p => { if (p is string m) LayoutMode = m; });
-            OpenSettingsCommand = new RelayCommand(_ => { /* 阶段5实现 */ });
+            OpenSettingsCommand = new RelayCommand(_ => OpenSettings());
             ShowPanelCommand = new RelayCommand(p =>
             {
                 if (p is string panelId)
@@ -442,5 +442,14 @@ namespace serial_scope_wpf.ViewModels
             }
         }
 
+        /// <summary>
+        /// 打开设置对话框
+        /// </summary>
+        private void OpenSettings()
+        {
+            var settingsDialog = new Views.SettingsDialog();
+            settingsDialog.Owner = Application.Current.MainWindow;
+            settingsDialog.ShowDialog();
+        }
     }
 }

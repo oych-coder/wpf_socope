@@ -73,6 +73,10 @@
 - 通信：System.IO.Ports（串口）
 - 数据格式：ASCII 指令格式 / Hex 十六进制格式
 
+# 注意：如果 DBC 文件中包含 DLC > 8 的消息（例如 RSSIData 或 BLMEventState），
+# 请在 Vector/CANdb++ 或其他编辑器中启用 CAN FD 支持，或在消息属性中将帧类型设为 CAN FD。
+# 本仓库的示例 DBC 会通过消息属性（BA_ "CAN_FD" BO_ <id> 1）以及 CM_ 注释标注需要 CAN FD 的消息。
+
 ## 项目结构
 ```
 SerialScope/

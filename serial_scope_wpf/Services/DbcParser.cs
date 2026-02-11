@@ -68,16 +68,29 @@ namespace serial_scope_wpf.Services
         }
 
         /// <summary>
-        /// 解析消息行：BO_ 256 Heartbeat: 8 ECU1
+        /// 解析消息行：BO_ 0x001 Heartbeat: 8 ECU1 或 BO_ 256 Heartbeat: 8 ECU1
         /// </summary>
         private DbcMessage ParseMessageLine(string line)
         {
             // BO_ <ID> <Name>: <DLC> <Sender>
             var parts = line.Split(new[] { ' ', ':' }, StringSplitOptions.RemoveEmptyEntries);
 
+            string idStr = parts.Length > 1 ? parts[1] : "0";
+            int id = 0;
+
+            // 支持十六进制格式 (0x001) 和十进制格式 (256)
+            if (idStr.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            {
+                id = Convert.ToInt32(idStr, 16);
+            }
+            else
+            {
+                id = Convert.ToInt32(idStr);
+            }
+
             return new DbcMessage
             {
-                IdHex = parts.Length > 1 ? Convert.ToInt32(parts[1]).ToString("X2") : "00",
+                IdHex = id.ToString("X2"),
                 Name = parts.Length > 2 ? parts[2] : "Unknown",
                 Dlc = parts.Length > 3 ? parts[3] : "8",
                 Comment = $"DBC消息: {parts[2]}"

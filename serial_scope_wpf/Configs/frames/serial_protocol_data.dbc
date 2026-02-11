@@ -1,0 +1,225 @@
+VERSION ""
+
+
+NS_ : 
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	CAT_DEF_
+	CAT_
+	FILTER
+	BA_DEF_DEF_
+	EV_DATA_
+	ENVVAR_DATA_
+	SGTYPE_
+	SGTYPE_VAL_
+	BA_DEF_SGTYPE_
+	BA_SGTYPE_
+	SIG_TYPE_REF_
+	VAL_TABLE_
+	SIG_GROUP_
+	SIG_VALTYPE_
+	SIGTYPE_VALTYPE_
+	BO_TX_BU_
+	BA_DEF_REL_
+	BA_REL_
+	BA_DEF_DEF_REL_
+	BU_SG_REL_
+	BU_EV_REL_
+	BU_BO_REL_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_: BLM
+
+
+BO_ 1 Heartbeat: 8 BLM
+ SG_ DeviceStatus : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ BatteryLevel : 8|8@1+ (0.5,0) [0|100] "%" Vector__XXX
+ SG_ RSSI : 16|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ Temperature : 24|8@1+ (1,-40) [-40|215] "C" Vector__XXX
+
+BO_ 2 SensorData: 12 BLM
+ SG_ AccelX : 0|16@1+ (0.001,-10) [-10|10] "g" Vector__XXX
+ SG_ AccelY : 16|16@1+ (0.001,-10) [-10|10] "g" Vector__XXX
+ SG_ AccelZ : 32|16@1+ (0.001,-10) [-10|10] "g" Vector__XXX
+ SG_ GyroX : 48|16@1+ (0.1,-500) [-500|500] "deg/s" Vector__XXX
+ SG_ GyroY : 64|16@1+ (0.1,-500) [-500|500] "deg/s" Vector__XXX
+ SG_ GyroZ : 80|16@1+ (0.1,-500) [-500|500] "deg/s" Vector__XXX
+
+BO_ 16 ConfigCommand: 8 BLM
+ SG_ CommandType : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ Param1 : 8|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ Param2 : 24|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ Param3 : 40|16@1+ (1,0) [0|65535] "" Vector__XXX
+
+BO_ 17 ConfigResponse: 6 BLM
+ SG_ ResponseCode : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ CommandType : 8|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ ResultValue : 16|16@1+ (1,0) [0|65535] "" Vector__XXX
+ SG_ ErrorCode : 32|16@1+ (1,0) [0|65535] "" Vector__XXX
+
+BO_ 21 RSSIData: 64 BLM
+ SG_ conn1_filtered_master_rssi : 16|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn1_filtered_left_rssi : 24|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn1_filtered_right_rssi : 32|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn1_filtered_back_rssi : 40|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn2_filtered_master_rssi : 56|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn2_filtered_left_rssi : 64|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn2_filtered_right_rssi : 72|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn2_filtered_back_rssi : 80|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn3_filtered_master_rssi : 96|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn3_filtered_left_rssi : 104|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn3_filtered_right_rssi : 112|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn3_filtered_back_rssi : 120|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn1_raw_master_rssi : 136|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn1_raw_left_rssi : 144|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn1_raw_right_rssi : 152|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn1_raw_back_rssi : 160|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn2_raw_master_rssi : 176|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn2_raw_left_rssi : 184|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn2_raw_right_rssi : 192|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn2_raw_back_rssi : 200|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn3_raw_master_rssi : 216|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn3_raw_left_rssi : 224|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn3_raw_right_rssi : 232|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ conn3_raw_back_rssi : 240|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
+ SG_ ble_txup_cnt0 : 456|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ ble_txup_cnt1 : 460|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ ble_txup_cnt2 : 464|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ ble_rxdown_cnt0 : 468|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ ble_rxdown_cnt1 : 472|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ ble_rxdown_cnt2 : 476|4@1+ (1,0) [0|15] "" Vector__XXX
+
+BO_ 22 BLMEventState: 64 BLM
+ SG_ blm_adv_stat : 0|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ blm_fob_scan : 1|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ blm_fob_mode : 2|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ blm_fob_learn : 4|3@1+ (1,0) [0|7] "" Vector__XXX
+ SG_ syste_state : 7|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ lin_main_status : 8|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ lin_left_status : 9|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ lin_right_status : 10|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ lin_back_status : 11|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ ant_low_power : 12|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ is_ant_low_power : 13|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ ant_short_circuit : 14|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ is_short_circuit : 15|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ ant_high_power : 16|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ is_ant_high_power : 17|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ ant_high_power_closed : 18|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ ant_low_power_closed : 19|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ adv_cfg_status : 20|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ scan_cfg_status : 21|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ uart_send_retry_overflow : 22|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ anchor_pw_ctrl : 23|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ uart_toble_overflow0 : 24|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ uart_toble_overflow1 : 25|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ uart_toble_overflow2 : 26|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ ble_touart_overflow : 27|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ mble_xosc_lf_error : 28|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ chip_rst_reason : 32|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ heart_beat : 36|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ user_dis_reason : 40|3@1+ (1,0) [0|7] "" Vector__XXX
+ SG_ ant_volt : 48|8@1+ (1,0) [0|255] "V" Vector__XXX
+ SG_ mbl_sw_ver : 56|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ user_rst_reason : 64|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ dev1_blm_handle : 72|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ dev1_blm_role : 80|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ dev1_blm_connect_state : 81|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ dev1_blm_indicate_state : 82|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ dev1_blm_notify_state : 83|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ dev1_blm_mtu_state : 84|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ dev1_blm_author_state : 85|3@1+ (1,0) [0|7] "" Vector__XXX
+ SG_ dev1_blm_mtu : 88|8@1+ (1,0) [0|255] "bytes" Vector__XXX
+ SG_ dev1_blm_disconnect_reason : 96|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ dev1_blm_upCnt : 104|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ dev1_blm_downCnt : 108|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ dev1_blm_crcErrorRate : 112|8@1+ (1,0) [0|255] "%" Vector__XXX
+ SG_ dev1_blm_lostPacketRate : 120|8@1+ (1,0) [0|255] "%" Vector__XXX
+ SG_ dev1_con_interval : 128|8@1+ (1,0) [0|255] "ms" Vector__XXX
+ SG_ dev1_con_latency : 136|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ dev1_con_timeout : 144|8@1+ (1,0) [0|255] "ms" Vector__XXX
+ SG_ dev2_blm_handle : 152|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ dev2_blm_role : 160|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ dev2_blm_connect_state : 161|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ dev2_blm_indicate_state : 162|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ dev2_blm_notify_state : 163|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ dev2_blm_mtu_state : 164|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ dev2_blm_author_state : 165|3@1+ (1,0) [0|7] "" Vector__XXX
+ SG_ dev2_blm_mtu : 168|8@1+ (1,0) [0|255] "bytes" Vector__XXX
+ SG_ dev2_blm_disconnect_reason : 176|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ dev2_blm_upCnt : 184|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ dev2_blm_downCnt : 188|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ dev2_blm_crcErrorRate : 192|8@1+ (1,0) [0|255] "%" Vector__XXX
+ SG_ dev2_blm_lostPacketRate : 200|8@1+ (1,0) [0|255] "%" Vector__XXX
+ SG_ dev2_con_interval : 208|8@1+ (1,0) [0|255] "ms" Vector__XXX
+ SG_ dev2_con_latency : 216|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ dev2_con_timeout : 224|8@1+ (1,0) [0|255] "ms" Vector__XXX
+ SG_ dev3_blm_handle : 232|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ dev3_blm_role : 240|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ dev3_blm_connect_state : 241|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ dev3_blm_indicate_state : 242|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ dev3_blm_notify_state : 243|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ dev3_blm_mtu_state : 244|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ dev3_blm_author_state : 245|3@1+ (1,0) [0|7] "" Vector__XXX
+ SG_ dev3_blm_mtu : 248|8@1+ (1,0) [0|255] "bytes" Vector__XXX
+ SG_ dev3_blm_disconnect_reason : 256|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ dev3_blm_upCnt : 264|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ dev3_blm_downCnt : 268|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ dev3_blm_crcErrorRate : 272|8@1+ (1,0) [0|255] "%" Vector__XXX
+ SG_ dev3_blm_lostPacketRate : 280|8@1+ (1,0) [0|255] "%" Vector__XXX
+ SG_ dev3_con_interval : 288|8@1+ (1,0) [0|255] "ms" Vector__XXX
+ SG_ dev3_con_latency : 296|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ dev3_con_timeout : 304|8@1+ (1,0) [0|255] "ms" Vector__XXX
+ SG_ conn1_mac_byte0 : 312|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ conn1_mac_byte1 : 320|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ conn1_mac_byte2 : 328|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ conn1_mac_byte3 : 336|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ conn1_mac_byte4 : 344|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ conn1_mac_byte5 : 352|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ conn2_mac_byte0 : 360|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ conn2_mac_byte1 : 368|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ conn2_mac_byte2 : 376|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ conn2_mac_byte3 : 384|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ conn2_mac_byte4 : 392|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ conn2_mac_byte5 : 400|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ conn3_mac_byte0 : 408|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ conn3_mac_byte1 : 416|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ conn3_mac_byte2 : 424|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ conn3_mac_byte3 : 432|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ conn3_mac_byte4 : 440|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ conn3_mac_byte5 : 448|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ ble_txup_cnt0 : 456|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ ble_txup_cnt1 : 460|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ ble_txup_cnt2 : 464|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ ble_rxdown_cnt0 : 468|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ ble_rxdown_cnt1 : 472|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ ble_rxdown_cnt2 : 476|4@1+ (1,0) [0|15] "" Vector__XXX
+
+
+
+CM_ BO_ 1 "Heartbeat - Sent every second, contains device basic status";
+CM_ BO_ 2 "Sensor Data - IMU data, includes acceleration and angular velocity";
+CM_ BO_ 16 "Config Command - Configuration commands sent by upper computer";
+CM_ BO_ 17 "Config Response - Device response to configuration commands";
+CM_ BO_ 21 "RSSI Data - RSSI signal strength data for each connection (Requires CAN FD)";
+CM_ BO_ 22 "BLM Event State - BLE module event status information (Requires CAN FD)";
+BA_DEF_ BO_  "VFrameFormat" ENUM  "StandardCAN","ExtendedCAN","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","StandardCAN_FD","ExtendedCAN_FD";
+BA_DEF_  "BusType" STRING ;
+BA_DEF_DEF_  "VFrameFormat" "ExtendedCAN_FD";
+BA_DEF_DEF_  "BusType" "";
+BA_ "BusType" "CAN FD";
+BA_ "VFrameFormat" BO_ 1 0;
+BA_ "VFrameFormat" BO_ 2 14;
+BA_ "VFrameFormat" BO_ 16 0;
+BA_ "VFrameFormat" BO_ 17 0;
+BA_ "VFrameFormat" BO_ 21 14;
+BA_ "VFrameFormat" BO_ 22 14;
+VAL_ 1 DeviceStatus 0 "Offline" 1 "Online" 2 "Error" 3 "Initializing" ;
+VAL_ 16 CommandType 0 "None" 1 "Set Sample Rate" 2 "Set Filter Params" 3 "Calibrate Sensor" 4 "Restart Device" ;
+VAL_ 17 ResponseCode 0 "Success" 1 "Failure" 2 "Param Error" 3 "Unsupported Cmd" ;
+
