@@ -284,7 +284,7 @@ namespace ProtocolTest
                 var logParser = new SerialLogParser();
 
                 // Log文件路径
-                string logPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "serial_scope_wpf", "Configs", "frames", "trace-20260205-15-02-45.txt");
+                string logPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "serial_scope_wpf", "Configs", "frames", "trace-20260105-17-07-46.txt");
                 logPath = Path.GetFullPath(logPath);
 
                 if (!File.Exists(logPath))
@@ -347,27 +347,24 @@ namespace ProtocolTest
 
                 // 验证16指令与A7指令的关系
                 var cmd16Frames = frames.Where(f => f.Cmd == 0x16).ToList();
+                var cmd15Frames = frames.Where(f => f.Cmd == 0x15).ToList();
                 var cmdA7Frames = frames.Where(f => f.Cmd == 0xA7).ToList();
 
-                Console.WriteLine($"\nCMD 0x16 (16指令): {cmd16Frames.Count} 帧");
+                Console.WriteLine($"\nCMD 0x15 (15指令): {cmd15Frames.Count} 帧");
                 Console.WriteLine($"CMD 0xA7 (A7指令): {cmdA7Frames.Count} 帧");
 
-                if (cmd16Frames.Any() && cmdA7Frames.Any())
+                // 解析第一个15指令帧
+                if (cmd15Frames.Any())
                 {
-                    Console.WriteLine("\n验证16指令与A7指令关系:");
-                    Console.WriteLine("16指令 (TX) 示例:");
-                    var tx16 = cmd16Frames.FirstOrDefault(f => f.Direction == "TX");
-                    if (tx16 != null)
-                    {
-                        Console.WriteLine($"  {tx16}");
-                    }
+                    Console.WriteLine("\n--- 解析第一个15指令 (RSSIData) ---");
+                    ParseRSSIDataFrame(cmd15Frames.First());
+                }
 
-                    Console.WriteLine("A7指令 (RX) 示例:");
-                    var rxA7 = cmdA7Frames.FirstOrDefault(f => f.Direction == "RX");
-                    if (rxA7 != null)
-                    {
-                        Console.WriteLine($"  {rxA7}");
-                    }
+                // 解析第一个A7指令帧
+                if (cmdA7Frames.Any())
+                {
+                    Console.WriteLine("\n--- 解析第一个A7指令 (BLMEventState) ---");
+                    ParseBLMEventStateFrame(cmdA7Frames.First());
                 }
 
                 Console.WriteLine("\n=== Log文件解析测试完成 ===");
@@ -377,6 +374,256 @@ namespace ProtocolTest
                 Console.WriteLine($"Log解析测试失败: {ex.Message}");
                 Console.WriteLine($"堆栈跟踪: {ex.StackTrace}");
             }
+        }
+
+        /// <summary>
+        /// 解析BLMEventState帧数据
+        /// </summary>
+        private static void ParseBLMEventStateFrame(SerialFrame frame)
+        {
+            Console.WriteLine("=== 解析BLMEventState帧 (A7指令) ===");
+
+            byte[] data = frame.Data;
+            Console.WriteLine($"原始数据 ({data.Length} 字节):");
+            for (int i = 0; i < data.Length; i++)
+            {
+                Console.Write($"{data[i]:X2} ");
+                if ((i + 1) % 16 == 0) Console.WriteLine();
+            }
+            Console.WriteLine();
+
+            // 解析各个信号 (根据DBC定义)
+            Console.WriteLine("解析结果:");
+
+            // 位信号 (0-31位)
+            Console.WriteLine("--- 状态位 (字节0) ---");
+            Console.WriteLine($"blm_adv_stat: {GetBit(data, 0)}");
+            Console.WriteLine($"blm_fob_scan: {GetBit(data, 1)}");
+            Console.WriteLine($"blm_fob_mode: {GetBits(data, 2, 2)}");
+            Console.WriteLine($"blm_fob_learn: {GetBits(data, 4, 3)}");
+            Console.WriteLine($"syste_state: {GetBit(data, 7)}");
+
+            Console.WriteLine("--- LIN状态 (字节1) ---");
+            Console.WriteLine($"lin_main_status: {GetBit(data, 8)}");
+            Console.WriteLine($"lin_left_status: {GetBit(data, 9)}");
+            Console.WriteLine($"lin_right_status: {GetBit(data, 10)}");
+            Console.WriteLine($"lin_back_status: {GetBit(data, 11)}");
+
+            Console.WriteLine("--- 天线状态 (字节1-2) ---");
+            Console.WriteLine($"ant_low_power: {GetBit(data, 12)}");
+            Console.WriteLine($"is_ant_low_power: {GetBit(data, 13)}");
+            Console.WriteLine($"ant_short_circuit: {GetBit(data, 14)}");
+            Console.WriteLine($"is_short_circuit: {GetBit(data, 15)}");
+            Console.WriteLine($"ant_high_power: {GetBit(data, 16)}");
+            Console.WriteLine($"is_ant_high_power: {GetBit(data, 17)}");
+            Console.WriteLine($"ant_high_power_closed: {GetBit(data, 18)}");
+            Console.WriteLine($"ant_low_power_closed: {GetBit(data, 19)}");
+
+            Console.WriteLine("--- 配置状态 (字节2-3) ---");
+            Console.WriteLine($"adv_cfg_status: {GetBit(data, 20)}");
+            Console.WriteLine($"scan_cfg_status: {GetBit(data, 21)}");
+            Console.WriteLine($"uart_send_retry_overflow: {GetBit(data, 22)}");
+            Console.WriteLine($"anchor_pw_ctrl: {GetBit(data, 23)}");
+
+            Console.WriteLine("--- 溢出状态 (字节3) ---");
+            Console.WriteLine($"uart_toble_overflow0: {GetBit(data, 24)}");
+            Console.WriteLine($"uart_toble_overflow1: {GetBit(data, 25)}");
+            Console.WriteLine($"uart_toble_overflow2: {GetBit(data, 26)}");
+            Console.WriteLine($"ble_touart_overflow: {GetBit(data, 27)}");
+            Console.WriteLine($"mble_xosc_lf_error: {GetBit(data, 28)}");
+
+            // 字节信号
+            Console.WriteLine("--- 系统信息 (字节4-8) ---");
+            Console.WriteLine($"chip_rst_reason: {GetBits(data, 32, 4)}");
+            Console.WriteLine($"heart_beat: {GetBits(data, 36, 4)}");
+            Console.WriteLine($"user_dis_reason: {GetBits(data, 40, 3)}");
+            Console.WriteLine($"ant_volt: {data[6]} V");  // 字节6 (48位)
+            Console.WriteLine($"mbl_sw_ver: {data[7]}");  // 字节7 (56位)
+
+            Console.WriteLine("--- 设备1信息 (字节8-18) ---");
+            Console.WriteLine($"user_rst_reason: {data[8]}");  // 字节8 (64位)
+            Console.WriteLine($"dev1_blm_handle: {data[9]}");  // 字节9 (72位)
+            Console.WriteLine($"dev1_blm_role: {GetBit(data, 80)}");
+            Console.WriteLine($"dev1_blm_connect_state: {GetBit(data, 81)}");
+            Console.WriteLine($"dev1_blm_indicate_state: {GetBit(data, 82)}");
+            Console.WriteLine($"dev1_blm_notify_state: {GetBit(data, 83)}");
+            Console.WriteLine($"dev1_blm_mtu_state: {GetBit(data, 84)}");
+            Console.WriteLine($"dev1_blm_author_state: {GetBits(data, 85, 3)}");
+            Console.WriteLine($"dev1_blm_mtu: {data[11]} bytes");  // 字节11 (88位)
+            Console.WriteLine($"dev1_blm_disconnect_reason: {data[12]}");  // 字节12 (96位)
+            Console.WriteLine($"dev1_blm_upCnt: {GetBits(data, 104, 4)}");
+            Console.WriteLine($"dev1_blm_downCnt: {GetBits(data, 108, 4)}");
+            Console.WriteLine($"dev1_blm_crcErrorRate: {data[14]}%");  // 字节14 (112位)
+            Console.WriteLine($"dev1_blm_lostPacketRate: {data[15]}%");  // 字节15 (120位)
+            Console.WriteLine($"dev1_con_interval: {data[16]} ms");  // 字节16 (128位)
+            Console.WriteLine($"dev1_con_latency: {data[17]}");  // 字节17 (136位)
+            Console.WriteLine($"dev1_con_timeout: {data[18]} ms");  // 字节18 (144位)
+
+            Console.WriteLine("--- 设备2信息 (字节19-29) ---");
+            Console.WriteLine($"dev2_blm_handle: {data[19]}");  // 字节19 (152位)
+            Console.WriteLine($"dev2_blm_role: {GetBit(data, 160)}");
+            Console.WriteLine($"dev2_blm_connect_state: {GetBit(data, 161)}");
+            Console.WriteLine($"dev2_blm_indicate_state: {GetBit(data, 162)}");
+            Console.WriteLine($"dev2_blm_notify_state: {GetBit(data, 163)}");
+            Console.WriteLine($"dev2_blm_mtu_state: {GetBit(data, 164)}");
+            Console.WriteLine($"dev2_blm_author_state: {GetBits(data, 165, 3)}");
+            Console.WriteLine($"dev2_blm_mtu: {data[21]} bytes");  // 字节21 (168位)
+            Console.WriteLine($"dev2_blm_disconnect_reason: {data[22]}");  // 字节22 (176位)
+            Console.WriteLine($"dev2_blm_upCnt: {GetBits(data, 184, 4)}");
+            Console.WriteLine($"dev2_blm_downCnt: {GetBits(data, 188, 4)}");
+            Console.WriteLine($"dev2_blm_crcErrorRate: {data[24]}%");  // 字节24 (192位)
+            Console.WriteLine($"dev2_blm_lostPacketRate: {data[25]}%");  // 字节25 (200位)
+            Console.WriteLine($"dev2_con_interval: {data[26]} ms");  // 字节26 (208位)
+            Console.WriteLine($"dev2_con_latency: {data[27]}");  // 字节27 (216位)
+            Console.WriteLine($"dev2_con_timeout: {data[28]} ms");  // 字节28 (224位)
+
+            Console.WriteLine("--- 设备3信息 (字节29-39) ---");
+            Console.WriteLine($"dev3_blm_handle: {data[29]}");  // 字节29 (232位)
+            Console.WriteLine($"dev3_blm_role: {GetBit(data, 240)}");
+            Console.WriteLine($"dev3_blm_connect_state: {GetBit(data, 241)}");
+            Console.WriteLine($"dev3_blm_indicate_state: {GetBit(data, 242)}");
+            Console.WriteLine($"dev3_blm_notify_state: {GetBit(data, 243)}");
+            Console.WriteLine($"dev3_blm_mtu_state: {GetBit(data, 244)}");
+            Console.WriteLine($"dev3_blm_author_state: {GetBits(data, 245, 3)}");
+            Console.WriteLine($"dev3_blm_mtu: {data[31]} bytes");  // 字节31 (248位)
+            Console.WriteLine($"dev3_blm_disconnect_reason: {data[32]}");  // 字节32 (256位)
+            Console.WriteLine($"dev3_blm_upCnt: {GetBits(data, 264, 4)}");
+            Console.WriteLine($"dev3_blm_downCnt: {GetBits(data, 268, 4)}");
+            Console.WriteLine($"dev3_blm_crcErrorRate: {data[34]}%");  // 字节34 (272位)
+            Console.WriteLine($"dev3_blm_lostPacketRate: {data[35]}%");  // 字节35 (280位)
+            Console.WriteLine($"dev3_con_interval: {data[36]} ms");  // 字节36 (288位)
+            Console.WriteLine($"dev3_con_latency: {data[37]}");  // 字节37 (296位)
+            Console.WriteLine($"dev3_con_timeout: {data[38]} ms");  // 字节38 (304位)
+
+            Console.WriteLine("--- 连接1 MAC地址 (字节39-44) ---");
+            Console.WriteLine($"conn1_mac_byte0: {data[39]:X2}");  // 字节39 (312位)
+            Console.WriteLine($"conn1_mac_byte1: {data[40]:X2}");  // 字节40 (320位)
+            Console.WriteLine($"conn1_mac_byte2: {data[41]:X2}");  // 字节41 (328位)
+            Console.WriteLine($"conn1_mac_byte3: {data[42]:X2}");  // 字节42 (336位)
+            Console.WriteLine($"conn1_mac_byte4: {data[43]:X2}");  // 字节43 (344位)
+            Console.WriteLine($"conn1_mac_byte5: {data[44]:X2}");  // 字节44 (352位)
+
+            Console.WriteLine("--- 连接2 MAC地址 (字节45-50) ---");
+            Console.WriteLine($"conn2_mac_byte0: {data[45]:X2}");  // 字节45 (360位)
+            Console.WriteLine($"conn2_mac_byte1: {data[46]:X2}");  // 字节46 (368位)
+            Console.WriteLine($"conn2_mac_byte2: {data[47]:X2}");  // 字节47 (376位)
+            Console.WriteLine($"conn2_mac_byte3: {data[48]:X2}");  // 字节48 (384位)
+            Console.WriteLine($"conn2_mac_byte4: {data[49]:X2}");  // 字节49 (392位)
+            Console.WriteLine($"conn2_mac_byte5: {data[50]:X2}");  // 字节50 (400位)
+
+            Console.WriteLine("--- 连接3 MAC地址 (字节51-56) ---");
+            Console.WriteLine($"conn3_mac_byte0: {data[51]:X2}");  // 字节51 (408位)
+            Console.WriteLine($"conn3_mac_byte1: {data[52]:X2}");  // 字节52 (416位)
+            Console.WriteLine($"conn3_mac_byte2: {data[53]:X2}");  // 字节53 (424位)
+            Console.WriteLine($"conn3_mac_byte3: {data[54]:X2}");  // 字节54 (432位)
+            Console.WriteLine($"conn3_mac_byte4: {data[55]:X2}");  // 字节55 (440位)
+            Console.WriteLine($"conn3_mac_byte5: {data[56]:X2}");  // 字节56 (448位)
+
+            Console.WriteLine("--- BLE计数器 (字节57-59) ---");
+            Console.WriteLine($"ble_txup_cnt0: {GetBits(data, 456, 4)}");  // 456位
+            Console.WriteLine($"ble_txup_cnt1: {GetBits(data, 460, 4)}");  // 460位
+            Console.WriteLine($"ble_txup_cnt2: {GetBits(data, 464, 4)}");  // 464位
+            Console.WriteLine($"ble_rxdown_cnt0: {GetBits(data, 468, 4)}");  // 468位
+            Console.WriteLine($"ble_rxdown_cnt1: {GetBits(data, 472, 4)}");  // 472位
+            Console.WriteLine($"ble_rxdown_cnt2: {GetBits(data, 476, 4)}");  // 476位
+        }
+
+        /// <summary>
+        /// 解析RSSIData帧数据
+        /// </summary>
+        private static void ParseRSSIDataFrame(SerialFrame frame)
+        {
+            Console.WriteLine("=== 解析RSSIData帧 (15指令) ===");
+
+            byte[] data = frame.Data;
+            Console.WriteLine($"原始数据 ({data.Length} 字节):");
+            for (int i = 0; i < data.Length; i++)
+            {
+                Console.Write($"{data[i]:X2} ");
+                if ((i + 1) % 16 == 0) Console.WriteLine();
+            }
+            Console.WriteLine();
+
+            // 解析各个RSSI信号 (根据DBC定义，8位有符号数，公式：value = raw + (-127))
+            Console.WriteLine("解析结果 (RSSI值，单位：dBm):");
+
+            Console.WriteLine("--- 连接1滤波RSSI ---");
+            Console.WriteLine($"conn1_filtered_master_rssi: {DecodeRSSI(data[2])} dBm");  // 16位
+            Console.WriteLine($"conn1_filtered_left_rssi: {DecodeRSSI(data[3])} dBm");    // 24位
+            Console.WriteLine($"conn1_filtered_right_rssi: {DecodeRSSI(data[4])} dBm");   // 32位
+            Console.WriteLine($"conn1_filtered_back_rssi: {DecodeRSSI(data[5])} dBm");    // 40位
+
+            Console.WriteLine("--- 连接2滤波RSSI ---");
+            Console.WriteLine($"conn2_filtered_master_rssi: {DecodeRSSI(data[7])} dBm");  // 56位
+            Console.WriteLine($"conn2_filtered_left_rssi: {DecodeRSSI(data[8])} dBm");    // 64位
+            Console.WriteLine($"conn2_filtered_right_rssi: {DecodeRSSI(data[9])} dBm");   // 72位
+            Console.WriteLine($"conn2_filtered_back_rssi: {DecodeRSSI(data[10])} dBm");   // 80位
+
+            Console.WriteLine("--- 连接3滤波RSSI ---");
+            Console.WriteLine($"conn3_filtered_master_rssi: {DecodeRSSI(data[12])} dBm"); // 96位
+            Console.WriteLine($"conn3_filtered_left_rssi: {DecodeRSSI(data[13])} dBm");   // 104位
+            Console.WriteLine($"conn3_filtered_right_rssi: {DecodeRSSI(data[14])} dBm");  // 112位
+            Console.WriteLine($"conn3_filtered_back_rssi: {DecodeRSSI(data[15])} dBm");   // 120位
+
+            Console.WriteLine("--- 连接1原始RSSI ---");
+            Console.WriteLine($"conn1_raw_master_rssi: {DecodeRSSI(data[17])} dBm");     // 136位
+            Console.WriteLine($"conn1_raw_left_rssi: {DecodeRSSI(data[18])} dBm");       // 144位
+            Console.WriteLine($"conn1_raw_right_rssi: {DecodeRSSI(data[19])} dBm");      // 152位
+            Console.WriteLine($"conn1_raw_back_rssi: {DecodeRSSI(data[20])} dBm");       // 160位
+
+            Console.WriteLine("--- 连接2原始RSSI ---");
+            Console.WriteLine($"conn2_raw_master_rssi: {DecodeRSSI(data[22])} dBm");     // 176位
+            Console.WriteLine($"conn2_raw_left_rssi: {DecodeRSSI(data[23])} dBm");       // 184位
+            Console.WriteLine($"conn2_raw_right_rssi: {DecodeRSSI(data[24])} dBm");      // 192位
+            Console.WriteLine($"conn2_raw_back_rssi: {DecodeRSSI(data[25])} dBm");       // 200位
+
+            Console.WriteLine("--- 连接3原始RSSI ---");
+            Console.WriteLine($"conn3_raw_master_rssi: {DecodeRSSI(data[27])} dBm");     // 216位
+            Console.WriteLine($"conn3_raw_left_rssi: {DecodeRSSI(data[28])} dBm");       // 224位
+            Console.WriteLine($"conn3_raw_right_rssi: {DecodeRSSI(data[29])} dBm");      // 232位
+            Console.WriteLine($"conn3_raw_back_rssi: {DecodeRSSI(data[30])} dBm");       // 240位
+
+            Console.WriteLine("--- BLE计数器 ---");
+            Console.WriteLine($"ble_txup_cnt0: {GetBits(data, 456, 4)}");     // 456位
+            Console.WriteLine($"ble_txup_cnt1: {GetBits(data, 460, 4)}");     // 460位
+            Console.WriteLine($"ble_txup_cnt2: {GetBits(data, 464, 4)}");     // 464位
+            Console.WriteLine($"ble_rxdown_cnt0: {GetBits(data, 468, 4)}");   // 468位
+            Console.WriteLine($"ble_rxdown_cnt1: {GetBits(data, 472, 4)}");   // 472位
+            Console.WriteLine($"ble_rxdown_cnt2: {GetBits(data, 476, 4)}");   // 476位
+        }
+
+        /// <summary>
+        /// 解码RSSI值 (8位有符号数，公式：value = raw + (-127))
+        /// </summary>
+        private static int DecodeRSSI(byte rawValue)
+        {
+            // DBC定义：(1,-127) 表示 value = raw * 1 + (-127)
+            return (sbyte)rawValue - 127;
+        }
+
+        /// <summary>
+        /// 获取指定位的值
+        /// </summary>
+        private static int GetBit(byte[] data, int bitPosition)
+        {
+            int byteIndex = bitPosition / 8;
+            int bitIndex = bitPosition % 8;
+            if (byteIndex >= data.Length) return 0;
+            return (data[byteIndex] & (1 << bitIndex)) != 0 ? 1 : 0;
+        }
+
+        /// <summary>
+        /// 获取指定位范围的值
+        /// </summary>
+        private static int GetBits(byte[] data, int startBit, int length)
+        {
+            int value = 0;
+            for (int i = 0; i < length; i++)
+            {
+                int bit = GetBit(data, startBit + i);
+                value |= bit << i;
+            }
+            return value;
         }
     }
 }
