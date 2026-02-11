@@ -175,7 +175,23 @@ namespace serial_scope_wpf.ViewModels
         public bool IsAbsoluteTime
         {
             get => _isAbsoluteTime;
-            set => SetProperty(ref _isAbsoluteTime, value);
+            set
+            {
+                if (SetProperty(ref _isAbsoluteTime, value))
+                {
+                    // 切换时间基准时自动设置基准时间
+                    if (value)
+                    {
+                        // 启用绝对时间：设置基准时间为当前时间
+                        AbsoluteTimeBase = DateTime.Now;
+                    }
+                    else
+                    {
+                        // 禁用绝对时间：清除基准时间
+                        AbsoluteTimeBase = null;
+                    }
+                }
+            }
         }
 
         private DateTime? _absoluteTimeBase;
@@ -310,6 +326,9 @@ namespace serial_scope_wpf.ViewModels
         {
             Signals = signals;
 
+            // 初始化时启用绝对时间基准
+            IsAbsoluteTime = true;
+
             ToggleSignalListCommand = new RelayCommand(_ => ToggleSignalList());
 
             ToggleMaximizeCommand = new RelayCommand(_ => ToggleMaximizeAction?.Invoke());
@@ -376,7 +395,7 @@ namespace serial_scope_wpf.ViewModels
         private void UpdateDiffCursorValues()
         {
             double deltaTime = Math.Abs(_cursorBPosition - _cursorAPosition);
-            DeltaTime = $"Δt = {FormatTime(deltaTime)}";
+            DeltaTime = FormatTimeDelta(deltaTime);
             // 由控件层实现：根据A、B光标时间位置计算各信号差分值
             UpdateDiffCursorValuesAction?.Invoke(_cursorAPosition, _cursorBPosition);
         }
@@ -384,17 +403,62 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>格式化时间显示</summary>
         private string FormatTime(double seconds)
         {
-            if (seconds < 0.001)
-                return $"{seconds * 1000:F1}ms";
-            else if (seconds < 1)
-                return $"{seconds * 1000:F0}ms";
-            else if (seconds < 60)
-                return $"{seconds:F2}s";
+            if (IsAbsoluteTime && AbsoluteTimeBase.HasValue)
+            {
+                // 绝对时间：显示完整时间戳 年/月/日 时:分:秒.毫秒
+                DateTime absoluteTime = AbsoluteTimeBase.Value.AddSeconds(seconds);
+                return $"{absoluteTime.Year}/{absoluteTime.Month:D2}/{absoluteTime.Day:D2} {absoluteTime.Hour:D2}:{absoluteTime.Minute:D2}:{absoluteTime.Second:D2}.{absoluteTime.Millisecond:D3}";
+            }
             else
             {
+                // 相对时间：显示秒/毫秒格式
+                if (seconds < 0.001)
+                    return $"{seconds * 1000:F1}ms";
+                else if (seconds < 1)
+                    return $"{seconds * 1000:F0}ms";
+                else if (seconds < 60)
+                    return $"{seconds:F2}s";
+                else
+                {
+                    int minutes = (int)(seconds / 60);
+                    double remainingSeconds = seconds % 60;
+                    return $"{minutes}:{remainingSeconds:F2}";
+                }
+            }
+        }
+
+        /// <summary>格式化时间差显示</summary>
+        private string FormatTimeDelta(double seconds)
+        {
+            if (seconds < 0.001)
+            {
+                // < 1ms：显示毫秒
+                return $"Δt = {seconds * 1000:F1}ms";
+            }
+            else if (seconds < 1)
+            {
+                // 1ms ~ 1s：显示毫秒
+                return $"Δt = {seconds * 1000:F0}ms";
+            }
+            else if (seconds < 60)
+            {
+                // 1s ~ 60s：显示秒.毫秒
+                return $"Δt = {seconds:F3}s";
+            }
+            else if (seconds < 3600)
+            {
+                // 1min ~ 60min：显示分钟 秒.毫秒
                 int minutes = (int)(seconds / 60);
                 double remainingSeconds = seconds % 60;
-                return $"{minutes}:{remainingSeconds:F2}";
+                return $"Δt = {minutes}分 {remainingSeconds:F3}s";
+            }
+            else
+            {
+                // >= 1hour：显示小时:分钟 秒.毫秒
+                int hours = (int)(seconds / 3600);
+                int minutes = (int)((seconds % 3600) / 60);
+                double remainingSeconds = seconds % 60;
+                return $"Δt = {hours}:{minutes:D2} {remainingSeconds:F3}s";
             }
         }
     }
