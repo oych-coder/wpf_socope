@@ -70,9 +70,9 @@ BO_ 17 ConfigResponse: 6 BLM
  SG_ ResultValue : 16|16@1+ (1,0) [0|65535] "" Vector__XXX
  SG_ ErrorCode : 32|16@1+ (1,0) [0|65535] "" Vector__XXX
 
-BO_ 21 RSSIData: 64 BLM
- SG_ conn2_8bitID : 224|8@1+ (1,0) [0|255] "" Vector__XXX
- SG_ conn3_8bitID : 184|8@1+ (1,0) [0|255] "" Vector__XXX
+BO_ 21 RSSIData: 48 BLM
+ SG_ conn2_8bitID : 184|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ conn3_8bitID : 224|8@1+ (1,0) [0|255] "" Vector__XXX
  SG_ conn1_8bitID : 144|8@1+ (1,0) [0|255] "" Vector__XXX
  SG_ conn3_id : 96|16@1+ (1,0) [0|65535] "" Vector__XXX
  SG_ conn2_id : 48|16@1+ (1,0) [0|65535] "" Vector__XXX
