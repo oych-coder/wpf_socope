@@ -18,6 +18,9 @@ namespace ProtocolTest
             // 运行YAML格式测试
             await RunYamlProtocolTestAsync();
 
+            // 运行Log文件解析测试
+            await RunLogParserTestAsync();
+
             Console.WriteLine("\n按任意键退出...");
             Console.ReadKey();
         }
@@ -268,6 +271,112 @@ namespace ProtocolTest
 
             // 返回小端格式的CRC16
             return new byte[] { (byte)(crc & 0xFF), (byte)(crc >> 8) };
+        }
+
+        static async Task RunLogParserTestAsync()
+        {
+            Console.WriteLine("\n4. 串口Log文件解析测试");
+            Console.WriteLine("========================");
+
+            try
+            {
+                // 创建Log解析器
+                var logParser = new SerialLogParser();
+
+                // Log文件路径
+                string logPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "serial_scope_wpf", "Configs", "frames", "trace-20260205-15-02-45.txt");
+                logPath = Path.GetFullPath(logPath);
+
+                if (!File.Exists(logPath))
+                {
+                    Console.WriteLine($"Log文件不存在: {logPath}");
+                    return;
+                }
+
+                Console.WriteLine($"解析Log文件: {logPath}");
+
+                // 解析Log文件
+                var frames = logParser.ParseLogFile(logPath);
+
+                Console.WriteLine($"成功解析 {frames.Count} 个帧");
+
+                // 分析帧类型和CMD分布
+                var cmdStats = new Dictionary<byte, (int txCount, int rxCount)>();
+                var frameTypeStats = new Dictionary<byte, int>();
+
+                foreach (var frame in frames)
+                {
+                    // 统计帧类型
+                    if (!frameTypeStats.ContainsKey(frame.FrameType))
+                        frameTypeStats[frame.FrameType] = 0;
+                    frameTypeStats[frame.FrameType]++;
+
+                    // 统计CMD
+                    if (!cmdStats.ContainsKey(frame.Cmd))
+                        cmdStats[frame.Cmd] = (0, 0);
+
+                    var stats = cmdStats[frame.Cmd];
+                    if (frame.Direction == "TX")
+                        cmdStats[frame.Cmd] = (stats.txCount + 1, stats.rxCount);
+                    else
+                        cmdStats[frame.Cmd] = (stats.txCount, stats.rxCount + 1);
+                }
+
+                // 显示帧类型统计
+                Console.WriteLine("\n帧类型统计:");
+                foreach (var kvp in frameTypeStats.OrderBy(x => x.Key))
+                {
+                    Console.WriteLine($"  0x{kvp.Key:X2}: {kvp.Value} 帧");
+                }
+
+                // 显示CMD统计
+                Console.WriteLine("\nCMD统计 (TX/RX):");
+                foreach (var kvp in cmdStats.OrderBy(x => x.Key))
+                {
+                    var stats = kvp.Value;
+                    Console.WriteLine($"  0x{kvp.Key:X2}: {stats.txCount}/{stats.rxCount}");
+                }
+
+                // 显示前10个帧的详细信息
+                Console.WriteLine("\n前10个帧详情:");
+                for (int i = 0; i < Math.Min(10, frames.Count); i++)
+                {
+                    var frame = frames[i];
+                    Console.WriteLine($"  {i + 1}. {frame.Timestamp:HH:mm:ss.fff} {frame.Direction} Type:0x{frame.FrameType:X2} Cmd:0x{frame.Cmd:X2} DataLen:{frame.Data.Length}");
+                }
+
+                // 验证16指令与A7指令的关系
+                var cmd16Frames = frames.Where(f => f.Cmd == 0x16).ToList();
+                var cmdA7Frames = frames.Where(f => f.Cmd == 0xA7).ToList();
+
+                Console.WriteLine($"\nCMD 0x16 (16指令): {cmd16Frames.Count} 帧");
+                Console.WriteLine($"CMD 0xA7 (A7指令): {cmdA7Frames.Count} 帧");
+
+                if (cmd16Frames.Any() && cmdA7Frames.Any())
+                {
+                    Console.WriteLine("\n验证16指令与A7指令关系:");
+                    Console.WriteLine("16指令 (TX) 示例:");
+                    var tx16 = cmd16Frames.FirstOrDefault(f => f.Direction == "TX");
+                    if (tx16 != null)
+                    {
+                        Console.WriteLine($"  {tx16}");
+                    }
+
+                    Console.WriteLine("A7指令 (RX) 示例:");
+                    var rxA7 = cmdA7Frames.FirstOrDefault(f => f.Direction == "RX");
+                    if (rxA7 != null)
+                    {
+                        Console.WriteLine($"  {rxA7}");
+                    }
+                }
+
+                Console.WriteLine("\n=== Log文件解析测试完成 ===");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"Log解析测试失败: {ex.Message}");
+                Console.WriteLine($"堆栈跟踪: {ex.StackTrace}");
+            }
         }
     }
 }
