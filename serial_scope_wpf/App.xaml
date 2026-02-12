@@ -8,6 +8,8 @@
         <ResourceDictionary>
             <converters:BoolToGridLengthConverter x:Key="BoolToGridLengthConverter" ExpandedWidth="240" CollapsedWidth="0" />
             <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+            <converters:EnumToCollectionConverter x:Key="EnumToCollectionConverter" />
+            <converters:BooleanToInverseConverter x:Key="BooleanToInverseConverter" />
 
             <SolidColorBrush x:Key="BrushAppBackground" Color="#E9EDF2" />
             <SolidColorBrush x:Key="BrushPanelBackground" Color="#F6F7FA" />

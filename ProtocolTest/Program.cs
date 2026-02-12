@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
+using System.IO.Ports;
 
 namespace ProtocolTest
 {
@@ -20,6 +21,118 @@ namespace ProtocolTest
 
             // 运行Log文件解析测试
             await RunLogParserTestAsync();
+
+            // 运行串口发送功能测试
+            await RunSerialSendTestAsync();
+
+            // 运行RawSendViewModel列表发送测试
+            Console.WriteLine("\n=== RawSendViewModel 列表发送测试 ===");
+
+            try
+            {
+                // 设置依赖注入
+                var testServices = new ServiceCollection();
+                testServices.AddLogging(builder => builder.AddConsole().SetMinimumLevel(LogLevel.Debug));
+                testServices.AddSingleton<ISerialService, SerialService>();
+
+                var testServiceProvider = testServices.BuildServiceProvider();
+                var testSerialService = testServiceProvider.GetRequiredService<ISerialService>();
+
+                // 创建RawSendViewModel实例
+                var rawSendViewModel = new serial_scope_wpf.ViewModels.RawSendViewModel(testSerialService);
+
+                Console.WriteLine("1. 添加测试数据到发送列表");
+
+                // 添加一些测试数据
+                rawSendViewModel.DataContent = "AA BB CC DD";
+                rawSendViewModel.SendType = serial_scope_wpf.Models.SendType.HEX;
+                rawSendViewModel.SendCount = 2;
+                rawSendViewModel.SendInterval = 100;
+
+                // 添加到列表
+                rawSendViewModel.AddToListCommand.Execute(null);
+
+                rawSendViewModel.DataContent = "11 22 33 44";
+                rawSendViewModel.SendType = serial_scope_wpf.Models.SendType.HEX;
+                rawSendViewModel.SendCount = 1;
+                rawSendViewModel.SendInterval = 50;
+
+                // 添加到列表
+                rawSendViewModel.AddToListCommand.Execute(null);
+
+                Console.WriteLine($"添加了 {rawSendViewModel.SendItems.Count} 个发送项目");
+
+                // 显示列表内容
+                foreach (var item in rawSendViewModel.SendItems)
+                {
+                    Console.WriteLine($"  项目 {item.Index}: {item.Data}, 类型: {item.Type}, 次数: {item.Count}, 间隔: {item.Interval}ms");
+                }
+
+                Console.WriteLine("\n2. 测试顺序发送模式");
+
+                // 设置顺序发送
+                rawSendViewModel.IsParallelMode = false;
+                rawSendViewModel.StopOnFailure = false;
+
+                // 注意：这里不会实际发送，因为串口没有连接
+                // 我们只是测试方法调用是否会死锁
+                Console.WriteLine("开始顺序发送测试...");
+
+                var startTime = DateTime.Now;
+                var timeoutTask = Task.Delay(5000); // 5秒超时
+
+                // 创建一个Task来包装Execute调用
+                var sendTask = Task.Run(() => rawSendViewModel.SendListCommand.Execute(null));
+
+                var completedTask = await Task.WhenAny(sendTask, timeoutTask);
+
+                if (completedTask == timeoutTask)
+                {
+                    Console.WriteLine("❌ 顺序发送测试超时（可能死锁）");
+                }
+                else
+                {
+                    var elapsed = DateTime.Now - startTime;
+                    Console.WriteLine($"✓ 顺序发送测试完成，耗时: {elapsed.TotalMilliseconds:F0}ms");
+                }
+
+                Console.WriteLine("\n3. 测试并行发送模式");
+
+                // 重置项目状态
+                foreach (var item in rawSendViewModel.SendItems)
+                {
+                    item.Status = serial_scope_wpf.Models.SendStatus.Pending;
+                }
+
+                // 设置并行发送
+                rawSendViewModel.IsParallelMode = true;
+                rawSendViewModel.StopOnFailure = false;
+
+                Console.WriteLine("开始并行发送测试...");
+
+                startTime = DateTime.Now;
+                timeoutTask = Task.Delay(5000); // 5秒超时
+                sendTask = Task.Run(() => rawSendViewModel.SendListCommand.Execute(null));
+
+                completedTask = await Task.WhenAny(sendTask, timeoutTask);
+
+                if (completedTask == timeoutTask)
+                {
+                    Console.WriteLine("❌ 并行发送测试超时（可能死锁）");
+                }
+                else
+                {
+                    var elapsed = DateTime.Now - startTime;
+                    Console.WriteLine($"✓ 并行发送测试完成，耗时: {elapsed.TotalMilliseconds:F0}ms");
+                }
+
+                Console.WriteLine("\nRawSendViewModel测试完成");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"RawSendViewModel测试出错: {ex.Message}");
+                Console.WriteLine(ex.StackTrace);
+            }
 
             Console.WriteLine("\n按任意键退出...");
             Console.ReadKey();
@@ -687,6 +800,101 @@ namespace ProtocolTest
                 value |= bit << i;
             }
             return value;
+        }
+
+        /// <summary>
+        /// 串口发送功能自动化测试
+        /// </summary>
+        static async Task RunSerialSendTestAsync()
+        {
+            Console.WriteLine("\n3. 串口发送功能测试");
+            Console.WriteLine("====================");
+
+            // 设置依赖注入
+            var services = new ServiceCollection();
+            services.AddLogging(builder => builder.AddConsole().SetMinimumLevel(LogLevel.Information));
+            services.AddSingleton<ISerialService, SerialService>();
+
+            var serviceProvider = services.BuildServiceProvider();
+            var serialService = serviceProvider.GetRequiredService<ISerialService>();
+
+            try
+            {
+                // 1. 获取可用串口
+                Console.WriteLine("1. 获取可用串口...");
+                var ports = serialService.GetAvailablePorts();
+                Console.WriteLine($"找到 {ports.Length} 个串口:");
+                foreach (var port in ports)
+                {
+                    Console.WriteLine($"  - {port.DisplayName}");
+                }
+
+                if (ports.Length == 0)
+                {
+                    Console.WriteLine("没有找到可用的串口，跳过发送测试");
+                    return;
+                }
+
+                // 2. 连接串口COM15
+                Console.WriteLine("\n2. 连接串口: COM15");
+                bool connected = await serialService.ConnectAsync("COM15", 115200, Parity.None, 8, StopBits.One);
+                Console.WriteLine($"连接结果: {(connected ? "成功" : "失败")}");
+
+                if (!connected)
+                {
+                    Console.WriteLine("无法连接串口COM15，跳过发送测试");
+                    return;
+                }
+
+                // 设置接收事件处理
+                serialService.DataReceived += (sender, data) =>
+                {
+                    Console.WriteLine($"[接收] {data.Length} 字节: {BitConverter.ToString(data)}");
+                    string ascii = System.Text.Encoding.ASCII.GetString(data);
+                    Console.WriteLine($"[接收] ASCII: '{ascii}'");
+                };
+
+                // 3. 测试ASCII发送
+                Console.WriteLine("\n3. 测试ASCII发送");
+                string asciiData = "Hello World";
+                Console.WriteLine($"发送ASCII数据: '{asciiData}'");
+                bool asciiResult = await serialService.SendStringAsync(asciiData);
+                Console.WriteLine($"ASCII发送结果: {(asciiResult ? "成功" : "失败")}");
+
+                await Task.Delay(100); // 等待一下
+
+                // 4. 测试HEX发送
+                Console.WriteLine("\n4. 测试HEX发送");
+                byte[] hexData = new byte[] { 0xAA, 0x55, 0x01, 0x02, 0x03 };
+                Console.WriteLine($"发送HEX数据: {BitConverter.ToString(hexData)}");
+                bool hexResult = await serialService.SendDataAsync(hexData);
+                Console.WriteLine($"HEX发送结果: {(hexResult ? "成功" : "失败")}");
+
+                await Task.Delay(100); // 等待一下
+
+                // 5. 测试多次发送
+                Console.WriteLine("\n5. 测试多次发送");
+                for (int i = 0; i < 3; i++)
+                {
+                    byte[] testData = new byte[] { (byte)(0x10 + i), 0x20, 0x30 };
+                    Console.WriteLine($"发送包 {i + 1}: {BitConverter.ToString(testData)}");
+                    bool result = await serialService.SendDataAsync(testData);
+                    Console.WriteLine($"结果: {(result ? "成功" : "失败")}");
+                    await Task.Delay(200);
+                }
+
+                // 6. 断开连接
+                Console.WriteLine("\n6. 断开串口连接");
+                await serialService.DisconnectAsync();
+                Console.WriteLine("串口已断开");
+
+                Console.WriteLine("\n串口发送功能测试完成");
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"串口发送测试出错: {ex.Message}");
+                Console.WriteLine(ex.StackTrace);
+            }
         }
     }
 }

@@ -1,4 +1,5 @@
 using System.IO.Ports;
+using serial_scope_wpf.Models;
 
 namespace serial_scope_wpf.Services
 {
@@ -10,7 +11,7 @@ namespace serial_scope_wpf.Services
         /// <summary>
         /// 获取可用串口列表
         /// </summary>
-        string[] GetAvailablePorts();
+        SerialPortInfo[] GetAvailablePorts();
 
         /// <summary>
         /// 连接串口
@@ -41,6 +42,11 @@ namespace serial_scope_wpf.Services
         /// 数据接收事件
         /// </summary>
         event EventHandler<byte[]>? DataReceived;
+
+        /// <summary>
+        /// 数据发送事件
+        /// </summary>
+        event EventHandler<byte[]>? DataSent;
 
         /// <summary>
         /// 连接状态改变事件

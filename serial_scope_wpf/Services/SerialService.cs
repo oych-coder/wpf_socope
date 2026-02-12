@@ -1,4 +1,7 @@
 using System.IO.Ports;
+using System.Management;
+using serial_scope_wpf.Models;
+using serial_scope_wpf.Infrastructure.Logging;
 
 namespace serial_scope_wpf.Services
 {
@@ -11,12 +14,62 @@ namespace serial_scope_wpf.Services
         private readonly object _lock = new();
 
         public event EventHandler<byte[]>? DataReceived;
+        public event EventHandler<byte[]>? DataSent;
         public event EventHandler<bool>? ConnectionStatusChanged;
 
-        /// <summary>获取可用串口列表</summary>
-        public string[] GetAvailablePorts()
+        /// <summary>获取可用串口列表（包含描述信息）</summary>
+        public SerialPortInfo[] GetAvailablePorts()
         {
-            return SerialPort.GetPortNames();
+            var portNames = SerialPort.GetPortNames();
+            var portInfos = new List<SerialPortInfo>();
+
+            try
+            {
+                // 使用WMI获取串口详细信息
+                using var searcher = new ManagementObjectSearcher("SELECT * FROM Win32_PnPEntity WHERE Name LIKE '%(COM%'");
+                var portEntities = searcher.Get();
+
+                foreach (var portName in portNames)
+                {
+                    string description = portName; // 默认使用端口名
+
+                    // 查找对应的WMI实体
+                    foreach (ManagementObject entity in portEntities)
+                    {
+                        var name = entity["Name"]?.ToString();
+                        if (name != null && name.Contains($"({portName})"))
+                        {
+                            // 提取描述信息，如 "USB Serial Port (COM3)" -> "USB Serial Port"
+                            var desc = name.Replace($" ({portName})", "").Replace($"({portName})", "").Trim();
+                            if (!string.IsNullOrEmpty(desc))
+                            {
+                                description = $"{portName} - {desc}";
+                            }
+                            break;
+                        }
+                    }
+
+                    portInfos.Add(new SerialPortInfo
+                    {
+                        PortName = portName,
+                        DisplayName = description
+                    });
+                }
+            }
+            catch (Exception)
+            {
+                // 如果WMI查询失败，回退到简单端口名列表
+                foreach (var portName in portNames)
+                {
+                    portInfos.Add(new SerialPortInfo
+                    {
+                        PortName = portName,
+                        DisplayName = portName
+                    });
+                }
+            }
+
+            return portInfos.ToArray();
         }
 
         /// <summary>连接串口</summary>
@@ -24,25 +77,29 @@ namespace serial_scope_wpf.Services
         {
             try
             {
-                lock (_lock)
+                // 将串口连接操作移到后台线程，避免阻塞UI线程
+                return await Task.Run(() =>
                 {
-                    if (_serialPort != null)
+                    lock (_lock)
                     {
-                        _serialPort.Dispose();
+                        if (_serialPort != null)
+                        {
+                            _serialPort.Dispose();
+                        }
+
+                        _serialPort = new SerialPort(portName, baudRate, parity, dataBits, stopBits)
+                        {
+                            ReadTimeout = 1000,
+                            WriteTimeout = 1000
+                        };
+
+                        _serialPort.DataReceived += SerialPort_DataReceived;
+                        _serialPort.Open();
+
+                        ConnectionStatusChanged?.Invoke(this, true);
+                        return true;
                     }
-
-                    _serialPort = new SerialPort(portName, baudRate, parity, dataBits, stopBits)
-                    {
-                        ReadTimeout = 1000,
-                        WriteTimeout = 1000
-                    };
-
-                    _serialPort.DataReceived += SerialPort_DataReceived;
-                    _serialPort.Open();
-
-                    ConnectionStatusChanged?.Invoke(this, true);
-                    return true;
-                }
+                });
             }
             catch (Exception)
             {
@@ -55,19 +112,23 @@ namespace serial_scope_wpf.Services
         {
             try
             {
-                lock (_lock)
+                // 将串口断开操作移到后台线程，避免阻塞UI线程
+                return await Task.Run(() =>
                 {
-                    if (_serialPort != null)
+                    lock (_lock)
                     {
-                        _serialPort.DataReceived -= SerialPort_DataReceived;
-                        _serialPort.Close();
-                        _serialPort.Dispose();
-                        _serialPort = null;
+                        if (_serialPort != null)
+                        {
+                            _serialPort.DataReceived -= SerialPort_DataReceived;
+                            _serialPort.Close();
+                            _serialPort.Dispose();
+                            _serialPort = null;
 
-                        ConnectionStatusChanged?.Invoke(this, false);
+                            ConnectionStatusChanged?.Invoke(this, false);
+                        }
+                        return true;
                     }
-                    return true;
-                }
+                });
             }
             catch (Exception)
             {
@@ -80,17 +141,28 @@ namespace serial_scope_wpf.Services
         {
             try
             {
-                lock (_lock)
+                // 将串口写操作移到后台线程，避免阻塞UI线程
+                return await Task.Run(() =>
                 {
-                    if (_serialPort == null || !_serialPort.IsOpen)
-                        return false;
+                    lock (_lock)
+                    {
+                        if (_serialPort == null || !_serialPort.IsOpen)
+                        {
+                            AppLogger.Warn($"SerialService.SendDataAsync: Serial port not connected. Port: {_serialPort?.PortName ?? "null"}, IsOpen: {_serialPort?.IsOpen ?? false}");
+                            return false;
+                        }
 
-                    _serialPort.Write(data, 0, data.Length);
-                    return true;
-                }
+                        AppLogger.Info($"SerialService.SendDataAsync: Sending {data.Length} bytes: {BitConverter.ToString(data)}");
+                        _serialPort.Write(data, 0, data.Length);
+                        DataSent?.Invoke(this, data);
+                        AppLogger.Info($"SerialService.SendDataAsync: Successfully sent {data.Length} bytes");
+                        return true;
+                    }
+                });
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                AppLogger.Error($"SerialService.SendDataAsync: Failed to send data", ex);
                 return false;
             }
         }
@@ -136,6 +208,7 @@ namespace serial_scope_wpf.Services
                     {
                         var buffer = new byte[bytesToRead];
                         _serialPort.Read(buffer, 0, bytesToRead);
+                        AppLogger.Info($"SerialService.SerialPort_DataReceived: Read {buffer.Length} bytes: {BitConverter.ToString(buffer)}");
                         DataReceived?.Invoke(this, buffer);
                     }
                 }

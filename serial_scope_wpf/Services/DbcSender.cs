@@ -72,9 +72,9 @@ namespace serial_scope_wpf.Services
             {
                 cts.Cancel();
                 _periodicTasks.Remove(frameDef.Id);
-                return true;
+                return await Task.FromResult(true);
             }
-            return false;
+            return await Task.FromResult(false);
         }
 
         /// <summary>获取所有活跃的周期性发送任务</summary>

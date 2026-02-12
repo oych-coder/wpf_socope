@@ -7,6 +7,7 @@ using System.Windows.Threading;
 using serial_scope_wpf.Services;
 using serial_scope_wpf.Models;
 using serial_scope_wpf.ViewModels.Base;
+using serial_scope_wpf.Infrastructure.Logging;
 
 namespace serial_scope_wpf.ViewModels
 {
@@ -18,9 +19,10 @@ namespace serial_scope_wpf.ViewModels
     public sealed class MainViewModel : ObservableObject
     {
         // ── 串口配置（工具栏） ──
-        private string _selectedPort = "COM3";
+        private SerialPortInfo _selectedPort = new SerialPortInfo { PortName = "COM3", DisplayName = "COM3" };
         private string _selectedBaudRate = "115200";
         private bool _isConnected;
+        private string _connectedPortInfo = "未连接";
 
         // ── 状态栏 ──
         private string _connectionStatus = "未连接";
@@ -31,6 +33,8 @@ namespace serial_scope_wpf.ViewModels
         private double _bufferUsage;
         private string _dataRate = "0 KB/s";
         private string _runTime = "00:00:00";
+        private Brush _txIndicator = Brushes.Gray;
+        private Brush _rxIndicator = Brushes.Gray;
 
         // ── 布局模式 ──
         private string _layoutMode = "Cascade";
@@ -50,7 +54,7 @@ namespace serial_scope_wpf.ViewModels
         public ObservableCollection<SignalItemViewModel> Signals { get; } = new();
         public ObservableCollection<TraceEntryViewModel> TraceEntries { get; } = new();
         public ObservableCollection<ReplayFileViewModel> ReplayFiles { get; } = new();
-        public ObservableCollection<string> AvailablePorts { get; } = new() { "COM1", "COM3", "COM5", "COM8" };
+        public ObservableCollection<SerialPortInfo> AvailablePorts { get; } = new();
         public ObservableCollection<string> AvailableBaudRates { get; } = new() { "9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600" };
 
         // ── 子 ViewModel ──
@@ -79,7 +83,7 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand StartCommand { get; }
         public RelayCommand StopCommand { get; }
         public RelayCommand ResetCommand { get; }
-        public RelayCommand ConnectCommand { get; }
+        public AsyncRelayCommand ConnectCommand { get; }
         public RelayCommand SetLayoutCommand { get; }
         public RelayCommand OpenSettingsCommand { get; }
         /// <summary>显示指定面板命令（参数为 PanelId）</summary>
@@ -97,10 +101,15 @@ namespace serial_scope_wpf.ViewModels
             _protocolParser = new ProtocolParser();
             _mappingService = new SignalMappingService();
 
+            // 初始化串口列表和事件处理
+            RefreshAvailablePorts();
+            _serialService.ConnectionStatusChanged += OnConnectionStatusChanged;
+            // 注意：DataReceived和DataSent事件在连接成功时注册，断开时取消注册
+
             StartCommand = new RelayCommand(_ => { /* 阶段2实现 */ });
             StopCommand = new RelayCommand(_ => { /* 阶段2实现 */ });
             ResetCommand = new RelayCommand(_ => { /* 阶段2实现 */ });
-            ConnectCommand = new RelayCommand(_ => ToggleConnection());
+            ConnectCommand = new AsyncRelayCommand(async _ => await ToggleConnectionAsync());
             SetLayoutCommand = new RelayCommand(p => { if (p is string m) LayoutMode = m; });
             OpenSettingsCommand = new RelayCommand(_ => OpenSettings());
             ShowPanelCommand = new RelayCommand(p =>
@@ -119,7 +128,7 @@ namespace serial_scope_wpf.ViewModels
             // 将 PlotViewModel 一并传入 ReplayViewModel，使回放帧可以驱动 Plot 数据
             ReplayViewModel = new ReplayViewModel(ReplayFiles, TraceViewModel, PlotViewModel);
             DbcSendViewModel = new DbcSendViewModel();
-            RawSendViewModel = new RawSendViewModel();
+            RawSendViewModel = new RawSendViewModel(_serialService);
 
             // ── 初始化5个可停靠面板 ──
             PlotPanel = new DockPanelViewModel("Plot", "Plot", "\uE9D9") { Content = PlotViewModel };
@@ -145,9 +154,66 @@ namespace serial_scope_wpf.ViewModels
             _mockDataTimer.Tick += OnMockDataTimerTick;
         }
 
+        /// <summary>刷新可用串口列表</summary>
+        private void RefreshAvailablePorts()
+        {
+            // 保存当前选择的端口
+            var currentSelectedPort = SelectedPort?.PortName;
+
+            var ports = _serialService.GetAvailablePorts();
+
+            // 在UI线程上更新集合（如果有Application上下文的话）
+            if (System.Windows.Application.Current?.Dispatcher != null)
+            {
+                System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                {
+                    UpdateAvailablePorts(ports, currentSelectedPort);
+                });
+            }
+            else
+            {
+                // 在测试环境或非UI线程中直接更新
+                UpdateAvailablePorts(ports, currentSelectedPort);
+            }
+        }
+
+        /// <summary>更新可用串口列表</summary>
+        private void UpdateAvailablePorts(SerialPortInfo[] ports, string? currentSelectedPort)
+        {
+            AvailablePorts.Clear();
+            foreach (var port in ports)
+            {
+                AvailablePorts.Add(port);
+            }
+
+            // 如果没有可用串口，添加一些默认选项用于测试
+            if (AvailablePorts.Count == 0)
+            {
+                AvailablePorts.Add(new SerialPortInfo { PortName = "COM1", DisplayName = "COM1" });
+                AvailablePorts.Add(new SerialPortInfo { PortName = "COM2", DisplayName = "COM2" });
+                AvailablePorts.Add(new SerialPortInfo { PortName = "COM3", DisplayName = "COM3" });
+            }
+
+            // 尝试恢复之前选择的端口
+            if (!string.IsNullOrEmpty(currentSelectedPort))
+            {
+                var portToSelect = AvailablePorts.FirstOrDefault(p => p.PortName == currentSelectedPort);
+                if (portToSelect != null)
+                {
+                    SelectedPort = portToSelect;
+                }
+            }
+        }
+        private void OnConnectionStatusChanged(object? sender, bool isConnected)
+        {
+            IsConnected = isConnected;
+            // 连接状态变化时刷新串口列表（可能有新设备插入）
+            RefreshAvailablePorts();
+        }
+
         // ── 串口配置属性 ──
 
-        public string SelectedPort
+        public SerialPortInfo SelectedPort
         {
             get => _selectedPort;
             set => SetProperty(ref _selectedPort, value);
@@ -168,6 +234,7 @@ namespace serial_scope_wpf.ViewModels
                 {
                     ConnectionStatus = value ? "已连接" : "未连接";
                     ConnectionIndicator = value ? Brushes.Green : Brushes.Red;
+                    ConnectedPortInfo = value ? $"{SelectedPort.PortName}@{SelectedBaudRate}" : "未连接";
                 }
             }
         }
@@ -180,10 +247,28 @@ namespace serial_scope_wpf.ViewModels
             set => SetProperty(ref _connectionStatus, value);
         }
 
+        public string ConnectedPortInfo
+        {
+            get => _connectedPortInfo;
+            set => SetProperty(ref _connectedPortInfo, value);
+        }
+
         public Brush ConnectionIndicator
         {
             get => _connectionIndicator;
             set => SetProperty(ref _connectionIndicator, value);
+        }
+
+        public Brush TxIndicator
+        {
+            get => _txIndicator;
+            set => SetProperty(ref _txIndicator, value);
+        }
+
+        public Brush RxIndicator
+        {
+            get => _rxIndicator;
+            set => SetProperty(ref _rxIndicator, value);
         }
 
         public int RxCount
@@ -232,25 +317,32 @@ namespace serial_scope_wpf.ViewModels
 
         // ── 私有方法 ──
 
-        private void ToggleConnection()
+        private async Task ToggleConnectionAsync()
         {
             if (IsConnected)
             {
                 // 断开连接
-                _serialService.DisconnectAsync();
+                await _serialService.DisconnectAsync();
                 _serialService.DataReceived -= OnDataReceived;
-                IsConnected = false;
+                _serialService.DataSent -= OnDataSent;
+                // 连接状态由事件处理器更新
             }
             else
             {
                 // 连接
-                var port = SelectedPort;
+                var port = SelectedPort.PortName;
                 var baud = int.Parse(SelectedBaudRate);
-                var success = _serialService.ConnectAsync(port, baud).Result;
+                var success = await _serialService.ConnectAsync(port, baud);
                 if (success)
                 {
                     _serialService.DataReceived += OnDataReceived;
-                    IsConnected = true;
+                    _serialService.DataSent += OnDataSent;
+                    // 连接状态由事件处理器更新
+                }
+                else
+                {
+                    // 连接失败，可以在这里显示错误消息
+                    System.Diagnostics.Debug.WriteLine("串口连接失败");
                 }
             }
         }
@@ -260,33 +352,91 @@ namespace serial_scope_wpf.ViewModels
         /// </summary>
         private void OnDataReceived(object? sender, byte[] data)
         {
-            // 解析数据为 SerialFrame（类似 SerialLogParser 的逻辑）
-            var frame = ParseSerialFrame(data);
-            if (frame == null) return;
-
-            // 更新Plot时间为当前相对时间
-            PlotViewModel.CurrentTime = (DateTime.Now - _baseTime).TotalSeconds;
-
-            // 创建Trace条目
-            var traceEntry = new TraceEntry
+            try
             {
-                Index = ++_traceIndex,
-                TimeStamp = $"{(DateTime.Now - _baseTime).TotalSeconds:F3}",
-                Channel = "0",
-                FrameId = $"0x{frame.Cmd:X2}",
-                FrameName = $"CMD_{frame.Cmd:X2}", // 简化名称
-                Direction = "Rx",
-                Length = frame.Length.ToString(),
-                Data = BitConverter.ToString(frame.Data).Replace("-", " "),
-                CheckStatus = "OK",
-                RawData = frame.Data
-            };
+                AppLogger.Info($"MainViewModel.OnDataReceived: Processing {data.Length} bytes: {BitConverter.ToString(data)}");
 
-            var traceEntryVm = new TraceEntryViewModel(traceEntry);
-            TraceViewModel.AddTraceEntry(traceEntryVm);
+                // 接收指示器闪烁
+                System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                {
+                    RxIndicator = Brushes.Green;
+                    Task.Delay(100).ContinueWith(_ =>
+                    {
+                        System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                            RxIndicator = Brushes.Gray);
+                    });
+                });
 
-            // 解码信号并更新Plot
-            DecodeAndUpdateSignals(frame);
+                RxCount += data.Length;
+
+                // 更新RawSend显示区域（显示所有接收到的数据）
+                AppLogger.Info($"MainViewModel.OnDataReceived: RawSendViewModel is null: {RawSendViewModel == null}");
+                if (RawSendViewModel != null)
+                {
+                    AppLogger.Info($"MainViewModel.OnDataReceived: Calling RawSendViewModel.AddReceivedData");
+                    RawSendViewModel.AddReceivedData(data);
+                    AppLogger.Info($"MainViewModel.OnDataReceived: RawSendViewModel.AddReceivedData completed");
+                }
+                else
+                {
+                    AppLogger.Error($"MainViewModel.OnDataReceived: RawSendViewModel is null!");
+                }
+
+                // 解析数据为 SerialFrame（类似 SerialLogParser 的逻辑）
+                var frame = ParseSerialFrame(data);
+                if (frame == null) return;
+
+                // 更新Plot时间为当前相对时间
+                PlotViewModel.CurrentTime = (DateTime.Now - _baseTime).TotalSeconds;
+
+                // 创建Trace条目
+                var traceEntry = new TraceEntry
+                {
+                    Index = ++_traceIndex,
+                    TimeStamp = $"{(DateTime.Now - _baseTime).TotalSeconds:F3}",
+                    Channel = "0",
+                    FrameId = $"0x{frame.Cmd:X2}",
+                    FrameName = $"CMD_{frame.Cmd:X2}", // 简化名称
+                    Direction = "Rx",
+                    Length = frame.Length.ToString(),
+                    Data = BitConverter.ToString(frame.Data).Replace("-", " "),
+                    CheckStatus = "OK",
+                    RawData = frame.Data
+                };
+
+                var traceEntryVm = new TraceEntryViewModel(traceEntry);
+                TraceViewModel.AddTraceEntry(traceEntryVm);
+
+                // 解码信号并更新Plot
+                DecodeAndUpdateSignals(frame);
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error($"MainViewModel.OnDataReceived: Exception occurred", ex);
+            }
+        }
+
+        /// <summary>
+        /// 串口数据发送处理
+        /// </summary>
+        private void OnDataSent(object? sender, byte[] data)
+        {
+            // 发送指示器闪烁
+            System.Windows.Application.Current.Dispatcher.Invoke(() =>
+            {
+                TxIndicator = Brushes.Green;
+                Task.Delay(100).ContinueWith(_ =>
+                {
+                    System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                        TxIndicator = Brushes.Gray);
+                });
+            });
+
+            TxCount += data.Length;
+
+            // 更新RawSend显示区域（显示所有发送的数据）
+            AppLogger.Info($"MainViewModel.OnDataSent: Calling RawSendViewModel.AddSentData");
+            RawSendViewModel?.AddSentData(data);
         }
 
         /// <summary>

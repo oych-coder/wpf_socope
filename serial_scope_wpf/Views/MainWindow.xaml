@@ -19,9 +19,9 @@
                     <!-- 右侧：串口选择区域 -->
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,4">
                         <TextBlock Text="串口:" VerticalAlignment="Center" Margin="4,0" />
-                        <ComboBox Width="80" ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding SelectedPort}" />
+                        <ComboBox Width="120" Height="24" ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding SelectedPort}" DisplayMemberPath="DisplayName" />
                         <TextBlock Text="波特率:" VerticalAlignment="Center" Margin="8,0,4,0" />
-                        <ComboBox Width="90" ItemsSource="{Binding AvailableBaudRates}" SelectedItem="{Binding SelectedBaudRate}" />
+                        <ComboBox Width="90" Height="24" ItemsSource="{Binding AvailableBaudRates}" SelectedItem="{Binding SelectedBaudRate}" />
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE703;" ToolTip="连接/断开" Command="{Binding ConnectCommand}" Margin="6,0,0,0" />
                     </StackPanel>
 
@@ -62,18 +62,21 @@
                     <!-- 连接指示灯 8x8 -->
                     <Ellipse Width="8" Height="8" Fill="{Binding ConnectionIndicator}" Margin="4,0" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding ConnectionStatus}" VerticalAlignment="Center" FontSize="11" />
+                    <TextBlock Text="{Binding ConnectedPortInfo}" VerticalAlignment="Center" FontSize="11" Margin="8,0,0,0" />
                 </StackPanel>
             </StatusBarItem>
             <Separator />
             <StatusBarItem>
                 <TextBlock FontSize="11">
                     <Run Text="接收:" /><Run Text="{Binding RxCount, Mode=OneWay}" />
+                    <Ellipse Width="6" Height="6" Fill="{Binding RxIndicator}" Margin="4,0,0,0" VerticalAlignment="Center" />
                 </TextBlock>
             </StatusBarItem>
             <Separator />
             <StatusBarItem>
                 <TextBlock FontSize="11">
                     <Run Text="发送:" /><Run Text="{Binding TxCount, Mode=OneWay}" />
+                    <Ellipse Width="6" Height="6" Fill="{Binding TxIndicator}" Margin="4,0,0,0" VerticalAlignment="Center" />
                 </TextBlock>
             </StatusBarItem>
             <Separator />
