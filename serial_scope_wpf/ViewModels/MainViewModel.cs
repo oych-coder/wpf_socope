@@ -1,5 +1,6 @@
 using System;
 using System.Collections.ObjectModel;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
@@ -38,6 +39,9 @@ namespace serial_scope_wpf.ViewModels
 
         // ── 布局模式 ──
         private string _layoutMode = "DataControl";
+
+        // ── 配置文件路径 ──
+        private string _configFilePath = "未选择配置文件";
 
         // ── 模拟数据生成 ──
         private readonly DispatcherTimer _mockDataTimer;
@@ -85,6 +89,8 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand ShowPanelCommand { get; }
         /// <summary>显示所有面板</summary>
         public RelayCommand ShowAllPanelsCommand { get; }
+        /// <summary>选择配置文件</summary>
+        public RelayCommand SelectConfigFileCommand { get; }
 
         public MainViewModel()
         {
@@ -120,6 +126,7 @@ namespace serial_scope_wpf.ViewModels
                     ShowPanel(panelId);
             });
             ShowAllPanelsCommand = new RelayCommand(_ => ShowAllPanels());
+            SelectConfigFileCommand = new RelayCommand(_ => SelectConfigFile());
 
             LoadSignals();
             LoadTraceEntries();
@@ -313,6 +320,14 @@ namespace serial_scope_wpf.ViewModels
         {
             get => _layoutMode;
             set => SetProperty(ref _layoutMode, value);
+        }
+
+        // ── 配置文件 ──
+
+        public string ConfigFilePath
+        {
+            get => _configFilePath;
+            set => SetProperty(ref _configFilePath, value);
         }
 
         // ── 私有方法 ──
@@ -718,6 +733,75 @@ namespace serial_scope_wpf.ViewModels
             else
             {
                 return $"{value:F2}";
+            }
+        }
+
+        /// <summary>
+        /// 选择配置文件目录
+        /// </summary>
+        private async void SelectConfigFile()
+        {
+            try
+            {
+                // 使用文件选择对话框，让用户选择一个代表性配置文件，然后推断目录
+                var openFileDialog = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = "选择配置文件目录（选择任意配置文件）",
+                    Filter = "配置文件 (*.dbc;*.yaml;*.json)|*.dbc;*.yaml;*.json|DBC文件 (*.dbc)|*.dbc|协议文件 (*.yaml)|*.yaml|映射文件 (*.json)|*.json|所有文件 (*.*)|*.*",
+                    Multiselect = false,
+                    InitialDirectory = _externalFileManager.GetCurrentConfigDirectory()
+                };
+
+                if (openFileDialog.ShowDialog() == true)
+                {
+                    var selectedFile = openFileDialog.FileName;
+                    var selectedDirectory = Path.GetDirectoryName(selectedFile);
+
+                    if (!string.IsNullOrEmpty(selectedDirectory))
+                    {
+                        ConfigFilePath = selectedDirectory;
+                        AppLogger.Info($"用户选择了配置目录: {selectedDirectory}");
+
+                        // 设置新的配置目录
+                        _externalFileManager.SetConfigDirectory(selectedDirectory);
+
+                        // 重新加载所有配置文件
+                        var reloadResult = await _externalFileManager.ReloadAllFilesAsync();
+                        if (reloadResult)
+                        {
+                            AppLogger.Info("配置文件重新加载成功");
+
+                            // 通知用户重新加载成功
+                            System.Windows.MessageBox.Show(
+                                "配置文件已重新加载！",
+                                "配置更新",
+                                System.Windows.MessageBoxButton.OK,
+                                System.Windows.MessageBoxImage.Information);
+
+                            // 通知相关ViewModel重新加载数据
+                            SendReplayViewModel.ReloadDbcMessages();
+                            AppLogger.Info("已通知ViewModel重新加载数据");
+                        }
+                        else
+                        {
+                            AppLogger.Warn("配置文件重新加载失败");
+                            System.Windows.MessageBox.Show(
+                                "配置文件重新加载失败，请检查目录中是否有必要的配置文件。",
+                                "配置更新失败",
+                                System.Windows.MessageBoxButton.OK,
+                                System.Windows.MessageBoxImage.Warning);
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error("选择配置文件目录时发生错误", ex);
+                System.Windows.MessageBox.Show(
+                    $"选择配置文件目录时发生错误: {ex.Message}",
+                    "错误",
+                    System.Windows.MessageBoxButton.OK,
+                    System.Windows.MessageBoxImage.Error);
             }
         }
 

@@ -45,5 +45,11 @@ namespace serial_scope_wpf.ViewModels
 
         /// <summary>切换到回放Tab</summary>
         public void SwitchToReplay() => SelectedTabIndex = 2;
+
+        /// <summary>重新加载DBC消息</summary>
+        public void ReloadDbcMessages()
+        {
+            DbcSendViewModel.ReloadDbcMessages();
+        }
     }
 }

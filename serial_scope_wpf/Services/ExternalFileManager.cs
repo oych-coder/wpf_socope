@@ -10,7 +10,7 @@ using serial_scope_wpf.Infrastructure.Logging;
 namespace serial_scope_wpf.Services
 {
     /// <summary>
-    /// 外部文件管理�?- 管理DBC、协议定义、信号映射等外部配置文件
+    /// 外部文件管理器 - 管理DBC、协议定义、信号映射等外部配置文件
     /// </summary>
     public class ExternalFileManager
     {
@@ -19,6 +19,7 @@ namespace serial_scope_wpf.Services
         private string _protocolFilePath = string.Empty;
         private string _signalMappingFilePath = string.Empty;
         private string _logDirectory = string.Empty;
+        private string _configDirectory = string.Empty; // 当前配置目录
 
         private readonly IDbcParser _dbcParser;
         private readonly IProtocolParser _protocolParser;
@@ -34,23 +35,86 @@ namespace serial_scope_wpf.Services
         }
 
         /// <summary>
-        /// 初始化文件路�?
+        /// 初始化文件路径
         /// </summary>
         private void InitializeFilePaths()
         {
-            // 从配置中读取外部文件路径，如果没有配置则使用默认路径
-            var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            // 如果没有设置配置目录，使用默认路径
+            if (string.IsNullOrEmpty(_configDirectory))
+            {
+                var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                _configDirectory = Path.Combine(baseDir, "External");
+            }
 
-            _dbcFilePath = Path.Combine(baseDir, "External", "protocol.dbc");
-            _protocolFilePath = Path.Combine(baseDir, "External", "protocol.yaml");
-            _signalMappingFilePath = Path.Combine(baseDir, "External", "signal_mappings.json");
-            _logDirectory = Path.Combine(baseDir, "External", "Logs");
+            // 智能发现配置文件
+            DiscoverConfigFiles();
 
             AppLogger.Info($"ExternalFileManager initialized:");
+            AppLogger.Info($"  Config Directory: {_configDirectory}");
             AppLogger.Info($"  DBC File: {_dbcFilePath}");
             AppLogger.Info($"  Protocol File: {_protocolFilePath}");
             AppLogger.Info($"  Signal Mapping File: {_signalMappingFilePath}");
             AppLogger.Info($"  Log Directory: {_logDirectory}");
+        }
+
+        /// <summary>
+        /// 智能发现配置文件
+        /// </summary>
+        private void DiscoverConfigFiles()
+        {
+            try
+            {
+                // 1. 寻找DBC文件
+                var dbcFiles = Directory.GetFiles(_configDirectory, "*.dbc");
+                _dbcFilePath = dbcFiles.Length > 0 ? dbcFiles[0] : Path.Combine(_configDirectory, "protocol.dbc");
+
+                // 2. 寻找协议文件 (yaml)
+                var yamlFiles = Directory.GetFiles(_configDirectory, "*.yaml");
+                if (yamlFiles.Length > 0)
+                {
+                    _protocolFilePath = yamlFiles[0];
+                }
+                else
+                {
+                    // 尝试查找protocol.yaml
+                    var defaultProtocolPath = Path.Combine(_configDirectory, "protocol.yaml");
+                    _protocolFilePath = File.Exists(defaultProtocolPath) ? defaultProtocolPath : string.Empty;
+                }
+
+                // 3. 寻找信号映射文件 (json)
+                var jsonFiles = Directory.GetFiles(_configDirectory, "*.json");
+                if (jsonFiles.Length > 0)
+                {
+                    _signalMappingFilePath = jsonFiles[0];
+                }
+                else
+                {
+                    // 尝试查找signal_mappings.json
+                    var defaultMappingPath = Path.Combine(_configDirectory, "signal_mappings.json");
+                    _signalMappingFilePath = File.Exists(defaultMappingPath) ? defaultMappingPath : string.Empty;
+                }
+
+                // 4. 设置日志目录
+                _logDirectory = Path.Combine(_configDirectory, "Logs");
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error($"Failed to discover config files in {_configDirectory}", ex);
+                // 发生错误时使用默认路径
+                FallbackToDefaultPaths();
+            }
+        }
+
+        /// <summary>
+        /// 回退到默认路径
+        /// </summary>
+        private void FallbackToDefaultPaths()
+        {
+            var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            _dbcFilePath = Path.Combine(baseDir, "External", "protocol.dbc");
+            _protocolFilePath = Path.Combine(baseDir, "External", "protocol.yaml");
+            _signalMappingFilePath = Path.Combine(baseDir, "External", "signal_mappings.json");
+            _logDirectory = Path.Combine(baseDir, "External", "Logs");
         }
 
         /// <summary>
@@ -301,6 +365,79 @@ namespace serial_scope_wpf.Services
             {
                 AppLogger.Error("Failed to check external files", ex);
             }
+        }
+
+        /// <summary>
+        /// 设置配置目录
+        /// </summary>
+        public void SetConfigDirectory(string directoryPath)
+        {
+            if (string.IsNullOrEmpty(directoryPath) || !Directory.Exists(directoryPath))
+            {
+                AppLogger.Error($"Invalid config directory: {directoryPath}");
+                return;
+            }
+
+            _configDirectory = directoryPath;
+            AppLogger.Info($"Config directory set to: {_configDirectory}");
+
+            // 重新发现配置文件
+            DiscoverConfigFiles();
+        }
+
+        /// <summary>
+        /// 重新加载所有文件
+        /// </summary>
+        public async Task<bool> ReloadAllFilesAsync()
+        {
+            try
+            {
+                AppLogger.Info("开始重新加载所有外部文件...");
+
+                // 清除已加载的数据
+                _loadedFrames?.Clear();
+                AppLogger.Info("已清除旧的加载数据");
+
+                // 重新加载所有文件
+                var result = await LoadAllFilesAsync();
+                if (result)
+                {
+                    var frameCount = _loadedFrames?.Count ?? 0;
+                    AppLogger.Info($"成功重新加载所有外部文件，共加载 {frameCount} 个DBC帧");
+                }
+                else
+                {
+                    AppLogger.Warn("某些文件重新加载失败");
+                }
+
+                return result;
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error("Failed to reload external files", ex);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 获取当前配置目录
+        /// </summary>
+        public string GetCurrentConfigDirectory()
+        {
+            return _configDirectory;
+        }
+
+        /// <summary>
+        /// 获取配置状态信息
+        /// </summary>
+        public (bool DbcExists, bool ProtocolExists, bool MappingExists, bool LogsDirExists) GetConfigStatus()
+        {
+            return (
+                File.Exists(_dbcFilePath),
+                File.Exists(_protocolFilePath),
+                File.Exists(_signalMappingFilePath),
+                Directory.Exists(_logDirectory)
+            );
         }
     }
 }

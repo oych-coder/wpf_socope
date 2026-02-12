@@ -45,6 +45,12 @@
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE7BC;" ToolTip="显示 Trace" Command="{Binding ShowPanelCommand}" CommandParameter="Trace" />
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE724;" ToolTip="显示 发送/回放" Command="{Binding ShowPanelCommand}" CommandParameter="SendReplay" />
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A9;" ToolTip="显示所有面板" Command="{Binding ShowAllPanelsCommand}" />
+                        <Separator />
+                        
+                        <!-- 配置文件选择 -->
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE8E5;" ToolTip="选择配置文件目录" Command="{Binding SelectConfigFileCommand}" />
+                        <TextBlock Text="{Binding ConfigFilePath}" VerticalAlignment="Center" Margin="4,0" FontSize="11" MaxWidth="200" TextTrimming="CharacterEllipsis" />
+                        
                     </ToolBar>
                 </DockPanel>
             </Border>

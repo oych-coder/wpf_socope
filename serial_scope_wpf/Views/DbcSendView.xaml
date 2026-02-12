@@ -11,8 +11,8 @@
         </Grid.RowDefinitions>
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition MinWidth="200" />
-                <ColumnDefinition MinWidth="400" />
+                <ColumnDefinition Width="300" />
+                <ColumnDefinition />
             </Grid.ColumnDefinitions>
 
             <Border Grid.Column="0" Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">

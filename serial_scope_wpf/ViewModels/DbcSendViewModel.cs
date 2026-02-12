@@ -3,6 +3,7 @@ using serial_scope_wpf.Models;
 using serial_scope_wpf.ViewModels.Base;
 using serial_scope_wpf.Services;
 using System.Timers;
+using serial_scope_wpf.Infrastructure.Logging;
 
 namespace serial_scope_wpf.ViewModels
 {
@@ -65,25 +66,67 @@ namespace serial_scope_wpf.ViewModels
             StopCyclicCommand = new RelayCommand(_ => StopCyclic());
             AddSendFrameCommand = new RelayCommand(AddSendFrame);
 
-            AddSendFrameCommand = new RelayCommand(AddSendFrame);
+            // 加载DBC消息数据
+            LoadDbcMessages();
+        }
 
-            // Mock 数据
-            DbcMessages.Add(new DbcMessageViewModel(new DbcMessage { Name = "BL_Body", IdHex = "0x318", Dlc = "8"}));
+        /// <summary>
+        /// 重新加载DBC消息数据
+        /// </summary>
+        public void ReloadDbcMessages()
+        {
+            AppLogger.Info("重新加载DBC消息数据...");
+            LoadDbcMessages();
+            AppLogger.Info("DBC消息数据重新加载完成");
+        }
 
-            SendFrames.Add(new DbcSendFrameViewModel(new DbcSendFrame
+        /// <summary>
+        /// 从加载的DBC文件中加载消息列表
+        /// </summary>
+        private void LoadDbcMessages()
+        {
+            try
             {
-                IsSelected = true,
-                MessageName = "BL_BLE_BLECo...",
-                IdHex = "0000001F",
-                CanType = "CAN",
-                SendCount = "1",
-                PeriodMs = "1000",
-                Status = "无",
-                SentCount = "0",
-                Dlc = "64",
-                B1 = "00", B2 = "00", B3 = "00", B4 = "00",
-                B5 = "00", B6 = "00", B7 = "00", B8 = "00",
-            }));
+                AppLogger.Info("开始加载DBC消息数据...");
+                var loadedFrames = _externalFileManager.GetLoadedFrames();
+                
+                if (loadedFrames == null)
+                {
+                    AppLogger.Warn("ExternalFileManager.GetLoadedFrames() 返回 null");
+                    return;
+                }
+                
+                if (loadedFrames.Count == 0)
+                {
+                    AppLogger.Warn("ExternalFileManager.GetLoadedFrames() 返回空集合");
+                    return;
+                }
+
+                AppLogger.Info($"找到 {loadedFrames.Count} 个DBC帧，开始转换为消息...");
+                DbcMessages.Clear();
+
+                foreach (var frameEntry in loadedFrames)
+                {
+                    var frameDef = frameEntry.Value;
+                    AppLogger.Info($"处理DBC帧: {frameDef.Name}, ID: 0x{frameDef.Id:X}, DLC: {frameDef.Dlc}");
+                    
+                    var dbcMessage = new DbcMessage
+                    {
+                        Name = frameDef.Name,
+                        IdHex = $"0x{frameDef.Id:X}",
+                        Dlc = frameDef.Dlc.ToString()
+                    };
+
+                    DbcMessages.Add(new DbcMessageViewModel(dbcMessage));
+                    AppLogger.Info($"添加DBC消息: {dbcMessage.Name}");
+                }
+
+                AppLogger.Info($"DBC消息加载完成，共加载 {DbcMessages.Count} 个消息");
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error("加载DBC消息时发生错误", ex);
+            }
         }
 
         /// <summary>
