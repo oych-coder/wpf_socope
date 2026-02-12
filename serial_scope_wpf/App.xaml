@@ -10,6 +10,7 @@
             <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
             <converters:EnumToCollectionConverter x:Key="EnumToCollectionConverter" />
             <converters:BooleanToInverseConverter x:Key="BooleanToInverseConverter" />
+            <converters:PercentageConverter x:Key="PercentageConverter" />
 
             <SolidColorBrush x:Key="BrushAppBackground" Color="#E9EDF2" />
             <SolidColorBrush x:Key="BrushPanelBackground" Color="#F6F7FA" />

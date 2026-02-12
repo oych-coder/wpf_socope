@@ -142,6 +142,7 @@ namespace serial_scope_wpf.Services
                 }
 
                 AppLogger.Info($"Successfully loaded {frames.Count} frames from DBC file");
+                await Task.CompletedTask; // 保持异步签名，消除警告
                 return true;
             }
             catch (Exception ex)
@@ -204,6 +205,7 @@ namespace serial_scope_wpf.Services
                 // 这里可以调用信号映射服务来加载JSON文件
 
                 AppLogger.Info("Successfully loaded signal mapping file");
+                await Task.CompletedTask; // 保持异步签名，消除警告
                 return true;
             }
             catch (Exception ex)
@@ -286,6 +288,8 @@ namespace serial_scope_wpf.Services
                 {
                     AppLogger.Info("All required external files are present.");
                 }
+
+                await Task.CompletedTask; // 保持异步签名，消除警告
             }
             catch (Exception ex)
             {
