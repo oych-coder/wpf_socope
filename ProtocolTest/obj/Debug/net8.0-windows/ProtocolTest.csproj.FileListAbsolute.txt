@@ -1,5 +1,0 @@
-D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\ProtocolTest\obj\Debug\net8.0-windows\ProtocolTest.csproj.AssemblyReference.cache
-D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\ProtocolTest\obj\Debug\net8.0-windows\ProtocolTest.GeneratedMSBuildEditorConfig.editorconfig
-D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\ProtocolTest\obj\Debug\net8.0-windows\ProtocolTest.AssemblyInfoInputs.cache
-D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\ProtocolTest\obj\Debug\net8.0-windows\ProtocolTest.AssemblyInfo.cs
-D:\Project\DIY_Project\02_serialOscilloscope\serial_scope\ProtocolTest\obj\Debug\net8.0-windows\ProtocolTest.csproj.CoreCompileInputs.cache
