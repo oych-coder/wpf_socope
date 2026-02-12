@@ -9,6 +9,8 @@ namespace serial_scope_wpf.Views
         public MainWindow()
         {
             InitializeComponent();
+            // 默认全屏启动
+            WindowState = WindowState.Maximized;
             var vm = new MainViewModel();
             DataContext = vm;
 
@@ -26,9 +28,7 @@ namespace serial_scope_wpf.Views
             {
                 "Plot" => new PlotView { DataContext = vm.PlotViewModel },
                 "Trace" => new TraceView { DataContext = vm.TraceViewModel },
-                "DbcSend" => new DbcSendView { DataContext = vm.DbcSendViewModel },
-                "RawSend" => new RawSendView { DataContext = vm.RawSendViewModel },
-                "Replay" => new ReplayView { DataContext = vm.ReplayViewModel },
+                "SendReplay" => new SendReplayView { DataContext = vm.SendReplayViewModel },
                 _ => new System.Windows.Controls.TextBlock { Text = $"未知面板: {panelId}" }
             };
         }

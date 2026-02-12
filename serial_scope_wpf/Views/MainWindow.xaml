@@ -37,14 +37,13 @@
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A1;" ToolTip="Tile H 左右平分" Command="{Binding SetLayoutCommand}" CommandParameter="TileH" />
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A0;" ToolTip="Tile V 上下平分" Command="{Binding SetLayoutCommand}" CommandParameter="TileV" />
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE740;" ToolTip="Maximize 最大化活动窗口" Command="{Binding SetLayoutCommand}" CommandParameter="Maximize" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE80A;" ToolTip="数据+控制 左数据右控制" Command="{Binding SetLayoutCommand}" CommandParameter="DataControl" />
                         <Separator />
 
                         <!-- 面板显示切换 -->
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE9D9;" ToolTip="显示 Plot" Command="{Binding ShowPanelCommand}" CommandParameter="Plot" />
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE7BC;" ToolTip="显示 Trace" Command="{Binding ShowPanelCommand}" CommandParameter="Trace" />
-                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE724;" ToolTip="显示 DBC发送" Command="{Binding ShowPanelCommand}" CommandParameter="DbcSend" />
-                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE8F3;" ToolTip="显示 普通发送" Command="{Binding ShowPanelCommand}" CommandParameter="RawSend" />
-                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE768;" ToolTip="显示 回放" Command="{Binding ShowPanelCommand}" CommandParameter="Replay" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE724;" ToolTip="显示 发送/回放" Command="{Binding ShowPanelCommand}" CommandParameter="SendReplay" />
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A9;" ToolTip="显示所有面板" Command="{Binding ShowAllPanelsCommand}" />
                     </ToolBar>
                 </DockPanel>

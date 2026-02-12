@@ -1,0 +1,49 @@
+using System.Collections.ObjectModel;
+using serial_scope_wpf.ViewModels.Base;
+using serial_scope_wpf.Services;
+
+namespace serial_scope_wpf.ViewModels
+{
+    /// <summary>
+    /// 发送/回放页面 ViewModel
+    /// 整合 DBC发送、普通发送、回放三个功能，通过Tab切换选择
+    /// </summary>
+    public sealed class SendReplayViewModel : ObservableObject
+    {
+        private int _selectedTabIndex;
+
+        // ── 子 ViewModel ──
+        public DbcSendViewModel DbcSendViewModel { get; }
+        public RawSendViewModel RawSendViewModel { get; }
+        public ReplayViewModel ReplayViewModel { get; }
+
+        /// <summary>当前选中的Tab索引 (0=DBC发送, 1=普通发送, 2=回放)</summary>
+        public int SelectedTabIndex
+        {
+            get => _selectedTabIndex;
+            set => SetProperty(ref _selectedTabIndex, value);
+        }
+
+        public SendReplayViewModel(
+            DbcSendViewModel dbcSendViewModel,
+            RawSendViewModel rawSendViewModel,
+            ReplayViewModel replayViewModel)
+        {
+            DbcSendViewModel = dbcSendViewModel ?? throw new ArgumentNullException(nameof(dbcSendViewModel));
+            RawSendViewModel = rawSendViewModel ?? throw new ArgumentNullException(nameof(rawSendViewModel));
+            ReplayViewModel = replayViewModel ?? throw new ArgumentNullException(nameof(replayViewModel));
+
+            // 默认选择DBC发送Tab
+            SelectedTabIndex = 0;
+        }
+
+        /// <summary>切换到DBC发送Tab</summary>
+        public void SwitchToDbcSend() => SelectedTabIndex = 0;
+
+        /// <summary>切换到普通发送Tab</summary>
+        public void SwitchToRawSend() => SelectedTabIndex = 1;
+
+        /// <summary>切换到回放Tab</summary>
+        public void SwitchToReplay() => SelectedTabIndex = 2;
+    }
+}

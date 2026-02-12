@@ -68,7 +68,7 @@ namespace serial_scope_wpf.ViewModels
             AddSendFrameCommand = new RelayCommand(AddSendFrame);
 
             // Mock 数据
-            DbcMessages.Add(new DbcMessageViewModel(new DbcMessage { Name = "BL_Body", IdHex = "0x318", Dlc = "8", Comment = "" }));
+            DbcMessages.Add(new DbcMessageViewModel(new DbcMessage { Name = "BL_Body", IdHex = "0x318", Dlc = "8"}));
 
             SendFrames.Add(new DbcSendFrameViewModel(new DbcSendFrame
             {

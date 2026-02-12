@@ -159,8 +159,8 @@ namespace serial_scope_wpf.Controls
                     IconGlyph = panelVm.Icon,
                     DataContext = panelVm,
                     Content = view,
-                    Width = 500,
-                    Height = 350
+                    Width = 600,
+                    Height = 400
                 };
 
                 // 点击子窗口激活
@@ -209,6 +209,9 @@ namespace serial_scope_wpf.Controls
                     break;
                 case "Maximize":
                     ArrangeMaximizeActive(visible);
+                    break;
+                case "DataControl":
+                    ArrangeDataControlLayout(visible);
                     break;
                 default:
                     ArrangeCascade(visible);
@@ -315,7 +318,61 @@ namespace serial_scope_wpf.Controls
             }
         }
 
-        /// <summary>容器大小变化时调整最大化和最小化窗口</summary>
+        /// <summary>DataControl：数据展示区(左) + 控制面板(右)布局</summary>
+        private void ArrangeDataControlLayout(List<MdiChildWindow> children)
+        {
+            double containerW = _canvas.ActualWidth;
+            double containerH = _canvas.ActualHeight;
+            if (containerW <= 0 || containerH <= 0 || children.Count != 3) return;
+
+            // 按面板ID排序：确保Plot, Trace, SendReplay的顺序
+            var ordered = children.OrderBy(c =>
+            {
+                var panelVm = c.DataContext as DockPanelViewModel;
+                return panelVm?.PanelId switch
+                {
+                    "Plot" => 0,
+                    "Trace" => 1,
+                    "SendReplay" => 2,
+                    _ => 3
+                };
+            }).ToList();
+
+            // 左半部分：Plot和Trace上下平分 (2/3宽度)
+            double leftWidth = containerW * (2.0 / 3.0);
+            double leftHeight = containerH * 0.5;
+
+            // Plot - 左上
+            if (ordered.Count > 0)
+            {
+                ordered[0].Width = leftWidth;
+                ordered[0].Height = leftHeight;
+                Canvas.SetLeft(ordered[0], 0);
+                Canvas.SetTop(ordered[0], 0);
+                Panel.SetZIndex(ordered[0], 0);
+            }
+
+            // Trace - 左下
+            if (ordered.Count > 1)
+            {
+                ordered[1].Width = leftWidth;
+                ordered[1].Height = leftHeight;
+                Canvas.SetLeft(ordered[1], 0);
+                Canvas.SetTop(ordered[1], leftHeight);
+                Panel.SetZIndex(ordered[1], 1);
+            }
+
+            // 右半部分：SendReplay占满右边 (1/3宽度)
+            double rightWidth = containerW * (1.0 / 3.0);
+            if (ordered.Count > 2)
+            {
+                ordered[2].Width = rightWidth;
+                ordered[2].Height = containerH;
+                Canvas.SetLeft(ordered[2], leftWidth);
+                Canvas.SetTop(ordered[2], 0);
+                Panel.SetZIndex(ordered[2], 2);
+            }
+        }
         private void OnContainerSizeChanged()
         {
             foreach (var child in _childWindows.Values)

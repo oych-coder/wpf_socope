@@ -37,7 +37,7 @@ namespace serial_scope_wpf.ViewModels
         private Brush _rxIndicator = Brushes.Gray;
 
         // ── 布局模式 ──
-        private string _layoutMode = "Cascade";
+        private string _layoutMode = "DataControl";
 
         // ── 模拟数据生成 ──
         private readonly DispatcherTimer _mockDataTimer;
@@ -63,9 +63,7 @@ namespace serial_scope_wpf.ViewModels
         // ── 子 ViewModel ──
         public PlotViewModel PlotViewModel { get; }
         public TraceViewModel TraceViewModel { get; }
-        public ReplayViewModel ReplayViewModel { get; }
-        public DbcSendViewModel DbcSendViewModel { get; }
-        public RawSendViewModel RawSendViewModel { get; }
+        public SendReplayViewModel SendReplayViewModel { get; }
 
         // ── 面板管理 ──
         /// <summary>所有可停靠面板的集合</summary>
@@ -75,12 +73,8 @@ namespace serial_scope_wpf.ViewModels
         public DockPanelViewModel PlotPanel { get; }
         /// <summary>Trace 面板</summary>
         public DockPanelViewModel TracePanel { get; }
-        /// <summary>DBC 发送面板</summary>
-        public DockPanelViewModel DbcSendPanel { get; }
-        /// <summary>普通发送面板</summary>
-        public DockPanelViewModel RawSendPanel { get; }
-        /// <summary>回放面板</summary>
-        public DockPanelViewModel ReplayPanel { get; }
+        /// <summary>发送/回放面板</summary>
+        public DockPanelViewModel SendReplayPanel { get; }
 
         // ── 命令 ──
         public RelayCommand StartCommand { get; }
@@ -134,22 +128,19 @@ namespace serial_scope_wpf.ViewModels
             PlotViewModel = new PlotViewModel(Signals);
             TraceViewModel = new TraceViewModel(TraceEntries, _baseTime, _logFileService);
             // 将 PlotViewModel 一并传入 ReplayViewModel，使回放帧可以驱动 Plot 数据
-            ReplayViewModel = new ReplayViewModel(ReplayFiles, TraceViewModel, PlotViewModel);
-            DbcSendViewModel = new DbcSendViewModel(_serialService, _dbcSender, _externalFileManager);
-            RawSendViewModel = new RawSendViewModel(_serialService);
+            var replayViewModel = new ReplayViewModel(ReplayFiles, TraceViewModel, PlotViewModel);
+            var dbcSendViewModel = new DbcSendViewModel(_serialService, _dbcSender, _externalFileManager);
+            var rawSendViewModel = new RawSendViewModel(_serialService);
+            SendReplayViewModel = new SendReplayViewModel(dbcSendViewModel, rawSendViewModel, replayViewModel);
 
-            // ── 初始化5个可停靠面板 ──
+            // ── 初始化3个可停靠面板 ──
             PlotPanel = new DockPanelViewModel("Plot", "Plot", "\uE9D9") { Content = PlotViewModel };
             TracePanel = new DockPanelViewModel("Trace", "Trace", "\uE7BC") { Content = TraceViewModel };
-            DbcSendPanel = new DockPanelViewModel("DbcSend", "DBC发送", "\uE724") { Content = DbcSendViewModel };
-            RawSendPanel = new DockPanelViewModel("RawSend", "普通发送", "\uE8F3") { Content = RawSendViewModel };
-            ReplayPanel = new DockPanelViewModel("Replay", "回放", "\uE768") { Content = ReplayViewModel };
+            SendReplayPanel = new DockPanelViewModel("SendReplay", "发送/回放", "\uE724") { Content = SendReplayViewModel };
 
             DockPanels.Add(PlotPanel);
             DockPanels.Add(TracePanel);
-            DockPanels.Add(DbcSendPanel);
-            DockPanels.Add(RawSendPanel);
-            DockPanels.Add(ReplayPanel);
+            DockPanels.Add(SendReplayPanel);
 
             ApplySignalPalette();
 
@@ -384,16 +375,16 @@ namespace serial_scope_wpf.ViewModels
                 RxCount += data.Length;
 
                 // 更新RawSend显示区域（显示所有接收到的数据）
-                AppLogger.Info($"MainViewModel.OnDataReceived: RawSendViewModel is null: {RawSendViewModel == null}");
-                if (RawSendViewModel != null)
+                AppLogger.Info($"MainViewModel.OnDataReceived: SendReplayViewModel.RawSendViewModel is null: {SendReplayViewModel.RawSendViewModel == null}");
+                if (SendReplayViewModel.RawSendViewModel != null)
                 {
-                    AppLogger.Info($"MainViewModel.OnDataReceived: Calling RawSendViewModel.AddReceivedData");
-                    RawSendViewModel.AddReceivedData(data);
-                    AppLogger.Info($"MainViewModel.OnDataReceived: RawSendViewModel.AddReceivedData completed");
+                    AppLogger.Info($"MainViewModel.OnDataReceived: Calling SendReplayViewModel.RawSendViewModel.AddReceivedData");
+                    SendReplayViewModel.RawSendViewModel.AddReceivedData(data);
+                    AppLogger.Info($"MainViewModel.OnDataReceived: SendReplayViewModel.RawSendViewModel.AddReceivedData completed");
                 }
                 else
                 {
-                    AppLogger.Error($"MainViewModel.OnDataReceived: RawSendViewModel is null!");
+                    AppLogger.Error($"MainViewModel.OnDataReceived: SendReplayViewModel.RawSendViewModel is null!");
                 }
 
                 // 解析数据为 SerialFrame（类似 SerialLogParser 的逻辑）
@@ -449,8 +440,8 @@ namespace serial_scope_wpf.ViewModels
             TxCount += data.Length;
 
             // 更新RawSend显示区域（显示所有发送的数据）
-            AppLogger.Info($"MainViewModel.OnDataSent: Calling RawSendViewModel.AddSentData");
-            RawSendViewModel?.AddSentData(data);
+            AppLogger.Info($"MainViewModel.OnDataSent: Calling SendReplayViewModel.RawSendViewModel.AddSentData");
+            SendReplayViewModel.RawSendViewModel?.AddSentData(data);
         }
 
         /// <summary>
