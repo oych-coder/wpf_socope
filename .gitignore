@@ -1,0 +1,55 @@
+# .NET Core
+bin/
+obj/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.tmp
+*.log
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Linux
+*~
+
+# JetBrains Rider
+.idea/
+
+# VS Code
+.vscode/settings.json
+*.code-workspace
+
+# NuGet
+packages/
+*.nupkg
+.nuget/
+
+# Build results
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+*.exe
+*.dll
+*.pdb
+
+# Test results
+TestResults/
+*.trx
+
+# User-specific files
+*.user
+*.suo
+
+# Project-specific
+# Add any project-specific ignore patterns here
