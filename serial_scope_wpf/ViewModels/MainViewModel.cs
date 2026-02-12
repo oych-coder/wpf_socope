@@ -50,6 +50,8 @@ namespace serial_scope_wpf.ViewModels
         private readonly IProtocolParser _protocolParser;
         private readonly SignalMappingService _mappingService;
         private readonly ExternalFileManager _externalFileManager;
+        private readonly IDbcSender _dbcSender;
+        private readonly ILogFileService _logFileService;
 
         // ── 集合 ──
         public ObservableCollection<SignalItemViewModel> Signals { get; } = new();
@@ -99,6 +101,8 @@ namespace serial_scope_wpf.ViewModels
             _serialService = new SerialService();
             _protocolParser = new ProtocolParser();
             _mappingService = new SignalMappingService();
+            _dbcSender = new DbcSender(_serialService);
+            _logFileService = new LogFileService();
 
             // 初始化外部文件管理器
             _externalFileManager = new ExternalFileManager(new DbcParser(), _protocolParser);
@@ -128,10 +132,10 @@ namespace serial_scope_wpf.ViewModels
             LoadReplayFiles();
 
             PlotViewModel = new PlotViewModel(Signals);
-            TraceViewModel = new TraceViewModel(TraceEntries, _baseTime);
+            TraceViewModel = new TraceViewModel(TraceEntries, _baseTime, _logFileService);
             // 将 PlotViewModel 一并传入 ReplayViewModel，使回放帧可以驱动 Plot 数据
             ReplayViewModel = new ReplayViewModel(ReplayFiles, TraceViewModel, PlotViewModel);
-            DbcSendViewModel = new DbcSendViewModel();
+            DbcSendViewModel = new DbcSendViewModel(_serialService, _dbcSender, _externalFileManager);
             RawSendViewModel = new RawSendViewModel(_serialService);
 
             // ── 初始化5个可停靠面板 ──

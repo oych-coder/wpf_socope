@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Windows.Threading;
 using serial_scope_wpf.ViewModels.Base;
+using serial_scope_wpf.Services;
+using serial_scope_wpf.Models;
 
 namespace serial_scope_wpf.ViewModels
 {
@@ -18,6 +20,7 @@ namespace serial_scope_wpf.ViewModels
     /// Trace 页面 ViewModel
     /// 管理帧列表显示，提供清空/暂停/自动滚动命令占位
     /// 新增高亮变化效果支持
+    /// 新增日志保存功能
     /// </summary>
     public sealed class TraceViewModel : ObservableObject
     {
@@ -27,6 +30,7 @@ namespace serial_scope_wpf.ViewModels
         private readonly DispatcherTimer _highlightFadeTimer;
         private readonly Dictionary<string, byte[]> _lastFrameData; // 按帧ID存储上次数据
         private DateTime _baseTime; // 系统时间基准时间
+        private readonly ILogFileService _logFileService;
 
         // ── 智能滚动状态 ──
         private bool _userHasScrolled = false;  // 用户是否手动滚动过
@@ -81,21 +85,24 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand TogglePauseCommand { get; }
         public RelayCommand ToggleTimeDisplayModeCommand { get; }
         public RelayCommand ScrollToEndCommand { get; }
+        public AsyncRelayCommand SaveTraceLogCommand { get; }
 
         // ── 控件操作委托（由 TraceView.xaml.cs 注入，实现 MVVM 与控件方法的桥接） ──
         /// <summary>滚动到最新条目的委托</summary>
         public Action? ScrollToEndAction { get; set; }
 
-        public TraceViewModel(ObservableCollection<TraceEntryViewModel> traceEntries, DateTime baseTime)
+        public TraceViewModel(ObservableCollection<TraceEntryViewModel> traceEntries, DateTime baseTime, ILogFileService logFileService)
         {
             TraceEntries = traceEntries;
             _lastFrameData = new Dictionary<string, byte[]>();
             _baseTime = baseTime;
+            _logFileService = logFileService ?? throw new ArgumentNullException(nameof(logFileService));
 
             ClearCommand = new RelayCommand(_ => ClearTrace());
             TogglePauseCommand = new RelayCommand(_ => IsPaused = !IsPaused);
             ToggleTimeDisplayModeCommand = new RelayCommand(_ => ToggleTimeDisplayFormat());
             ScrollToEndCommand = new RelayCommand(_ => ScrollToEnd());
+            SaveTraceLogCommand = new AsyncRelayCommand(async _ => await SaveTraceLogAsync());
 
             // 高亮褪色定时器（每100ms更新一次）
             _highlightFadeTimer = new DispatcherTimer
@@ -191,6 +198,55 @@ namespace serial_scope_wpf.ViewModels
             foreach (var entry in TraceEntries)
             {
                 entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
+            }
+        }
+
+        /// <summary>保存Trace日志到文件</summary>
+        private async Task SaveTraceLogAsync()
+        {
+            try
+            {
+                // 获取默认日志文件路径
+                var filePath = _logFileService.GetDefaultLogFilePath();
+
+                // 转换TraceEntryViewModel为TraceEntry
+                var traceRecords = TraceEntries.Select(vm => new TraceEntry
+                {
+                    Index = vm.Index,
+                    TimeStamp = vm.TimeStamp,
+                    Channel = vm.Channel,
+                    FrameId = vm.FrameId,
+                    FrameName = "", // 可以后续扩展
+                    Direction = vm.Direction,
+                    Length = vm.Length,
+                    Data = vm.Data,
+                    CheckStatus = vm.CheckStatus,
+                    RawData = vm.RawData,
+                    LastRawData = vm.LastRawData,
+                    HighlightMask = vm.HighlightMask,
+                    HighlightOpacity = vm.HighlightOpacity,
+                    HighlightStartTime = DateTime.Now
+                });
+
+                // 保存到文件
+                var success = await _logFileService.SaveTraceRecordsAsync(filePath, traceRecords);
+
+                if (success)
+                {
+                    // 可以在这里显示保存成功的消息
+                    System.Windows.MessageBox.Show($"Trace日志已保存到：{filePath}", "保存成功", 
+                        System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+                }
+                else
+                {
+                    System.Windows.MessageBox.Show("保存Trace日志失败", "保存失败", 
+                        System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show($"保存Trace日志时发生错误：{ex.Message}", "保存错误", 
+                    System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
             }
         }
 

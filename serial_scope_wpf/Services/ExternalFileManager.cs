@@ -22,6 +22,9 @@ namespace serial_scope_wpf.Services
 
         private readonly IDbcParser _dbcParser;
         private readonly IProtocolParser _protocolParser;
+        
+        // 已加载的数据
+        private Dictionary<string, FrameDefinition>? _loadedFrames;
 
         public ExternalFileManager(IDbcParser dbcParser, IProtocolParser protocolParser)
         {
@@ -141,6 +144,9 @@ namespace serial_scope_wpf.Services
                     return false;
                 }
 
+                // 存储解析后的帧数据
+                _loadedFrames = frames;
+
                 AppLogger.Info($"Successfully loaded {frames.Count} frames from DBC file");
                 await Task.CompletedTask; // 保持异步签名，消除警告
                 return true;
@@ -231,9 +237,9 @@ namespace serial_scope_wpf.Services
         public string GetSignalMappingFilePath() => _signalMappingFilePath;
 
         /// <summary>
-        /// 获取日志目录
+        /// 获取已加载的DBC帧定义
         /// </summary>
-        public string GetLogDirectory() => _logDirectory;
+        public Dictionary<string, FrameDefinition>? GetLoadedFrames() => _loadedFrames;
 
         /// <summary>
         /// 获取所有测试日志文�?
