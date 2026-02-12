@@ -17,7 +17,7 @@
         <Border Grid.Column="0" Background="{StaticResource BrushPanelBackground}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0">
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Text="信号列表" FontWeight="SemiBold" Margin="10,8" />
-                <ListView Margin="6" ItemsSource="{Binding Signals}" BorderThickness="0" SelectionMode="Single" FontSize="11">
+                <ListView x:Name="SignalListView" Margin="6" ItemsSource="{Binding Signals}" BorderThickness="0" SelectionMode="Single" FontSize="11">
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem">
                             <Setter Property="Padding" Value="2" />
@@ -244,6 +244,7 @@
             <!-- 波形显示区域 -->
             <Border Grid.Row="1" Margin="0,6,6,0" Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
                 <controls:MultiChannelPlotControl x:Name="PlotControl"
+                    CurrentTime="{Binding CurrentTime}"
                     ShowGrid="{Binding ShowGrid}"
                     IsUpdating="{Binding IsUpdating}"
                     ShowDataPoints="{Binding ShowDataPoints}"

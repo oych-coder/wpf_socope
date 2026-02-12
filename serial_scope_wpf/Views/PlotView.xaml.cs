@@ -19,14 +19,8 @@ namespace serial_scope_wpf.Views
 
         private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
         {
-            string log = $"[PlotView] OnDataContextChanged called at {DateTime.Now:HH:mm:ss.fff}\n";
-            log += $"[PlotView] OldValue: {e.OldValue}, NewValue: {e.NewValue}\n";
-            System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
-
             if (e.NewValue is PlotViewModel vm)
             {
-                log = $"[PlotView] Setting up delegates for PlotViewModel\n";
-                System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
                 // 注入控件操作委托，实现 ViewModel → Control 的方法调用桥接
                 vm.ScrollToStartAction = () => PlotControl.ScrollToStart();
                 vm.ScrollLeftAction = () => PlotControl.ScrollLeft();
@@ -49,17 +43,20 @@ namespace serial_scope_wpf.Views
                 };
 
                 // 注入光标居中委托
-                vm.CenterCursorAction = () => 
+                vm.CenterCursorAction = () => PlotControl.CenterCursorInView();
+                vm.CenterDiffCursorsAction = () => PlotControl.CenterDiffCursorsInView();
+
+                // 监听信号列表变化，自动滚动到新添加的信号
+                vm.Signals.CollectionChanged += (s, args) =>
                 {
-                    string log = $"[PlotView] CenterCursorAction invoked at {DateTime.Now:HH:mm:ss.fff}\n";
-                    System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
-                    PlotControl.CenterCursorInView();
-                };
-                vm.CenterDiffCursorsAction = () => 
-                {
-                    string log = $"[PlotView] CenterDiffCursorsAction invoked at {DateTime.Now:HH:mm:ss.fff}\n";
-                    System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
-                    PlotControl.CenterDiffCursorsInView();
+                    if (args.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add && args.NewItems != null)
+                    {
+                        // 延迟执行，确保UI已更新
+                        Dispatcher.InvokeAsync(() =>
+                        {
+                            SignalListView.ScrollIntoView(args.NewItems[args.NewItems.Count - 1]);
+                        }, System.Windows.Threading.DispatcherPriority.Background);
+                    }
                 };
             }
         }

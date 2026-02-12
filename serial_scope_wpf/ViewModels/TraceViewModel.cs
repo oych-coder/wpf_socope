@@ -10,7 +10,8 @@ namespace serial_scope_wpf.ViewModels
     public enum TimeFormat
     {
         Relative,   // 相对时间：秒.毫秒，如73.142
-        System      // 系统时间：时分秒毫秒，如16:17:31.568
+        System,     // 系统时间：时分秒毫秒，如16:17:31.568
+        Absolute    // 绝对时间：年月日时分秒毫秒，如2024-01-01 16:17:31.568
     }
 
     /// <summary>
@@ -25,7 +26,7 @@ namespace serial_scope_wpf.ViewModels
         private TimeFormat _timeDisplayFormat = TimeFormat.Relative;
         private readonly DispatcherTimer _highlightFadeTimer;
         private readonly Dictionary<string, byte[]> _lastFrameData; // 按帧ID存储上次数据
-        private readonly DateTime _baseTime; // 系统时间基准时间
+        private DateTime _baseTime; // 系统时间基准时间
 
         // ── 智能滚动状态 ──
         private bool _userHasScrolled = false;  // 用户是否手动滚动过
@@ -145,9 +146,13 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>切换时间显示格式</summary>
         private void ToggleTimeDisplayFormat()
         {
-            TimeDisplayFormat = TimeDisplayFormat == TimeFormat.Relative 
-                ? TimeFormat.System 
-                : TimeFormat.Relative;
+            TimeDisplayFormat = TimeDisplayFormat switch
+            {
+                TimeFormat.Relative => TimeFormat.System,
+                TimeFormat.System => TimeFormat.Absolute,
+                TimeFormat.Absolute => TimeFormat.Relative,
+                _ => TimeFormat.Relative
+            };
         }
 
         /// <summary>滚动到底部（重置智能滚动状态）</summary>
@@ -159,8 +164,15 @@ namespace serial_scope_wpf.ViewModels
             IsNearBottom = true;
         }
 
+        /// <summary>更新基准时间（用于回放模式）</summary>
+        public void UpdateBaseTime(DateTime newBaseTime)
+        {
+            _baseTime = newBaseTime;
+            UpdateAllTimeDisplays();
+        }
+
         /// <summary>更新所有条目的时间显示</summary>
-        private void UpdateAllTimeDisplays()
+        public void UpdateAllTimeDisplays()
         {
             foreach (var entry in TraceEntries)
             {

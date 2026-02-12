@@ -134,7 +134,7 @@ namespace serial_scope_wpf.ViewModels
             {
                 _displayTime = _model.TimeStamp; // 相对时间格式
             }
-            else // TimeFormat.System
+            else if (format == TimeFormat.System)
             {
                 // 将相对时间转换为系统时间格式
                 if (double.TryParse(_model.TimeStamp, out double relativeSeconds))
@@ -142,6 +142,20 @@ namespace serial_scope_wpf.ViewModels
                     // 使用基准时间加上相对秒数
                     DateTime systemTime = baseTime.AddSeconds(relativeSeconds);
                     _displayTime = systemTime.ToString("HH:mm:ss.fff");
+                }
+                else
+                {
+                    _displayTime = _model.TimeStamp; // 解析失败时保持原样
+                }
+            }
+            else // TimeFormat.Absolute
+            {
+                // 将相对时间转换为绝对时间格式
+                if (double.TryParse(_model.TimeStamp, out double relativeSeconds))
+                {
+                    // 使用基准时间加上相对秒数
+                    DateTime absoluteTime = baseTime.AddSeconds(relativeSeconds);
+                    _displayTime = absoluteTime.ToString("yyyy-MM-dd HH:mm:ss.fff");
                 }
                 else
                 {

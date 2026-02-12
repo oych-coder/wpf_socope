@@ -367,6 +367,10 @@ namespace ProtocolTest
                     ParseBLMEventStateFrame(cmdA7Frames.First());
                 }
 
+                    // 小型回放演示（内存版）
+                    Console.WriteLine();
+                    await RunReplayDemoAsync(logPath);
+
                 Console.WriteLine("\n=== Log文件解析测试完成 ===");
             }
             catch (Exception ex)
@@ -374,6 +378,40 @@ namespace ProtocolTest
                 Console.WriteLine($"Log解析测试失败: {ex.Message}");
                 Console.WriteLine($"堆栈跟踪: {ex.StackTrace}");
             }
+        }
+
+        static async Task RunReplayDemoAsync(string logPath)
+        {
+            Console.WriteLine("\n=== 回放演示（内存版） ===");
+            var replay = new ReplayService();
+            replay.FrameReady += (frame) =>
+            {
+                // 仅显示少量信息以示范，订阅者在UI端需通过 Dispatcher 更新界面
+                Console.WriteLine($"[REPLAY] {frame.Timestamp:HH:mm:ss.fff} {frame.Direction} Cmd:0x{frame.Cmd:X2} Len:{frame.Data.Length}");
+            };
+
+            replay.PlaybackStopped += () => Console.WriteLine("[REPLAY] 播放停止");
+
+            Console.WriteLine("加载回放文件...");
+            await replay.LoadAsync(logPath);
+            Console.WriteLine("设置速度为 10x 并开始播放（演示 2 秒）...");
+            replay.SetSpeed(10.0);
+            replay.Start();
+
+            // 播放短时间以验证功能
+            await Task.Delay(2000);
+
+            Console.WriteLine("暂停回放...");
+            replay.Pause();
+
+            await Task.Delay(500);
+
+            Console.WriteLine("恢复回放并在 2 秒后停止...");
+            replay.Resume();
+            await Task.Delay(2000);
+
+            replay.Stop();
+            Console.WriteLine("回放演示完成。\n");
         }
 
         /// <summary>

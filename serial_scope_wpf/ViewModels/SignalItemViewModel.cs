@@ -70,12 +70,18 @@ namespace serial_scope_wpf.ViewModels
             get => _model.Value;
             set
             {
-                if (_model.Value != value)
-                {
-                    _model.Value = value;
-                    OnPropertyChanged();
-                }
+                _model.Value = value;
+                OnPropertyChanged();
             }
+        }
+
+        /// <summary>
+        /// 强制确认信号值，即使值没有变化也触发PropertyChanged
+        /// 用于确保在数据帧到达时，即使信号值不变，也会在plot中添加数据点
+        /// </summary>
+        public void ConfirmValue()
+        {
+            OnPropertyChanged(nameof(Value));
         }
 
         public string CursorValue

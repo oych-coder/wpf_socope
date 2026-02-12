@@ -41,6 +41,11 @@ namespace serial_scope_wpf.ViewModels
         private int _traceIndex;
         private readonly DateTime _baseTime; // 系统时间基准时间
 
+        // ── 服务 ──
+        private readonly ISerialService _serialService;
+        private readonly IProtocolParser _protocolParser;
+        private readonly SignalMappingService _mappingService;
+
         // ── 集合 ──
         public ObservableCollection<SignalItemViewModel> Signals { get; } = new();
         public ObservableCollection<TraceEntryViewModel> TraceEntries { get; } = new();
@@ -87,6 +92,11 @@ namespace serial_scope_wpf.ViewModels
             // 初始化基准时间为当前系统时间
             _baseTime = DateTime.Now;
 
+            // 初始化服务
+            _serialService = new SerialService();
+            _protocolParser = new ProtocolParser();
+            _mappingService = new SignalMappingService();
+
             StartCommand = new RelayCommand(_ => { /* 阶段2实现 */ });
             StopCommand = new RelayCommand(_ => { /* 阶段2实现 */ });
             ResetCommand = new RelayCommand(_ => { /* 阶段2实现 */ });
@@ -106,7 +116,8 @@ namespace serial_scope_wpf.ViewModels
 
             PlotViewModel = new PlotViewModel(Signals);
             TraceViewModel = new TraceViewModel(TraceEntries, _baseTime);
-            ReplayViewModel = new ReplayViewModel(ReplayFiles);
+            // 将 PlotViewModel 一并传入 ReplayViewModel，使回放帧可以驱动 Plot 数据
+            ReplayViewModel = new ReplayViewModel(ReplayFiles, TraceViewModel, PlotViewModel);
             DbcSendViewModel = new DbcSendViewModel();
             RawSendViewModel = new RawSendViewModel();
 
@@ -125,13 +136,13 @@ namespace serial_scope_wpf.ViewModels
 
             ApplySignalPalette();
 
-            // ── 初始化模拟数据生成器 ──
+            // 模拟数据生成器已禁用，回放场景使用真实回放文件驱动 Trace
+            // 如果需要恢复模拟数据可取消下面注释并调整逻辑
             _mockDataTimer = new DispatcherTimer
             {
                 Interval = TimeSpan.FromMilliseconds(200) // 每200ms生成一条数据
             };
             _mockDataTimer.Tick += OnMockDataTimerTick;
-            _mockDataTimer.Start();
         }
 
         // ── 串口配置属性 ──
@@ -223,8 +234,119 @@ namespace serial_scope_wpf.ViewModels
 
         private void ToggleConnection()
         {
-            IsConnected = !IsConnected;
-            // 阶段2：接入 SerialService 实现真实连接/断开
+            if (IsConnected)
+            {
+                // 断开连接
+                _serialService.DisconnectAsync();
+                _serialService.DataReceived -= OnDataReceived;
+                IsConnected = false;
+            }
+            else
+            {
+                // 连接
+                var port = SelectedPort;
+                var baud = int.Parse(SelectedBaudRate);
+                var success = _serialService.ConnectAsync(port, baud).Result;
+                if (success)
+                {
+                    _serialService.DataReceived += OnDataReceived;
+                    IsConnected = true;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 串口数据接收处理
+        /// </summary>
+        private void OnDataReceived(object? sender, byte[] data)
+        {
+            // 解析数据为 SerialFrame（类似 SerialLogParser 的逻辑）
+            var frame = ParseSerialFrame(data);
+            if (frame == null) return;
+
+            // 更新Plot时间为当前相对时间
+            PlotViewModel.CurrentTime = (DateTime.Now - _baseTime).TotalSeconds;
+
+            // 创建Trace条目
+            var traceEntry = new TraceEntry
+            {
+                Index = ++_traceIndex,
+                TimeStamp = $"{(DateTime.Now - _baseTime).TotalSeconds:F3}",
+                Channel = "0",
+                FrameId = $"0x{frame.Cmd:X2}",
+                FrameName = $"CMD_{frame.Cmd:X2}", // 简化名称
+                Direction = "Rx",
+                Length = frame.Length.ToString(),
+                Data = BitConverter.ToString(frame.Data).Replace("-", " "),
+                CheckStatus = "OK",
+                RawData = frame.Data
+            };
+
+            var traceEntryVm = new TraceEntryViewModel(traceEntry);
+            TraceViewModel.AddTraceEntry(traceEntryVm);
+
+            // 解码信号并更新Plot
+            DecodeAndUpdateSignals(frame);
+        }
+
+        /// <summary>
+        /// 解析串口数据为 SerialFrame
+        /// </summary>
+        private SerialFrame? ParseSerialFrame(byte[] data)
+        {
+            if (data.Length < 8) return null;
+            if (data[0] != 0x55 || data[1] != 0xAA) return null;
+
+            var length = (ushort)((data[3] << 8) | data[2]);
+            byte complementL = data[4];
+            byte complementH = data[5];
+            if (complementL != (byte)~data[2] || complementH != (byte)~data[3]) return null;
+
+            var dataStart = 6;
+            var crcStart = dataStart + length;
+            var expectedTotalLength = crcStart + 2;
+            if (data.Length != expectedTotalLength) return null;
+
+            var frameData = new byte[length];
+            Array.Copy(data, dataStart, frameData, 0, length);
+
+            return new SerialFrame
+            {
+                Timestamp = DateTime.Now,
+                Direction = "Rx",
+                RawData = data,
+                Data = frameData,
+                Cmd = frameData.Length > 0 ? frameData[0] : (byte)0,
+                Length = length,
+                Crc = (ushort)((data[crcStart + 1] << 8) | data[crcStart])
+            };
+        }
+
+        /// <summary>
+        /// 解码信号并更新Plot
+        /// </summary>
+        private void DecodeAndUpdateSignals(SerialFrame frame)
+        {
+            // 添加帧数据调试信息
+            var hexData = BitConverter.ToString(frame.Data).Replace("-", " ");
+            System.IO.File.AppendAllText(@"C:\temp\debug.log", 
+                $"[MainViewModel] Processing frame CMD 0x{frame.Cmd:X2}, Data: {hexData}\n");
+
+            var fields = _mappingService.GetFieldsForCmd(frame.Cmd);
+            foreach (var field in fields)
+            {
+                var signal = Signals.FirstOrDefault(s => s.Name == field.Signal);
+                if (signal != null)
+                {
+                    var decodedValue = SignalMappingService.DecodeField(frame.Data, field);
+                    signal.Value = decodedValue ?? "decode error";
+                    signal.Unit = field.Unit;
+                    
+                    // 添加调试信息
+                    System.IO.File.AppendAllText(@"C:\temp\debug.log", 
+                        $"[MainViewModel] Updated signal '{field.Signal}' at offset {field.Offset}, bit {field.Bit}, value: {decodedValue ?? "null"}, frame.Data.Length: {frame.Data.Length}\n");
+                }
+            }
         }
 
         /// <summary>显示指定面板（如果已关闭则恢复为停靠状态）</summary>
@@ -254,12 +376,18 @@ namespace serial_scope_wpf.ViewModels
 
         private void LoadSignals()
         {
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_AdvSts", Value = "active" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_ScanSts", Value = "active" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_Connected_1", Value = "no active" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_BLE_Polling_RSSI", Value = "-254", Unit = "dBm" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_TBOX_CDCU_RTCDate_Second", Value = "23", Unit = "s" }));
-            Signals.Add(new SignalItemViewModel(new SignalItem { Name = "BL_DBG_MBLE_RstCntr", Value = "1" }));
+            // 从信号映射配置中动态加载所有信号
+            var allFields = _mappingService.GetAllFields();
+            foreach (var field in allFields)
+            {
+                var signalItem = new SignalItem
+                {
+                    Name = field.Signal,
+                    Value = "no active",
+                    Unit = field.Unit
+                };
+                Signals.Add(new SignalItemViewModel(signalItem));
+            }
         }
 
         private void LoadTraceEntries()
@@ -270,21 +398,14 @@ namespace serial_scope_wpf.ViewModels
 
         private void LoadReplayFiles()
         {
+            // 仅保留项目内带的测试 trace 文件，方便回放验证
             ReplayFiles.Add(new ReplayFileViewModel(new ReplayFile
             {
-                FileName = "can_20250214134447.asc",
-                StartTime = "2025-02-14 13:44:50",
-                EndTime = "2025-02-14 13:46:19",
+                FileName = "trace-20260105-17-07-46.txt",
+                StartTime = "2026-01-05 17:07:48",
+                EndTime = "2026-01-05 17:10:00",
                 SendStatus = "无",
-                FilePath = "D:/Project/companyProject/D01A/日志/can_20250214134447.asc"
-            }));
-            ReplayFiles.Add(new ReplayFileViewModel(new ReplayFile
-            {
-                FileName = "log_20250215_ble.slog",
-                StartTime = "2025-02-15 08:30:00",
-                EndTime = "2025-02-15 09:15:00",
-                SendStatus = "无",
-                FilePath = "D:/Project/logs/log_20250215_ble.slog"
+                FilePath = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Configs", "frames", "trace-20260105-17-07-46.txt"))
             }));
         }
 

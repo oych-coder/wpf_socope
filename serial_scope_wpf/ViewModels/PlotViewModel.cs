@@ -34,18 +34,12 @@ namespace serial_scope_wpf.ViewModels
             get => _signalListWidth;
             set
             {
-                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[SignalListWidth] Setting width from {_signalListWidth.Value} to {value.Value} at {DateTime.Now:HH:mm:ss.fff}\n");
                 if (_signalListWidth.Value != value.Value)
                 {
                     _signalListWidth = value;
                     if (value.Value > 0)
                         _lastSignalListWidth = value.Value;
                     OnPropertyChanged();
-                    System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[SignalListWidth] Width changed to {_signalListWidth.Value}, _lastSignalListWidth = {_lastSignalListWidth}\n");
-                }
-                else
-                {
-                    System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[SignalListWidth] Width not changed (same value {_signalListWidth.Value})\n");
                 }
             }
         }
@@ -118,9 +112,6 @@ namespace serial_scope_wpf.ViewModels
             {
                 if (SetProperty(ref _isCursorActive, value))
                 {
-                    string log = $"[IsCursorActive Changed] OldValue={!value}, NewValue={value}\n";
-                    System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
-                    
                     if (value)
                     {
                         // 互斥：激活测量光标时关闭差分光标
@@ -128,8 +119,6 @@ namespace serial_scope_wpf.ViewModels
                         OnPropertyChanged(nameof(IsDiffCursorActive));
                         
                         // 激活时居中光标
-                        log = $"[IsCursorActive Changed] Calling CenterCursorAction\n";
-                        System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
                         CenterCursorAction?.Invoke();
                     }
                     else
@@ -149,9 +138,6 @@ namespace serial_scope_wpf.ViewModels
             {
                 if (SetProperty(ref _isDiffCursorActive, value))
                 {
-                    string log = $"[IsDiffCursorActive Changed] OldValue={!value}, NewValue={value}\n";
-                    System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
-                    
                     if (value)
                     {
                         // 互斥：激活差分光标时关闭测量光标
@@ -159,8 +145,6 @@ namespace serial_scope_wpf.ViewModels
                         OnPropertyChanged(nameof(IsCursorActive));
                         
                         // 激活时居中差分光标
-                        log = $"[IsDiffCursorActive Changed] Calling CenterDiffCursorsAction\n";
-                        System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
                         CenterDiffCursorsAction?.Invoke();
                     }
                 }
@@ -319,8 +303,23 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>将差分光标居中到当前视图的委托</summary>
         public Action? CenterDiffCursorsAction { get; set; }
 
-        /// <summary>当前模拟时间</summary>
-        public double CurrentTime { get; set; }
+        private double _currentTime;
+        /// <summary>当前时间（用于外部同步回放时间）</summary>
+        public double CurrentTime
+        {
+            get => _currentTime;
+            set
+            {
+                if (SetProperty(ref _currentTime, value))
+                {
+                    try
+                    {
+                        // Removed debug log
+                    }
+                    catch { }
+                }
+            }
+        }
 
         public PlotViewModel(ObservableCollection<SignalItemViewModel> signals)
         {
@@ -350,16 +349,12 @@ namespace serial_scope_wpf.ViewModels
             ToggleCursorCommand = new RelayCommand(_ => 
             {
                 // 由于 ToggleButton 的 IsChecked 绑定会自动处理状态切换，
-                // 这里只需要记录日志
-                string log = $"[ToggleCursorCommand] Executed\n";
-                System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
+                // 这里不需要额外操作
             });
             ToggleDiffCursorCommand = new RelayCommand(_ => 
             {
                 // 由于 ToggleButton 的 IsChecked 绑定会自动处理状态切换，
-                // 这里只需要记录日志
-                string log = $"[ToggleDiffCursorCommand] Executed\n";
-                System.IO.File.AppendAllText(@"C:\temp\debug.log", log);
+                // 这里不需要额外操作
             });
             ToggleTimeBaseCommand = new RelayCommand(_ => IsAbsoluteTime = !IsAbsoluteTime);
         }
@@ -367,20 +362,17 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>切换信号列表面板显示/隐藏</summary>
         private void ToggleSignalList()
         {
-            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ToggleSignalList] Starting - IsSignalListVisible: {IsSignalListVisible}, CurrentWidth: {SignalListWidth.Value}, LastWidth: {_lastSignalListWidth}\n");
             if (IsSignalListVisible)
             {
                 if (SignalListWidth.Value > 0)
                     _lastSignalListWidth = SignalListWidth.Value;
                 SignalListWidth = new GridLength(0);
                 IsSignalListVisible = false;
-                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ToggleSignalList] Hidden signal list\n");
             }
             else
             {
                 SignalListWidth = new GridLength(_lastSignalListWidth);
                 IsSignalListVisible = true;
-                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ToggleSignalList] Shown signal list\n");
             }
         }
 
