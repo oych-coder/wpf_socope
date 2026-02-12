@@ -141,7 +141,17 @@ SerialScope/
 │   ├── Styles/
 │   ├── Icons/
 │   └── Themes/
-└── Configs/
+├── AutoTest/                       # 自动化测试项目（必须放在此目录）
+│   ├── README.md                   # 自动化测试说明文档
+│   ├── SendTest_Old.cs             # 旧版发送测试
+│   ├── DispatcherTest/             # 调度器测试
+│   ├── ProtocolTest/               # 协议解析测试
+│   ├── SendTest/                   # 发送功能测试
+│   ├── RawSendTest/                # 原始发送测试
+│   ├── SendListTest/               # 发送列表测试
+│   ├── SimpleListSendTest/         # 简单列表发送测试
+│   └── DbcTest/                    # DBC功能测试
+└── Configs/                        # 注意：此目录已移除，配置文件移至 External/
     ├── appsettings.json
     └── frames/
 ```
@@ -171,3 +181,4 @@ SerialScope/
 5. 先说思路，再给代码
 6. 如果问题模糊，先确认需求再回答
 7. 按"UI先行 + 最小打通"策略，优先输出可运行的最小版本
+8. 自动化测试项目必须放在 `AutoTest/` 目录下，不能放在项目根目录同级
