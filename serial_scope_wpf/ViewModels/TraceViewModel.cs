@@ -10,7 +10,7 @@ namespace serial_scope_wpf.ViewModels
     public enum TimeFormat
     {
         Relative,   // 相对时间：秒.毫秒，如73.142
-        System,     // 系统时间：时分秒毫秒，如16:17:31.568
+        System,     // 系统时间：时分秒毫秒，如16:17:31.568 (保留但不使用)
         Absolute    // 绝对时间：年月日时分秒毫秒，如2024-01-01 16:17:31.568
     }
 
@@ -148,8 +148,7 @@ namespace serial_scope_wpf.ViewModels
         {
             TimeDisplayFormat = TimeDisplayFormat switch
             {
-                TimeFormat.Relative => TimeFormat.System,
-                TimeFormat.System => TimeFormat.Absolute,
+                TimeFormat.Relative => TimeFormat.Absolute,
                 TimeFormat.Absolute => TimeFormat.Relative,
                 _ => TimeFormat.Relative
             };
@@ -168,7 +167,22 @@ namespace serial_scope_wpf.ViewModels
         public void UpdateBaseTime(DateTime newBaseTime)
         {
             _baseTime = newBaseTime;
-            UpdateAllTimeDisplays();
+            UpdateAllRelativeTimes(); // 先更新相对时间
+            UpdateAllTimeDisplays(); // 再更新显示格式
+        }
+
+        /// <summary>更新所有条目的相对时间</summary>
+        public void UpdateAllRelativeTimes()
+        {
+            for (int i = 0; i < TraceEntries.Count; i++)
+            {
+                var entry = TraceEntries[i];
+                // 计算从基准时间开始的相对秒数
+                double relativeSeconds = (entry.RawData != null && entry.RawData.Length >= 8) 
+                    ? BitConverter.ToDouble(entry.RawData, 0) // 如果有存储的时间戳数据
+                    : i * 0.1; // 简单估算，否则使用索引乘以0.1秒
+                entry.UpdateRelativeTime(relativeSeconds);
+            }
         }
 
         /// <summary>更新所有条目的时间显示</summary>

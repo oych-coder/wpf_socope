@@ -125,6 +125,17 @@ namespace serial_scope_wpf.ViewModels
             return false;
         }
 
+        /// <summary>更新相对时间</summary>
+        public void UpdateRelativeTime(double relativeSeconds)
+        {
+            _model.TimeStamp = relativeSeconds.ToString("F3");
+            if (_currentTimeFormat == TimeFormat.Relative)
+            {
+                _displayTime = _model.TimeStamp;
+                OnPropertyChanged(nameof(TimeStamp));
+            }
+        }
+
         /// <summary>更新时间显示格式</summary>
         public void UpdateTimeDisplay(TimeFormat format, DateTime baseTime)
         {

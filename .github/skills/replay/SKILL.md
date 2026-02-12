@@ -45,7 +45,7 @@ description: 处理串口数据回放功能。当用户涉及日志回放、日�
 ```csharp
 public class ReplayFileInfo
 {
-    public string FilePath { get; set; }           // 文件路径
+    public string FilePath { get; set; }           // 文件路径（支持相对路径和绝对路径）
     public string FileName { get; set; }           // 文件名
     public DateTime StartTime { get; set; }        // 起始时间（从文件头读取）
     public DateTime EndTime { get; set; }          // 结束时间（从最后一行计算）
@@ -53,8 +53,15 @@ public class ReplayFileInfo
     public int FrameCount { get; set; }            // 总帧数
     public bool IsSelected { get; set; }           // 是否勾选参与回放
     public long FileSize { get; set; }             // 文件大小
+    public string SendStatus { get; set; }         // 发送状态（"完成"/"无"/其他）
 }
 ```
+
+## 文件路径处理
+- 支持调试模式和发布模式下的路径解析
+- 自动从输出目录向上查找项目根目录
+- 路径构建：`项目根目录\Configs\frames\文件名`
+- 确保在不同环境下都能正确找到配置文件
 
 ## 回放配置
 ```csharp
@@ -97,14 +104,23 @@ public enum ReplayState
 ### 播放控制
 | 按钮 | 功能 |
 |------|------|
-| ▶ 开始 | 从当前位置开始回放 |
+| ▶ 开始 | 从当前位置开始回放（只回放发送状态为"完成"的文件） |
 | ⏸ 暂停 | 暂停回放，保持当前位置 |
 | ⏹ 停止 | 停止回放，回到起始位置 |
 
-### 进度条
+### 进度条和状态显示
 - 显示总时长和当前播放位置
+- 实时显示当前时间（HH:mm:ss.fff 格式）
+- 显示帧序号计数
+- 进度基于帧数估算（每1000帧为100%）
 - 支持拖拽跳转到指定位置
 - 格式：`当前时间 / 总时长`（HH:mm:ss）
+
+### 发送状态检查
+- 回放前检查文件的发送状态
+- 只有状态为"完成"或空字符串的文件才能回放
+- 状态为"无"的文件会跳过，避免程序崩溃
+- 错误信息记录到调试日志
 
 ## 多文件连续回放
 ```

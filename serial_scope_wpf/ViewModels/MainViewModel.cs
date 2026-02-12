@@ -398,14 +398,17 @@ namespace serial_scope_wpf.ViewModels
 
         private void LoadReplayFiles()
         {
+            // 获取项目根目录（相对于输出目录向上两级）
+            var projectRoot = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+
             // 仅保留项目内带的测试 trace 文件，方便回放验证
             ReplayFiles.Add(new ReplayFileViewModel(new ReplayFile
             {
                 FileName = "trace-20260105-17-07-46.txt",
                 StartTime = "2026-01-05 17:07:48",
                 EndTime = "2026-01-05 17:10:00",
-                SendStatus = "无",
-                FilePath = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Configs", "frames", "trace-20260105-17-07-46.txt"))
+                SendStatus = "完成",
+                FilePath = System.IO.Path.GetFullPath(System.IO.Path.Combine(projectRoot, "Configs", "frames", "trace-20260105-17-07-46.txt"))
             }));
         }
 

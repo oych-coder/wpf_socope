@@ -1,8 +1,7 @@
 ---
----
 name: signal-plot
-version: 1.3
-lastUpdated: 2026-02-10
+version: 1.4
+lastUpdated: 2026-02-12
 description: 处理波形图(Plot)显示与交互功能。当用户涉及波形、信号曲线、缩放、光标、Y轴、X轴、Plot工具栏图标时使用此技能。
 ---
 
@@ -322,6 +321,12 @@ bool ContainsCompleteCycle(double startTime, double endTime, double cycleLength)
 - 隐藏时波形区域占满宽度
 - 默认宽度 280px
 
+### 字体和样式
+- 信号名称字体大小：16px（提高可读性）
+- 信号值字体：Consolas 12px（等宽字体）
+- 颜色指示器：圆形色块，直径 12px
+- 复选框：标准 WPF CheckBox 样式
+
 ### 信号列表列定义
 
 #### 正常模式（无光标）
@@ -512,6 +517,7 @@ RingBuffer<T> (环形缓冲区)
 
 ## 变更记录
 
+- [2026-02-12] 信号列表字体大小调整：将信号名称字体大小从8px增加到16px，提高可读性。更新信号列表样式规范，明确字体和颜色指示器的显示要求。
 - [2026-02-10] 光标激活时停止自动滚动：修复激活测量光标或差分光标时视图仍跟随最新数据滚动的问题。修改IsCursorActiveProperty和IsDiffCursorActiveProperty的PropertyChanged回调，当激活光标时自动停止自动滚动(_isAutoScroll = false)，确保用户可以稳定查看和分析数据。光标位置通过CenterCursorInView()设置为当前视图中心(_viewXMin + _viewXMax) / 2.0。
 - [2026-02-10] 暂停功能修复：修复暂停后曲线仍然滚动的问题。问题根因是暂停时只停止了界面刷新定时器，但未禁用自动滚动机制，导致视图仍跟随最新数据移动。修复方案：在暂停时同时禁用自动滚动(_isAutoScroll = false)，确保界面完全静止。数据在后台继续累积，恢复时显示完整历史数据。
 - [2026-02-10] 光标测量功能实现：完成测量光标和差分光标功能，包括光标绘制、拖拽交互、信号值计算、信号列表动态列显示。支持单光标测量和双光标差分测量，互斥激活机制。

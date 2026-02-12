@@ -79,6 +79,8 @@ namespace serial_scope_wpf.ViewModels
     private readonly PlotViewModel? _plotViewModel;
     private readonly serial_scope_wpf.Services.SignalMappingService _mappingService;
     private bool _hasSetBaseTime = false; // 是否已经设置过基准时间
+    private int _traceEntryCount = 0; // 序号计数器
+    private DateTime? _startTime; // 回放开始时间
 
         public ReplayViewModel(ObservableCollection<ReplayFileViewModel> replayFiles, TraceViewModel traceViewModel, PlotViewModel? plotViewModel = null)
         {
@@ -157,6 +159,13 @@ namespace serial_scope_wpf.ViewModels
             ClearAllCommand = new RelayCommand(_ => ReplayFiles.Clear());
             PlayCommand = new RelayCommand(async _ =>
             {
+                // 重置计数器和状态
+                _traceEntryCount = 0;
+                _startTime = null;
+                _hasSetBaseTime = false;
+                Progress = 0;
+                CurrentTime = "00:00:00";
+
                 // 开始回放前清除时间基准，让它使用文件中的时间戳
                 if (_plotViewModel != null)
                 {
@@ -169,10 +178,27 @@ namespace serial_scope_wpf.ViewModels
                 if (_replayService != null && ReplayFiles.Count > 0)
                 {
                     var file = ReplayFiles[0];
-                    await _replayService.LoadAsync(file.FilePath);
-                    _replayService.SetSpeed(SpeedMultiplier);
-                    _replayService.Start();
-                    IsPlaying = true; IsPaused = false;
+                    // 检查发送状态，只有状态为"完成"或空字符串时才允许回放
+                    if (string.IsNullOrEmpty(file.SendStatus) || file.SendStatus == "完成")
+                    {
+                        try
+                        {
+                            await _replayService.LoadAsync(file.FilePath);
+                            _replayService.SetSpeed(SpeedMultiplier);
+                            _replayService.Start();
+                            IsPlaying = true; IsPaused = false;
+                        }
+                        catch (Exception ex)
+                        {
+                            // 记录错误但不崩溃程序
+                            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel] Failed to start replay: {ex.Message}\n");
+                        }
+                    }
+                    else
+                    {
+                        // 发送状态不是"完成"，不启动回放
+                        System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel] Cannot start replay: SendStatus is '{file.SendStatus}'\n");
+                    }
                 }
             });
             PauseCommand = new RelayCommand(_ =>
@@ -184,6 +210,10 @@ namespace serial_scope_wpf.ViewModels
             {
                 _replayService?.Stop();
                 IsPlaying = false; IsPaused = false; Progress = 0;
+                CurrentTime = "00:00:00";
+                _traceEntryCount = 0; // 重置序号计数器
+                _startTime = null; // 重置开始时间
+                _hasSetBaseTime = false; // 重置基准时间标志
             });
             SetSpeedCommand = new RelayCommand(p =>
             {
@@ -197,12 +227,15 @@ namespace serial_scope_wpf.ViewModels
 
         private void OnFrameReady(serial_scope_wpf.Services.SerialFrame frame)
         {
+            // 递增序号计数器
+            _traceEntryCount++;
+
             // 将 SerialFrame 转换为 TraceEntryViewModel 并加入 TraceViewModel
             var dataString = BitConverter.ToString(frame.Data).Replace("-", " ");
             var traceModel = new Models.TraceEntry
             {
-                Index = 0,
-                TimeStamp = ((frame.Timestamp - DateTime.MinValue).TotalSeconds).ToString("F3"),
+                Index = _traceEntryCount, // 使用递增的序号
+                TimeStamp = "0.000", // 初始设置为0，稍后会由TraceViewModel更新为正确的相对时间
                 Channel = "0",
                 FrameId = $"0x{frame.Cmd:X2}",
                 FrameName = $"Cmd_0x{frame.Cmd:X2}",
@@ -225,9 +258,29 @@ namespace serial_scope_wpf.ViewModels
                     {
                         _traceViewModel.UpdateBaseTime(frame.Timestamp);
                         _hasSetBaseTime = true;
+                        _startTime = frame.Timestamp; // 记录回放开始时间
                     }
 
                     _traceViewModel.AddTraceEntry(vm);
+
+                    // 设置正确的相对时间
+                    if (_startTime.HasValue)
+                    {
+                        double relativeSeconds = (frame.Timestamp - _startTime.Value).TotalSeconds;
+                        vm.UpdateRelativeTime(relativeSeconds);
+                        // 确保时间显示也被更新（特别是绝对时间格式）
+                        vm.UpdateTimeDisplay(_traceViewModel.TimeDisplayFormat, _startTime.Value);
+                    }
+
+                    // 更新回放进度和时间显示
+                    if (_startTime.HasValue)
+                    {
+                        var currentTime = frame.Timestamp - _startTime.Value;
+                        CurrentTime = currentTime.ToString(@"hh\:mm\:ss\.fff");
+                        
+                        // 计算进度（基于帧数的简单估算）
+                        Progress = Math.Min((_traceEntryCount / 1000.0) * 100, 100);
+                    }
 
                     // 额外：将回放帧的信号值更新到 Plot/Signals（只处理用户关心的两个信号）
                     if (_plotViewModel != null && _plotViewModel.Signals != null)
