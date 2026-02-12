@@ -49,6 +49,7 @@ namespace serial_scope_wpf.ViewModels
         private readonly ISerialService _serialService;
         private readonly IProtocolParser _protocolParser;
         private readonly SignalMappingService _mappingService;
+        private readonly ExternalFileManager _externalFileManager;
 
         // ── 集合 ──
         public ObservableCollection<SignalItemViewModel> Signals { get; } = new();
@@ -85,8 +86,6 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand ResetCommand { get; }
         public AsyncRelayCommand ConnectCommand { get; }
         public RelayCommand SetLayoutCommand { get; }
-        public RelayCommand OpenSettingsCommand { get; }
-        /// <summary>显示指定面板命令（参数为 PanelId）</summary>
         public RelayCommand ShowPanelCommand { get; }
         /// <summary>显示所有面板</summary>
         public RelayCommand ShowAllPanelsCommand { get; }
@@ -101,6 +100,12 @@ namespace serial_scope_wpf.ViewModels
             _protocolParser = new ProtocolParser();
             _mappingService = new SignalMappingService();
 
+            // 初始化外部文件管理器
+            _externalFileManager = new ExternalFileManager(new DbcParser(), _protocolParser);
+
+            // 加载外部文件
+            Task.Run(async () => await _externalFileManager.LoadAllFilesAsync()).Wait();
+
             // 初始化串口列表和事件处理
             RefreshAvailablePorts();
             _serialService.ConnectionStatusChanged += OnConnectionStatusChanged;
@@ -111,7 +116,6 @@ namespace serial_scope_wpf.ViewModels
             ResetCommand = new RelayCommand(_ => { /* 阶段2实现 */ });
             ConnectCommand = new AsyncRelayCommand(async _ => await ToggleConnectionAsync());
             SetLayoutCommand = new RelayCommand(p => { if (p is string m) LayoutMode = m; });
-            OpenSettingsCommand = new RelayCommand(_ => OpenSettings());
             ShowPanelCommand = new RelayCommand(p =>
             {
                 if (p is string panelId)
@@ -564,7 +568,7 @@ namespace serial_scope_wpf.ViewModels
                 StartTime = "2026-01-05 17:07:48",
                 EndTime = "2026-01-05 17:10:00",
                 SendStatus = "完成",
-                FilePath = System.IO.Path.GetFullPath(System.IO.Path.Combine(projectRoot, "Configs", "frames", "trace-20260105-17-07-46.txt"))
+                FilePath = System.IO.Path.GetFullPath(System.IO.Path.Combine(projectRoot, "External", "Logs", "trace-20260105-17-07-46.txt"))
             }));
         }
 
@@ -722,14 +726,5 @@ namespace serial_scope_wpf.ViewModels
             }
         }
 
-        /// <summary>
-        /// 打开设置对话框
-        /// </summary>
-        private void OpenSettings()
-        {
-            var settingsDialog = new Views.SettingsDialog();
-            settingsDialog.Owner = Application.Current.MainWindow;
-            settingsDialog.ShowDialog();
-        }
     }
 }

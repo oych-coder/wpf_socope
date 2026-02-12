@@ -154,7 +154,7 @@ namespace ProtocolTest
             {
                 // 1. 加载YAML协议定义
                 Console.WriteLine("1. 加载YAML协议定义...");
-                string protocolPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "serial_scope_wpf", "Configs", "frames", "protocol.yaml");
+                string protocolPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "serial_scope_wpf", "External", "protocol.yaml");
                 protocolPath = Path.GetFullPath(protocolPath);
 
                 if (!File.Exists(protocolPath))
@@ -268,7 +268,7 @@ namespace ProtocolTest
                 var parser = serviceProvider.GetRequiredService<IProtocolParser>();
 
                 // 加载协议定义
-                string protocolPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "serial_scope_wpf", "Configs", "frames", "protocol.yaml");
+                string protocolPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "serial_scope_wpf", "External", "protocol.yaml");
                 protocolPath = Path.GetFullPath(protocolPath);
 
                 // 直接加载YAML协议定义
@@ -397,7 +397,7 @@ namespace ProtocolTest
                 var logParser = new SerialLogParser();
 
                 // Log文件路径
-                string logPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "serial_scope_wpf", "Configs", "frames", "trace-20260105-17-07-46.txt");
+                string logPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "..", "serial_scope_wpf", "External", "Logs", "trace-20260105-17-07-46.txt");
                 logPath = Path.GetFullPath(logPath);
 
                 if (!File.Exists(logPath))

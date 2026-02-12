@@ -20,7 +20,7 @@ namespace serial_scope_wpf.Services
         /// <summary>
         /// 根据帧ID获取帧定义
         /// </summary>
-        FrameDefinition? GetFrameDefinition(int frameId);
+        FrameDefinition? GetFrameDefinition(uint frameId);
 
         /// <summary>
         /// 获取所有帧定义

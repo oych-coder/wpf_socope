@@ -46,10 +46,6 @@
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE8F3;" ToolTip="显示 普通发送" Command="{Binding ShowPanelCommand}" CommandParameter="RawSend" />
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE768;" ToolTip="显示 回放" Command="{Binding ShowPanelCommand}" CommandParameter="Replay" />
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A9;" ToolTip="显示所有面板" Command="{Binding ShowAllPanelsCommand}" />
-                        <Separator />
-
-                        <!-- 设置 -->
-                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE713;" ToolTip="设置" Command="{Binding OpenSettingsCommand}" />
                     </ToolBar>
                 </DockPanel>
             </Border>

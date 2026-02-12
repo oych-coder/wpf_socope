@@ -8,7 +8,7 @@ namespace serial_scope_wpf.Services
     public sealed class DbcSender : IDbcSender
     {
         private readonly ISerialService _serialService;
-        private readonly Dictionary<int, CancellationTokenSource> _periodicTasks = new();
+        private readonly Dictionary<uint, CancellationTokenSource> _periodicTasks = new();
 
         public DbcSender(ISerialService serialService)
         {

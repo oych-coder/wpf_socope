@@ -11,7 +11,7 @@ namespace serial_scope_wpf.Services
     /// </summary>
     public sealed class ProtocolParser : IProtocolParser
     {
-        private readonly Dictionary<int, FrameDefinition> _frameDefinitions = new();
+        private readonly Dictionary<uint, FrameDefinition> _frameDefinitions = new();
         private YamlFrameProtocol _frameProtocol = new();
         private FrameSynchronizer? _frameSynchronizer;
         private string _currentProtocolFilePath = string.Empty;
@@ -312,9 +312,9 @@ namespace serial_scope_wpf.Services
         }
 
         /// <summary>根据帧ID获取帧定义</summary>
-        public FrameDefinition? GetFrameDefinition(int frameId)
+        public FrameDefinition? GetFrameDefinition(uint frameId)
         {
-            return _frameDefinitions.GetValueOrDefault(frameId);
+            return _frameDefinitions.GetValueOrDefault<uint, FrameDefinition>(frameId);
         }
 
         /// <summary>获取所有帧定义</summary>
@@ -383,7 +383,7 @@ namespace serial_scope_wpf.Services
                 {
                     Name = kvp.Key,
                     IdHex = yamlFrame.Id.ToString("X2"),
-                    Id = yamlFrame.Id,
+                    Id = (uint)yamlFrame.Id,
                     Dlc = yamlFrame.Dlc,
                     Comment = yamlFrame.Description,
                     ChecksumType = yamlFrame.Checksum,

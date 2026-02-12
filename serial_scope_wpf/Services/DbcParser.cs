@@ -76,16 +76,16 @@ namespace serial_scope_wpf.Services
             var parts = line.Split(new[] { ' ', ':' }, StringSplitOptions.RemoveEmptyEntries);
 
             string idStr = parts.Length > 1 ? parts[1] : "0";
-            int id = 0;
+            uint id = 0;
 
             // 支持十六进制格式 (0x001) 和十进制格式 (256)
             if (idStr.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
             {
-                id = Convert.ToInt32(idStr, 16);
+                id = Convert.ToUInt32(idStr, 16);
             }
             else
             {
-                id = Convert.ToInt32(idStr);
+                id = Convert.ToUInt32(idStr);
             }
 
             return new DbcMessage
@@ -161,7 +161,7 @@ namespace serial_scope_wpf.Services
             {
                 Name = dbcMessage.Name,
                 IdHex = dbcMessage.IdHex,
-                Id = Convert.ToInt32(dbcMessage.IdHex, 16),
+                Id = Convert.ToUInt32(dbcMessage.IdHex, 16),
                 Dlc = int.Parse(dbcMessage.Dlc),
                 Comment = dbcMessage.Comment,
                 ChecksumType = "none", // DBC不定义校验，由串口协议指定

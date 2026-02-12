@@ -12,7 +12,7 @@ namespace serial_scope_wpf.Models
         public string IdHex { get; set; } = string.Empty;
 
         /// <summary>帧ID（整数值，用于快速比较）</summary>
-        public int Id { get; set; }
+        public uint Id { get; set; }
 
         /// <summary>数据长度（字节数）</summary>
         public int Dlc { get; set; }

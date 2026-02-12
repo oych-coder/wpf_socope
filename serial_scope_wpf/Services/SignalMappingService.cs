@@ -9,7 +9,7 @@ namespace serial_scope_wpf.Services
 {
     /// <summary>
     /// 读取并管理 signal mapping 配置（JSON 格式），并提供字段解码方法
-    /// 配置位置：Configs/signal_mappings.json
+    /// 配置位置：External/signal_mappings.json
     /// </summary>
     public sealed class SignalMappingService
     {
@@ -27,7 +27,7 @@ namespace serial_scope_wpf.Services
                 {
                     baseDir = AppDomain.CurrentDomain.BaseDirectory;
                 }
-                var cfgPath = Path.Combine(baseDir, "Configs", "signal_mappings.json");
+                var cfgPath = Path.Combine(baseDir, "External", "signal_mappings.json");
                 System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[SignalMappingService] Loading config from: {cfgPath}\n");
                 if (File.Exists(cfgPath))
                 {
