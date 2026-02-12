@@ -206,6 +206,7 @@ namespace serial_scope_wpf.ViewModels
         }
         private void OnConnectionStatusChanged(object? sender, bool isConnected)
         {
+            AppLogger.Info($"MainViewModel.OnConnectionStatusChanged: Connection status changed to {(isConnected ? "Connected" : "Disconnected")}");
             IsConnected = isConnected;
             // 连接状态变化时刷新串口列表（可能有新设备插入）
             RefreshAvailablePorts();
@@ -322,9 +323,11 @@ namespace serial_scope_wpf.ViewModels
             if (IsConnected)
             {
                 // 断开连接
+                AppLogger.Info($"MainViewModel.ToggleConnectionAsync: Disconnecting from serial port");
                 await _serialService.DisconnectAsync();
                 _serialService.DataReceived -= OnDataReceived;
                 _serialService.DataSent -= OnDataSent;
+                AppLogger.Info($"MainViewModel.ToggleConnectionAsync: Disconnected from serial port");
                 // 连接状态由事件处理器更新
             }
             else
@@ -332,16 +335,19 @@ namespace serial_scope_wpf.ViewModels
                 // 连接
                 var port = SelectedPort.PortName;
                 var baud = int.Parse(SelectedBaudRate);
+                AppLogger.Info($"MainViewModel.ToggleConnectionAsync: Connecting to port {port} at {baud} baud");
                 var success = await _serialService.ConnectAsync(port, baud);
                 if (success)
                 {
                     _serialService.DataReceived += OnDataReceived;
                     _serialService.DataSent += OnDataSent;
+                    AppLogger.Info($"MainViewModel.ToggleConnectionAsync: Successfully connected to port {port}");
                     // 连接状态由事件处理器更新
                 }
                 else
                 {
                     // 连接失败，可以在这里显示错误消息
+                    AppLogger.Error($"MainViewModel.ToggleConnectionAsync: Failed to connect to port {port} at {baud} baud");
                     System.Diagnostics.Debug.WriteLine("串口连接失败");
                 }
             }

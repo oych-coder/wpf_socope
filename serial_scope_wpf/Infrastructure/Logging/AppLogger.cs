@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 
 namespace serial_scope_wpf.Infrastructure.Logging
@@ -48,6 +49,11 @@ namespace serial_scope_wpf.Infrastructure.Logging
                 RotateIfNeeded();
                 File.AppendAllLines(_logFilePath, new[] { line });
             }
+
+            // 在Debug模式下同时输出到VS Output窗口，便于开发调试
+#if DEBUG
+            Debug.WriteLine(line);
+#endif
         }
 
         private static void UpdateLogFilePath()

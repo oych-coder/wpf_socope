@@ -14,13 +14,18 @@ namespace serial_scope_wpf
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            
+            AppLogger.Info("Application.OnStartup: Loading application settings");
             Settings = SettingsLoader.Load(AppDomain.CurrentDomain.BaseDirectory);
+            
+            AppLogger.Info($"Application.OnStartup: Initializing logger with directory '{Settings.App.LogDirectory}' and max file size {Settings.App.MaxLogFileSizeMb}MB");
             AppLogger.Initialize(Settings.App.LogDirectory, Settings.App.MaxLogFileSizeMb);
-            AppLogger.Info("Application started");
+            
+            AppLogger.Info("Application started successfully");
 
             DispatcherUnhandledException += (_, args) =>
             {
-                AppLogger.Error("DispatcherUnhandledException", args.Exception);
+                AppLogger.Error($"Application.DispatcherUnhandledException: UI线程异常 - {args.Exception.Message}", args.Exception);
                 args.Handled = true;
             };
 
@@ -28,19 +33,21 @@ namespace serial_scope_wpf
             {
                 if (args.ExceptionObject is Exception ex)
                 {
-                    AppLogger.Error("UnhandledException", ex);
+                    AppLogger.Error($"Application.UnhandledException: 未处理的应用程序异常 - {ex.Message}", ex);
                 }
                 else
                 {
-                    AppLogger.Error("UnhandledException", new Exception(args.ExceptionObject?.ToString() ?? "Unknown"));
+                    AppLogger.Error($"Application.UnhandledException: 未处理的异常对象 - {args.ExceptionObject?.ToString() ?? "Unknown"}", 
+                        new Exception(args.ExceptionObject?.ToString() ?? "Unknown"));
                 }
             };
         }
 
         protected override void OnExit(ExitEventArgs e)
         {
-            AppLogger.Info("Application exit");
+            AppLogger.Info($"Application.OnExit: Application exiting with code {e.ApplicationExitCode}");
             base.OnExit(e);
+            AppLogger.Info("Application.OnExit: Application exited");
         }
     }
 

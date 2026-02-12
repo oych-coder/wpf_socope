@@ -77,6 +77,8 @@ namespace serial_scope_wpf.Services
         {
             try
             {
+                AppLogger.Info($"SerialService.ConnectAsync: Attempting to connect to port {portName} with {baudRate} baud, {parity}, {dataBits} data bits, {stopBits} stop bits");
+
                 // 将串口连接操作移到后台线程，避免阻塞UI线程
                 return await Task.Run(() =>
                 {
@@ -84,6 +86,7 @@ namespace serial_scope_wpf.Services
                     {
                         if (_serialPort != null)
                         {
+                            AppLogger.Info($"SerialService.ConnectAsync: Disposing existing serial port connection");
                             _serialPort.Dispose();
                         }
 
@@ -96,13 +99,15 @@ namespace serial_scope_wpf.Services
                         _serialPort.DataReceived += SerialPort_DataReceived;
                         _serialPort.Open();
 
+                        AppLogger.Info($"SerialService.ConnectAsync: Successfully connected to {portName}");
                         ConnectionStatusChanged?.Invoke(this, true);
                         return true;
                     }
                 });
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                AppLogger.Error($"SerialService.ConnectAsync: Failed to connect to port {portName}", ex);
                 return false;
             }
         }
@@ -112,6 +117,8 @@ namespace serial_scope_wpf.Services
         {
             try
             {
+                AppLogger.Info($"SerialService.DisconnectAsync: Attempting to disconnect from serial port");
+
                 // 将串口断开操作移到后台线程，避免阻塞UI线程
                 return await Task.Run(() =>
                 {
@@ -119,19 +126,26 @@ namespace serial_scope_wpf.Services
                     {
                         if (_serialPort != null)
                         {
+                            AppLogger.Info($"SerialService.DisconnectAsync: Disconnecting from port {_serialPort.PortName}");
                             _serialPort.DataReceived -= SerialPort_DataReceived;
                             _serialPort.Close();
                             _serialPort.Dispose();
                             _serialPort = null;
 
+                            AppLogger.Info($"SerialService.DisconnectAsync: Successfully disconnected");
                             ConnectionStatusChanged?.Invoke(this, false);
+                        }
+                        else
+                        {
+                            AppLogger.Warn($"SerialService.DisconnectAsync: No active serial port connection to disconnect");
                         }
                         return true;
                     }
                 });
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                AppLogger.Error($"SerialService.DisconnectAsync: Failed to disconnect from serial port", ex);
                 return false;
             }
         }
@@ -172,11 +186,22 @@ namespace serial_scope_wpf.Services
         {
             try
             {
+                AppLogger.Info($"SerialService.SendStringAsync: Sending string data ({data.Length} chars): '{data}'");
                 var bytes = System.Text.Encoding.ASCII.GetBytes(data);
-                return await SendDataAsync(bytes);
+                var result = await SendDataAsync(bytes);
+                if (result)
+                {
+                    AppLogger.Info($"SerialService.SendStringAsync: Successfully sent string data");
+                }
+                else
+                {
+                    AppLogger.Warn($"SerialService.SendStringAsync: Failed to send string data");
+                }
+                return result;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                AppLogger.Error($"SerialService.SendStringAsync: Exception occurred while sending string data", ex);
                 return false;
             }
         }
@@ -201,27 +226,37 @@ namespace serial_scope_wpf.Services
                 lock (_lock)
                 {
                     if (_serialPort == null || !_serialPort.IsOpen)
+                    {
+                        AppLogger.Warn($"SerialService.SerialPort_DataReceived: Serial port not available or not open");
                         return;
+                    }
 
                     var bytesToRead = _serialPort.BytesToRead;
                     if (bytesToRead > 0)
                     {
                         var buffer = new byte[bytesToRead];
                         _serialPort.Read(buffer, 0, bytesToRead);
-                        AppLogger.Info($"SerialService.SerialPort_DataReceived: Read {buffer.Length} bytes: {BitConverter.ToString(buffer)}");
+                        AppLogger.Info($"SerialService.SerialPort_DataReceived: Read {buffer.Length} bytes from {_serialPort.PortName}: {BitConverter.ToString(buffer)}");
                         DataReceived?.Invoke(this, buffer);
+                    }
+                    else
+                    {
+                        AppLogger.Warn($"SerialService.SerialPort_DataReceived: DataReceived event triggered but no bytes to read");
                     }
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // 忽略读取错误
+                AppLogger.Error($"SerialService.SerialPort_DataReceived: Exception occurred while reading serial data", ex);
+                // 忽略读取错误，但记录异常
             }
         }
 
         public void Dispose()
         {
+            AppLogger.Info($"SerialService.Dispose: Disposing serial service");
             DisconnectAsync().Wait();
+            AppLogger.Info($"SerialService.Dispose: Serial service disposed");
         }
     }
 }
