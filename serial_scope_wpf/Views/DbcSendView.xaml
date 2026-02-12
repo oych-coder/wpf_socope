@@ -9,36 +9,6 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-
-        <Border Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="6" Margin="0,0,0,6">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <TextBlock Text="通道:" VerticalAlignment="Center" Margin="4,0" />
-                <ComboBox Width="120" SelectedIndex="0" Grid.Column="1">
-                    <ComboBoxItem Content="COM3" />
-                    <ComboBoxItem Content="COM5" />
-                </ComboBox>
-                <TextBlock Text="DBC协议:" VerticalAlignment="Center" Margin="12,0,4,0" Grid.Column="2" />
-                <ComboBox Width="90" SelectedIndex="0" Grid.Column="3">
-                    <ComboBoxItem Content="普通" />
-                    <ComboBoxItem Content="扩展" />
-                </ComboBox>
-                <TextBlock Text="DBC配置" VerticalAlignment="Center" Margin="12,0,4,0" Grid.Column="4" />
-                <TextBox Width="320" Grid.Column="5" Text="D:/Project/companyProject/D01A/DBC_config/BLE_BLCAN_EP16_20241211_Release- modified-20251113.dbc" />
-                <Button Grid.Column="6" Content="关闭DBC" />
-                <Button Grid.Column="7" Content="..." HorizontalAlignment="Right" Width="28" />
-            </Grid>
-        </Border>
-
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="280" />
@@ -67,7 +37,6 @@
                                 <GridViewColumn Header="名称" Width="140" DisplayMemberBinding="{Binding Name}" />
                                 <GridViewColumn Header="ID" Width="70" DisplayMemberBinding="{Binding IdHex}" />
                                 <GridViewColumn Header="DLC" Width="40" DisplayMemberBinding="{Binding Dlc}" />
-                                <GridViewColumn Header="注释" Width="120" DisplayMemberBinding="{Binding Comment}" />
                             </GridView>
                         </ListView.View>
                     </ListView>
@@ -123,7 +92,6 @@
                                     </GridViewColumn.CellTemplate>
                                 </GridViewColumn>
                                 <GridViewColumn Header="ID(Hex)" Width="90" DisplayMemberBinding="{Binding IdHex}" />
-                                <GridViewColumn Header="CAN类型" Width="70" DisplayMemberBinding="{Binding CanType}" />
                                 <GridViewColumn Header="发送次数" Width="70" DisplayMemberBinding="{Binding SendCount}" />
                                 <GridViewColumn Header="间隔(ms)" Width="70" DisplayMemberBinding="{Binding PeriodMs}" />
                                 <GridViewColumn Header="状态" Width="60" DisplayMemberBinding="{Binding Status}" />
