@@ -57,6 +57,9 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand AddSendFrameCommand { get; }
         public RelayCommand RemoveSelectedFrameCommand { get; }
         public RelayCommand ClearAllFramesCommand { get; }
+        public RelayCommand MoveUpCommand { get; }
+        public RelayCommand MoveDownCommand { get; }
+        public AsyncRelayCommand SendSingleFrameCommand { get; }
 
         public DbcSendViewModel(ISerialService serialService, IDbcSender dbcSender, ExternalFileManager externalFileManager)
         {
@@ -71,6 +74,9 @@ namespace serial_scope_wpf.ViewModels
             AddSendFrameCommand = new RelayCommand(AddSendFrame);
             RemoveSelectedFrameCommand = new RelayCommand(_ => RemoveSelectedFrame());
             ClearAllFramesCommand = new RelayCommand(_ => ClearAllFrames());
+            MoveUpCommand = new RelayCommand(_ => MoveUp());
+            MoveDownCommand = new RelayCommand(_ => MoveDown());
+            SendSingleFrameCommand = new AsyncRelayCommand(async param => await SendSingleFrameAsync(param as DbcSendFrameViewModel));
 
             // 加载DBC消息数据
             LoadDbcMessages();
@@ -270,6 +276,34 @@ namespace serial_scope_wpf.ViewModels
                 {
                     frame.Status = $"失败: {ex.Message}";
                 }
+            }
+        }
+
+        /// <summary>
+        /// 发送单个帧
+        /// </summary>
+        private async Task SendSingleFrameAsync(DbcSendFrameViewModel? frame)
+        {
+            if (frame == null) return;
+
+            try
+            {
+                // 转换为FrameDefinition
+                var frameDef = ConvertToFrameDefinition(frame);
+                
+                // 收集信号值
+                var signalValues = CollectSignalValues();
+                
+                // 使用DBC发送器发送
+                var success = await _dbcSender.SendFrameAsync(frameDef, signalValues);
+                
+                // 更新发送计数和状态
+                frame.SentCount = (int.Parse(frame.SentCount) + 1).ToString();
+                frame.Status = success ? "成功" : "失败";
+            }
+            catch (Exception ex)
+            {
+                frame.Status = $"失败: {ex.Message}";
             }
         }
 
@@ -796,6 +830,38 @@ namespace serial_scope_wpf.ViewModels
             SendFrames.Clear();
             SelectedSendFrame = null;
             SignalItems.Clear();
+        }
+
+        /// <summary>
+        /// 上移选中的发送帧
+        /// </summary>
+        private void MoveUp()
+        {
+            var selectedFrames = SendFrames.Where(f => f.IsSelected).OrderBy(f => SendFrames.IndexOf(f)).ToList();
+            foreach (var frame in selectedFrames)
+            {
+                int index = SendFrames.IndexOf(frame);
+                if (index > 0)
+                {
+                    SendFrames.Move(index, index - 1);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 下移选中的发送帧
+        /// </summary>
+        private void MoveDown()
+        {
+            var selectedFrames = SendFrames.Where(f => f.IsSelected).OrderByDescending(f => SendFrames.IndexOf(f)).ToList();
+            foreach (var frame in selectedFrames)
+            {
+                int index = SendFrames.IndexOf(frame);
+                if (index < SendFrames.Count - 1)
+                {
+                    SendFrames.Move(index, index + 1);
+                }
+            }
         }
     }
 }

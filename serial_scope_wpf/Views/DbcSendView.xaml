@@ -35,7 +35,6 @@
             <Grid Grid.Column="1" Margin="6,0,0,0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
@@ -45,40 +44,40 @@
                         <Button Content="添加" Command="{Binding AddSendFrameCommand}" CommandParameter="{Binding SelectedDbcMessage}" />
                         <Button Content="删除" Command="{Binding RemoveSelectedFrameCommand}" />
                         <Button Content="清空" Command="{Binding ClearAllFramesCommand}" />
-                        <Button Content="上移" />
-                        <Button Content="下移" />
-                        <Button Content="选择发送" Margin="12,0,0,0" />
-                    </StackPanel>
-                </Border>
-
-                <Border Grid.Row="1" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="6" Margin="0,0,0,6">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="循环次数" VerticalAlignment="Center" Margin="12,0,4,0" />
+                        <Button Content="上移" Command="{Binding MoveUpCommand}" />
+                        <Button Content="下移" Command="{Binding MoveDownCommand}" />
+                        <TextBlock Text="循环次数" VerticalAlignment="Center" Margin="6,0,4,0" />
                         <TextBox Width="60" Text="1" />
-                        <TextBlock Text="间隔(ms)" VerticalAlignment="Center" Margin="12,0,4,0" />
-                        <TextBox Width="80" Text="1000" />                        
-                        <Button Content="列表发送" Margin="12,0,0,0" />
+                        <TextBlock Text="间隔(ms)" VerticalAlignment="Center" Margin="6,0,4,0" />
+                        <TextBox Width="80" Text="1000" />
+                        <Button Content="列表发送" Margin="6,0,0,0" />
                         <Button Content="列表停止" />
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Margin="0,0,0,6">
+                <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Margin="0,0,0,6">
                     <DataGrid x:Name="SendFramesDataGrid" ItemsSource="{Binding SendFrames}" SelectedItem="{Binding SelectedSendFrame}" BorderThickness="0" AutoGenerateColumns="False"
                               CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single"
                               ScrollViewer.HorizontalScrollBarVisibility="Auto" Loaded="SendFramesDataGrid_Loaded"
                               GridLinesVisibility="None"
                               CellEditEnding="SendFramesDataGrid_CellEditEnding">
                         <DataGrid.Columns>
-                            <DataGridTemplateColumn Width="170" Header="消息名">
+                            <DataGridTemplateColumn Header="发送" Width="50">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                            <TextBlock Text="{Binding MessageName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                        </StackPanel>
+                                        <Button Command="{Binding DataContext.SendSingleFrameCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" 
+                                                CommandParameter="{Binding}" />
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Width="50" Header="选择">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="消息名" Width="120" Binding="{Binding MessageName}" IsReadOnly="True" />
                             <DataGridTextColumn Header="ID(Hex)" Width="90" Binding="{Binding IdHex}" IsReadOnly="True" />
                             <DataGridTextColumn Header="发送次数" Width="70" Binding="{Binding SendCount}" />
                             <DataGridTextColumn Header="间隔(ms)" Width="70" Binding="{Binding PeriodMs}" />
@@ -89,7 +88,7 @@
                     </DataGrid>
                 </Border>
                 
-                <Border Grid.Row="3" Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
+                <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
                     <ListView ItemsSource="{Binding SignalItems}" BorderThickness="0" AlternationCount="2">
                         <ListView.ItemContainerStyle>
                             <Style TargetType="ListViewItem">

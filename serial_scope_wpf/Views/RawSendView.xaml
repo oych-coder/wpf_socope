@@ -9,7 +9,6 @@
     <Grid Margin="6">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="2*" />
             <RowDefinition Height="3*" />
         </Grid.RowDefinitions>
@@ -22,33 +21,24 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- 第一行：发送类型、发送次数、间隔时间 -->
-                <Grid Margin="0,0,0,8" Grid.Row="0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="100" />
-                        <ColumnDefinition Width="5" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="80" />
-                        <ColumnDefinition Width="5" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="80" />
-                        <ColumnDefinition Width="5" />
-                        <ColumnDefinition Width="110" />
-                    </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,8" Grid.Row="0">
+                    <TextBlock Text="发送类型:" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <ComboBox SelectedItem="{Binding SendType}" ItemsSource="{Binding SendTypes}" Width="60" />
 
-                    <TextBlock Grid.Column="0" Text="发送类型:" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <ComboBox Grid.Column="1" SelectedItem="{Binding SendType}" ItemsSource="{Binding SendTypes}" />
+                    <TextBlock Text="发送次数:" VerticalAlignment="Center" Margin="12,0,4,0" />
+                    <TextBox Text="{Binding SendCount}" FontFamily="Consolas" VerticalContentAlignment="Center" Width="60" />
 
-                    <TextBlock Grid.Column="3" Text="发送次数:" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <TextBox Grid.Column="4" Text="{Binding SendCount}" FontFamily="Consolas" VerticalContentAlignment="Center" />
+                    <TextBlock Text="间隔(ms):" VerticalAlignment="Center" Margin="12,0,4,0" />
+                    <TextBox Text="{Binding SendInterval}" FontFamily="Consolas" VerticalContentAlignment="Center" Width="60" />
 
-                    <TextBlock Grid.Column="6" Text="间隔(ms):" VerticalAlignment="Center" Margin="0,0,4,0" />
-                    <TextBox Grid.Column="7" Text="{Binding SendInterval}" FontFamily="Consolas" VerticalContentAlignment="Center" />
-
-                    <Button Grid.Column="9"  Content="添加到列表" Command="{Binding AddToListCommand}" Width="100" Margin="0,0,8,0" />
-
-                </Grid>
+                    <Button Content="添加到列表" Command="{Binding AddToListCommand}" Width="100" Margin="6,0,4,0" />
+                    <Button Content="上移" Command="{Binding MoveUpCommand}" Width="60" Margin="6,0,4,0" />
+                    <Button Content="下移" Command="{Binding MoveDownCommand}" Width="60" Margin="6,0,4,0" />
+                    <Button Content="删除" Command="{Binding DeleteSelectedCommand}" Width="60" Margin="6,0,4,0" />
+                    <Button Content="清空" Command="{Binding ClearListCommand}" Width="60" Margin="6,0,4,0" />
+                    <Button Content="列表发送" Command="{Binding SendListCommand}" Width="80" Margin="6,0,4,0" />
+                    <Button Content="列表停止" Command="{Binding StopSendCommand}" Width="80" IsEnabled="{Binding IsSending}" />
+                </StackPanel>
 
                 <!-- 第二行：数据内容、间隔时间 -->
                 <Grid Grid.Row="1">
@@ -63,38 +53,36 @@
             </Grid>
         </Border>
 
-        <!-- ═══ 操作按钮 ═══ -->
-        <Border Grid.Row="1" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="8" Margin="0,0,0,6">
-            <StackPanel Orientation="Horizontal">
-                <Button Content="选择发送" Command="{Binding SendImmediatelyCommand}" Width="100" Margin="0,0,8,0" />
-                <Button Content="列表发送" Command="{Binding SendListCommand}" Width="100" Margin="0,0,8,0" />
-                <Button Content="停止" Command="{Binding StopSendCommand}" Width="60" IsEnabled="{Binding IsSending}" />
-                <Button Content="上移" Command="{Binding MoveUpCommand}" Width="60" Margin="0,0,4,0" />
-                <Button Content="下移" Command="{Binding MoveDownCommand}" Width="60" Margin="0,0,4,0" />
-                <Button Content="删除" Command="{Binding DeleteSelectedCommand}" Width="60" Margin="0,0,4,0" />
-                <Button Content="清空" Command="{Binding ClearListCommand}" Width="60" />
-                <CheckBox Content="并行发送模式" IsChecked="{Binding IsParallelMode}" VerticalAlignment="Center" Margin="0,0,16,0" />
-            </StackPanel>
-        </Border>
-
         <!-- ═══ 发送列表 ═══ -->
-        <Border Grid.Row="2" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="8" Margin="0,0,0,6" MinHeight="200">
-            <DataGrid ItemsSource="{Binding SendItems}" AutoGenerateColumns="False" CanUserAddRows="False" SelectionMode="Extended">
+        <Border Grid.Row="1" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="8" Margin="0,0,0,6" MinHeight="200">
+            <DataGrid ItemsSource="{Binding SendItems}" 
+                      SelectedItem="{Binding SelectedItem}"
+                      AutoGenerateColumns="False" 
+                      CanUserAddRows="False" 
+                      SelectionMode="Single"
+                      GridLinesVisibility="None">
                 <DataGrid.Columns>
-                    <DataGridCheckBoxColumn Header="选择" Binding="{Binding IsSelected}" Width="50" />
+                    <DataGridTemplateColumn Header="发送" Width="50">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Button Command="{Binding DataContext.SendSingleItemCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}" 
+                                        CommandParameter="{Binding}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                     <DataGridTextColumn Header="序号" Binding="{Binding Index}" Width="50" IsReadOnly="True" />
-                    <DataGridTextColumn Header="状态" Binding="{Binding StatusText}" Width="60" IsReadOnly="True" />
                     <DataGridTextColumn Header="数据" Binding="{Binding Data}" Width="200" />
                     <DataGridTextColumn Header="类型" Binding="{Binding TypeText}" Width="60" IsReadOnly="True" />
                     <DataGridTextColumn Header="长度" Binding="{Binding Length}" Width="50" IsReadOnly="True" />
                     <DataGridTextColumn Header="次数" Binding="{Binding Count}" Width="50" />
                     <DataGridTextColumn Header="间隔" Binding="{Binding Interval}" Width="50" />
+                    <DataGridTextColumn Header="状态" Binding="{Binding StatusText}" Width="60" IsReadOnly="True" />
                 </DataGrid.Columns>
             </DataGrid>
         </Border>
 
         <!-- ═══ 数据显示区域 ═══ -->
-        <Border Grid.Row="3" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="8" Margin="0,0,0,6" MinHeight="200">
+        <Border Grid.Row="2" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="8" Margin="0,0,0,6" MinHeight="200">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />

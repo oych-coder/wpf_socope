@@ -73,18 +73,24 @@ namespace serial_scope_wpf.Models
             set => SetProperty(ref _isSelected, value);
         }
 
-        /// <summary>获取状态显示文本</summary>
-        public string StatusText => Status switch
-        {
-            SendStatus.Pending => "待发",
-            SendStatus.Sending => "发送中",
-            SendStatus.Success => "成功",
-            SendStatus.Failed => "失败",
-            _ => "未知"
-        };
-
         /// <summary>获取类型显示文本</summary>
         public string TypeText => Type == SendType.ASCII ? "ASCII" : "HEX";
+
+        /// <summary>获取状态显示文本</summary>
+        public string StatusText
+        {
+            get
+            {
+                return Status switch
+                {
+                    SendStatus.Pending => "待发送",
+                    SendStatus.Sending => "发送中",
+                    SendStatus.Success => "成功",
+                    SendStatus.Failed => "失败",
+                    _ => "未知"
+                };
+            }
+        }
     }
 
     /// <summary>

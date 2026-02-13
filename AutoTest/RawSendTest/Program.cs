@@ -57,10 +57,7 @@ namespace RawSendTest
 
                 Console.WriteLine("\n2. 测试顺序发送模式");
 
-                // 设置顺序发送
-                rawSendViewModel.IsParallelMode = false;
-                rawSendViewModel.StopOnFailure = false;
-
+                // 开始顺序发送测试
                 Console.WriteLine("开始顺序发送测试...");
 
                 var startTime = DateTime.Now;
@@ -79,37 +76,7 @@ namespace RawSendTest
                     Console.WriteLine($"✓ 顺序发送测试完成，耗时: {elapsed.TotalMilliseconds:F0}ms");
                 }
 
-                Console.WriteLine("\n3. 测试并行发送模式");
-
-                // 重置项目状态
-                foreach (var item in rawSendViewModel.SendItems)
-                {
-                    item.Status = serial_scope_wpf.Models.SendStatus.Pending;
-                }
-
-                // 设置并行发送
-                rawSendViewModel.IsParallelMode = true;
-                rawSendViewModel.StopOnFailure = false;
-
-                Console.WriteLine("开始并行发送测试...");
-
-                startTime = DateTime.Now;
-                timeoutTask = Task.Delay(5000); // 5秒超时
-                sendTask = Task.Run(() => rawSendViewModel.SendListCommand.Execute(null));
-
-                completedTask = await Task.WhenAny(sendTask, timeoutTask);
-
-                if (completedTask == timeoutTask)
-                {
-                    Console.WriteLine("❌ 并行发送测试超时（可能死锁）");
-                }
-                else
-                {
-                    var elapsed = DateTime.Now - startTime;
-                    Console.WriteLine($"✓ 并行发送测试完成，耗时: {elapsed.TotalMilliseconds:F0}ms");
-                }
-
-                Console.WriteLine("\n4. 测试串口未连接时的发送（模拟用户问题）");
+                Console.WriteLine("\n3. 测试串口未连接时的发送（模拟用户问题）");
 
                 // 重置项目状态
                 foreach (var item in rawSendViewModel.SendItems)
@@ -117,10 +84,6 @@ namespace RawSendTest
                     item.Status = serial_scope_wpf.Models.SendStatus.Pending;
                     Console.WriteLine($"重置项目 {item.Index} 状态为: {item.Status}");
                 }
-
-                // 设置顺序发送模式（避免并行发送的潜在问题）
-                rawSendViewModel.IsParallelMode = false;
-                rawSendViewModel.StopOnFailure = false;
 
                 // 确保串口未连接
                 await serialService.DisconnectAsync();

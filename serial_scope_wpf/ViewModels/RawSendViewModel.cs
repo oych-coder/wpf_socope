@@ -28,12 +28,19 @@ namespace serial_scope_wpf.ViewModels
         private int _sendInterval = 0;
 
         // 发送控制
-        private bool _isParallelMode;
         private bool _isSending;
         private int _nextItemIndex = 1;
 
         /// <summary>发送列表</summary>
         public ObservableCollection<SendItem> SendItems { get; } = new();
+
+        /// <summary>当前选中的项目</summary>
+        private SendItem? _selectedItem;
+        public SendItem? SelectedItem
+        {
+            get => _selectedItem;
+            set => SetProperty(ref _selectedItem, value);
+        }
 
         /// <summary>发送类型选项</summary>
         public SendType[] SendTypes { get; } = (SendType[])Enum.GetValues(typeof(SendType));
@@ -98,13 +105,6 @@ namespace serial_scope_wpf.ViewModels
             set => SetProperty(ref _sendInterval, value);
         }
 
-        /// <summary>是否并行发送模式</summary>
-        public bool IsParallelMode
-        {
-            get => _isParallelMode;
-            set => SetProperty(ref _isParallelMode, value);
-        }
-
         /// <summary>是否正在发送</summary>
         public bool IsSending
         {
@@ -146,6 +146,7 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand DeleteSelectedCommand { get; }
         public RelayCommand ClearListCommand { get; }
         public RelayCommand ClearDisplayCommand { get; }
+        public AsyncRelayCommand SendSingleItemCommand { get; }
 
         public RawSendViewModel(ISerialService serialService)
         {
@@ -161,8 +162,9 @@ namespace serial_scope_wpf.ViewModels
             MoveUpCommand = new RelayCommand(_ => MoveUp());
             MoveDownCommand = new RelayCommand(_ => MoveDown());
             DeleteSelectedCommand = new RelayCommand(_ => DeleteSelected());
-            ClearListCommand = new RelayCommand(_ => SendItems.Clear());
+            ClearListCommand = new RelayCommand(_ => ClearList());
             ClearDisplayCommand = new RelayCommand(_ => ClearDisplay());
+            SendSingleItemCommand = new AsyncRelayCommand(async param => await SendSingleItemAsync(param as SendItem));
         }
 
         /// <summary>添加到发送列表</summary>
@@ -242,7 +244,7 @@ namespace serial_scope_wpf.ViewModels
         private async Task SendListAsync()
         {
             Console.WriteLine("SendListAsync: 开始执行");
-            AppLogger.Info($"RawSendViewModel.SendListAsync: Starting list send. IsParallelMode: {IsParallelMode}");
+            AppLogger.Info("RawSendViewModel.SendListAsync: Starting sequential list send");
 
             var itemsToSend = SendItems.Where(item => item.Status == SendStatus.Pending).ToList();
             Console.WriteLine($"SendListAsync: 找到 {itemsToSend.Count} 个待发送项目");
@@ -261,94 +263,27 @@ namespace serial_scope_wpf.ViewModels
 
             try
             {
-                if (IsParallelMode)
+                Console.WriteLine("SendListAsync: 开始顺序发送");
+                AppLogger.Info("RawSendViewModel.SendListAsync: Starting sequential send");
+
+                // 顺序发送
+                foreach (var item in itemsToSend)
                 {
-                    Console.WriteLine("SendListAsync: 开始并行发送");
-                    AppLogger.Info("RawSendViewModel.SendListAsync: Starting parallel send");
-
-                    // 并行发送：所有指令同时开始，各指令按自己的间隔重复发送
-                    // 但底层发送需要保持最小10ms间隔
-                    const int MIN_SEND_INTERVAL = 10; // 最小发送间隔(ms)
-
-                    var parallelTasks = itemsToSend.Select(async item =>
+                    Console.WriteLine($"SendListAsync: 检查 IsSending = {IsSending}");
+                    if (!IsSending)
                     {
-                        AppLogger.Info($"RawSendViewModel.SendListAsync: Starting parallel send for item {item.Index}");
-
-                        var data = ParseData(item.Data, item.Type);
-                        if (data == null)
-                        {
-                            item.Status = SendStatus.Failed;
-                            return;
-                        }
-
-                        bool allSuccess = true;
-                        var lastSendTime = DateTime.MinValue;
-
-                        for (int i = 0; i < item.Count; i++)
-                        {
-                            if (!IsSending)
-                            {
-                                AppLogger.Info($"RawSendViewModel.SendListAsync: Parallel send stopped for item {item.Index}");
-                                break;
-                            }
-
-                            // 确保最小发送间隔
-                            var timeSinceLastSend = DateTime.Now - lastSendTime;
-                            if (timeSinceLastSend.TotalMilliseconds < MIN_SEND_INTERVAL)
-                            {
-                                var waitTime = MIN_SEND_INTERVAL - (int)timeSinceLastSend.TotalMilliseconds;
-                                await Task.Delay(waitTime);
-                            }
-
-                            AppLogger.Info($"RawSendViewModel.SendListAsync: Sending parallel packet {i + 1}/{item.Count} for item {item.Index}");
-                            bool success = await _serialService.SendDataAsync(data);
-                            lastSendTime = DateTime.Now;
-
-                            if (!success)
-                            {
-                                allSuccess = false;
-                                AppLogger.Warn($"RawSendViewModel.SendListAsync: Parallel send failed for item {item.Index}, packet {i + 1}");
-                            }
-
-                            // 等待指令自己的间隔（如果是多次发送）
-                            if (i < item.Count - 1 && item.Interval > 0)
-                            {
-                                AppLogger.Info($"RawSendViewModel.SendListAsync: Waiting {item.Interval}ms before next packet for item {item.Index}");
-                                await Task.Delay(item.Interval);
-                            }
-                        }
-
-                        item.Status = allSuccess ? SendStatus.Success : SendStatus.Failed;
-                        AppLogger.Info($"RawSendViewModel.SendListAsync: Parallel send completed for item {item.Index}, status: {item.Status}");
-                    }).ToArray();
-
-                    await Task.WhenAll(parallelTasks);
-                    Console.WriteLine("SendListAsync: 并行发送完成");
-                    AppLogger.Info("RawSendViewModel.SendListAsync: Parallel send completed");
-                }
-                else
-                {
-                    Console.WriteLine("SendListAsync: 开始顺序发送");
-                    AppLogger.Info("RawSendViewModel.SendListAsync: Starting sequential send");
-                    // 顺序发送
-                    foreach (var item in itemsToSend)
-                    {
-                        Console.WriteLine($"SendListAsync: 检查 IsSending = {IsSending}");
-                        if (!IsSending)
-                        {
-                            Console.WriteLine("SendListAsync: 发送被用户停止");
-                            AppLogger.Info("RawSendViewModel.SendListAsync: Sending stopped by user");
-                            break;
-                        }
-                        Console.WriteLine($"SendListAsync: 发送项目 {item.Index}");
-                        AppLogger.Info($"RawSendViewModel.SendListAsync: Sending item {item.Index}");
-                        await SendItemAsync(item);
-                        Console.WriteLine($"SendListAsync: 项目 {item.Index} 发送完成");
-                        AppLogger.Info($"RawSendViewModel.SendListAsync: Item {item.Index} send completed");
+                        Console.WriteLine("SendListAsync: 发送被用户停止");
+                        AppLogger.Info("RawSendViewModel.SendListAsync: Sending stopped by user");
+                        break;
                     }
-                    Console.WriteLine("SendListAsync: 顺序发送完成");
-                    AppLogger.Info("RawSendViewModel.SendListAsync: Sequential send completed");
+                    Console.WriteLine($"SendListAsync: 发送项目 {item.Index}");
+                    AppLogger.Info($"RawSendViewModel.SendListAsync: Sending item {item.Index}");
+                    await SendItemAsync(item);
+                    Console.WriteLine($"SendListAsync: 项目 {item.Index} 发送完成");
+                    AppLogger.Info($"RawSendViewModel.SendListAsync: Item {item.Index} send completed");
                 }
+                Console.WriteLine("SendListAsync: 顺序发送完成");
+                AppLogger.Info("RawSendViewModel.SendListAsync: Sequential send completed");
             }
             finally
             {
@@ -368,42 +303,48 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>上移</summary>
         private void MoveUp()
         {
-            var selectedItems = SendItems.Where(item => item.IsSelected).OrderBy(item => SendItems.IndexOf(item)).ToList();
-            foreach (var item in selectedItems)
+            if (SelectedItem == null) return;
+
+            int index = SendItems.IndexOf(SelectedItem);
+            if (index > 0)
             {
-                int index = SendItems.IndexOf(item);
-                if (index > 0)
-                {
-                    SendItems.Move(index, index - 1);
-                }
+                SendItems.Move(index, index - 1);
+                // 移动后重新编号
+                RenumberItems();
             }
         }
 
         /// <summary>下移</summary>
         private void MoveDown()
         {
-            var selectedItems = SendItems.Where(item => item.IsSelected).OrderByDescending(item => SendItems.IndexOf(item)).ToList();
-            foreach (var item in selectedItems)
+            if (SelectedItem == null) return;
+
+            int index = SendItems.IndexOf(SelectedItem);
+            if (index < SendItems.Count - 1)
             {
-                int index = SendItems.IndexOf(item);
-                if (index < SendItems.Count - 1)
-                {
-                    SendItems.Move(index, index + 1);
-                }
+                SendItems.Move(index, index + 1);
+                // 移动后重新编号
+                RenumberItems();
             }
         }
 
         /// <summary>删除选中项</summary>
         private void DeleteSelected()
         {
-            var selectedItems = SendItems.Where(item => item.IsSelected).ToList();
-            foreach (var item in selectedItems)
-            {
-                SendItems.Remove(item);
-            }
+            if (SelectedItem == null) return;
+
+            SendItems.Remove(SelectedItem);
+            SelectedItem = null;
 
             // 删除后重新编号
             RenumberItems();
+        }
+
+        /// <summary>清空列表</summary>
+        private void ClearList()
+        {
+            SendItems.Clear();
+            _nextItemIndex = 1;
         }
 
         /// <summary>重新编号项目</summary>
@@ -414,6 +355,16 @@ namespace serial_scope_wpf.ViewModels
                 SendItems[i].Index = i + 1;
             }
             _nextItemIndex = SendItems.Count + 1;
+        }
+
+        /// <summary>发送单个项目</summary>
+        private async Task SendSingleItemAsync(SendItem? item)
+        {
+            if (item == null) return;
+
+            AppLogger.Info($"RawSendViewModel.SendSingleItemAsync: Sending single item {item.Index}");
+
+            await SendItemAsync(item);
         }
 
         /// <summary>发送单个项目</summary>
