@@ -190,3 +190,15 @@ public enum ChecksumType
   ]
 }
 ```
+
+## 最近更新（位域处理增强）
+
+### 位域读写函数
+- 新增 `ExtractUnsignedValue` 和 `SetUnsignedValue` 函数，支持 Intel/Motorola 大小端
+- 支持有符号/无符号值处理，包括 two's complement 负数表示
+- 用于 DBC 发送面板的字节 ↔ 信号同步
+
+### 缓存机制
+- 信号值缓存：按帧/信号名存储用户修改的值，避免被字节编辑覆盖
+- 优先使用缓存值以保持用户意图
+```

@@ -243,3 +243,22 @@ public void Connect_DifferentPorts_Succeeds(string portName, int baudRate)
     // 测试不同串口配置
 }
 ```
+
+## 最近测试需求（位域处理与缓存）
+
+### 位域读写测试
+- 新增单元测试：`BitFieldHelperTests`
+  - 测试 `ExtractUnsignedValue` 和 `SetUnsignedValue` 的 Intel/Motorola 大小端
+  - 测试有符号/无符号值，包括 two's complement 负数
+  - 覆盖位长 1-64 位，跨字节边界
+
+### 信号缓存测试
+- 集成测试：DBC 发送面板的缓存行为
+  - 测试用户修改信号后，切换帧再切回是否保留值
+  - 测试字节编辑是否覆盖缓存信号（应不覆盖）
+  - 测试清除缓存后字节驱动恢复
+
+### 字节同步测试
+- 测试 `ByteItemViewModel` 的单字节编辑写回
+- 测试 DLC 填充 "00" 的行为
+```

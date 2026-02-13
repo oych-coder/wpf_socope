@@ -55,3 +55,19 @@ DBC 发送：用户输入 → 编码 → SerialService.SendAsync(bytes)
          ↓
 发送的数据同时记录到 Trace（方向=Tx）
 ```
+
+## 最近更新（字节/信号同步重构）
+
+### 字节编辑与信号同步
+- 消息列表（DataGrid）支持单字节编辑，通过 `ByteItemViewModel` 集合驱动
+- 编辑字节时，会触发信号列表的 RawHex/ActualValue 更新（除非信号被缓存）
+- 信号缓存：按帧名缓存用户修改的信号值，优先使用缓存避免字节驱动覆盖
+
+### 位域处理
+- 支持 Intel/Motorola 大小端
+- 支持有符号/无符号（two's complement）
+- 位域读写函数：`ExtractUnsignedValue` / `SetUnsignedValue`
+
+### UI 改进
+- 消息列表单元格无边框显示
+- DLC 长度自动填充 "00" 到新字节
