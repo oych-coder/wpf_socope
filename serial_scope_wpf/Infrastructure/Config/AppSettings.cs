@@ -5,6 +5,7 @@ namespace serial_scope_wpf.Infrastructure.Config
         public AppConfig App { get; set; } = new AppConfig();
         public SerialConfig Serial { get; set; } = new SerialConfig();
         public ReplayConfig Replay { get; set; } = new ReplayConfig();
+        public DbcConfig Dbc { get; set; } = new DbcConfig();
     }
 
     public sealed class AppConfig
@@ -24,5 +25,11 @@ namespace serial_scope_wpf.Infrastructure.Config
     {
         public string DefaultSpeed { get; set; } = "1x";
         public bool AutoStart { get; set; }
+    }
+
+    public sealed class DbcConfig
+    {
+        public string DbcFilePath { get; set; } = "";
+        public string ConfigDirectory { get; set; } = "";
     }
 }

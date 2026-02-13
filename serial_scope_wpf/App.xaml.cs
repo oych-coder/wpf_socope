@@ -46,6 +46,20 @@ namespace serial_scope_wpf
         protected override void OnExit(ExitEventArgs e)
         {
             AppLogger.Info($"Application.OnExit: Application exiting with code {e.ApplicationExitCode}");
+
+            // 保存应用配置
+            try
+            {
+                var mainWindow = MainWindow as Views.MainWindow;
+                var mainViewModel = mainWindow?.DataContext as ViewModels.MainViewModel;
+                mainViewModel?.GetType().GetMethod("SaveAppSettings", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.Invoke(mainViewModel, null);
+                AppLogger.Info("Application.OnExit: Application settings saved");
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error("Application.OnExit: Failed to save application settings", ex);
+            }
+
             base.OnExit(e);
             AppLogger.Info("Application.OnExit: Application exited");
         }

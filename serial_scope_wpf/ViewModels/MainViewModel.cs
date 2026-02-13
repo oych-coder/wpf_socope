@@ -9,6 +9,7 @@ using serial_scope_wpf.Services;
 using serial_scope_wpf.Models;
 using serial_scope_wpf.ViewModels.Base;
 using serial_scope_wpf.Infrastructure.Logging;
+using serial_scope_wpf.Infrastructure.Config;
 
 namespace serial_scope_wpf.ViewModels
 {
@@ -36,6 +37,7 @@ namespace serial_scope_wpf.ViewModels
         private string _runTime = "00:00:00";
         private Brush _txIndicator = Brushes.Gray;
         private Brush _rxIndicator = Brushes.Gray;
+        private string _statusMessage = "就绪";
 
         // ── 布局模式 ──
         private string _layoutMode = "DataControl";
@@ -108,11 +110,14 @@ namespace serial_scope_wpf.ViewModels
             // 初始化外部文件管理器
             _externalFileManager = new ExternalFileManager(new DbcParser(), _protocolParser);
 
+            // 初始化串口列表
+            RefreshAvailablePorts();
+
+            // 加载应用配置
+            LoadAppSettings();
+
             // 加载外部文件
             Task.Run(async () => await _externalFileManager.LoadAllFilesAsync()).Wait();
-
-            // 初始化串口列表和事件处理
-            RefreshAvailablePorts();
             _serialService.ConnectionStatusChanged += OnConnectionStatusChanged;
             // 注意：DataReceived和DataSent事件在连接成功时注册，断开时取消注册
 
@@ -339,7 +344,91 @@ namespace serial_scope_wpf.ViewModels
             set => SetProperty(ref _configFilePath, value);
         }
 
+        public string StatusMessage
+        {
+            get => _statusMessage;
+            set => SetProperty(ref _statusMessage, value);
+        }
+
         // ── 私有方法 ──
+
+        /// <summary>
+        /// 加载应用配置
+        /// </summary>
+        private void LoadAppSettings()
+        {
+            try
+            {
+                var baseDirectory = AppDomain.CurrentDomain.BaseDirectory;
+                var settings = SettingsLoader.Load(baseDirectory);
+
+                // 恢复串口配置
+                SelectedPort = AvailablePorts.FirstOrDefault(p => p.PortName == settings.Serial.Port)
+                    ?? new SerialPortInfo { PortName = settings.Serial.Port, DisplayName = settings.Serial.Port };
+                SelectedBaudRate = settings.Serial.BaudRate.ToString();
+
+                // 恢复DBC配置
+                if (!string.IsNullOrEmpty(settings.Dbc.ConfigDirectory))
+                {
+                    ConfigFilePath = settings.Dbc.ConfigDirectory;
+                    _externalFileManager.SetConfigDirectory(settings.Dbc.ConfigDirectory);
+
+                    // 异步加载DBC文件
+                    Task.Run(async () =>
+                    {
+                        var success = await _externalFileManager.ReloadAllFilesAsync();
+                        System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                        {
+                            if (success)
+                            {
+                                SendReplayViewModel.ReloadDbcMessages();
+                                StatusMessage = "DBC配置已恢复";
+                            }
+                            else
+                            {
+                                StatusMessage = "DBC配置恢复失败";
+                            }
+                        });
+                    });
+                }
+
+                AppLogger.Info("应用配置已加载");
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error("加载应用配置失败", ex);
+                StatusMessage = "配置加载失败";
+            }
+        }
+
+        /// <summary>
+        /// 保存应用配置
+        /// </summary>
+        private void SaveAppSettings()
+        {
+            try
+            {
+                var baseDirectory = AppDomain.CurrentDomain.BaseDirectory;
+                var settings = SettingsLoader.Load(baseDirectory);
+
+                // 保存串口配置
+                settings.Serial.Port = SelectedPort?.PortName ?? "COM3";
+                if (int.TryParse(SelectedBaudRate, out var baudRate))
+                {
+                    settings.Serial.BaudRate = baudRate;
+                }
+
+                // 保存DBC配置
+                settings.Dbc.ConfigDirectory = ConfigFilePath != "未选择配置文件" ? ConfigFilePath : "";
+
+                SettingsLoader.Save(baseDirectory, settings);
+                AppLogger.Info("应用配置已保存");
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error("保存应用配置失败", ex);
+            }
+        }
 
         private async Task ToggleConnectionAsync()
         {
@@ -365,6 +454,10 @@ namespace serial_scope_wpf.ViewModels
                     _serialService.DataReceived += OnDataReceived;
                     _serialService.DataSent += OnDataSent;
                     AppLogger.Info($"MainViewModel.ToggleConnectionAsync: Successfully connected to port {port}");
+
+                    // 保存串口配置
+                    SaveAppSettings();
+
                     // 连接状态由事件处理器更新
                 }
                 else
@@ -777,6 +870,7 @@ namespace serial_scope_wpf.ViewModels
                         _externalFileManager.SetConfigDirectory(selectedDirectory);
 
                         // 重新加载所有配置文件
+                        StatusMessage = "正在加载DBC配置...";
                         var reloadResult = await _externalFileManager.ReloadAllFilesAsync();
                         if (reloadResult)
                         {
@@ -785,10 +879,16 @@ namespace serial_scope_wpf.ViewModels
                             // 通知相关ViewModel重新加载数据
                             SendReplayViewModel.ReloadDbcMessages();
                             AppLogger.Info("已通知ViewModel重新加载数据");
+
+                            // 保存配置
+                            SaveAppSettings();
+
+                            StatusMessage = $"DBC配置加载成功 - {Path.GetFileName(selectedDirectory)}";
                         }
                         else
                         {
                             AppLogger.Warn("配置文件重新加载失败");
+                            StatusMessage = "DBC配置加载失败";
                             System.Windows.MessageBox.Show(
                                 "配置文件重新加载失败，请检查目录中是否有必要的配置文件。",
                                 "配置更新失败",

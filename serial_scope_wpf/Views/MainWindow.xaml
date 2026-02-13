@@ -89,6 +89,7 @@
             <Separator />
             <StatusBarItem HorizontalAlignment="Right">
                 <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding StatusMessage}" FontSize="11" Margin="0,0,12,0" Foreground="Blue" />
                     <TextBlock FontSize="11" Margin="0,0,12,0">
                         <Run Text="缓冲区:" /><Run Text="{Binding BufferUsage, Mode=OneWay, StringFormat={}{0:F0}%}" />
                     </TextBlock>

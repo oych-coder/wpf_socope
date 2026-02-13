@@ -29,5 +29,25 @@ namespace serial_scope_wpf.Infrastructure.Config
                 return new AppSettings();
             }
         }
+
+        public static void Save(string baseDirectory, AppSettings settings)
+        {
+            var path = Path.Combine(baseDirectory, "appsettings.json");
+
+            try
+            {
+                var json = JsonSerializer.Serialize(settings, new JsonSerializerOptions
+                {
+                    WriteIndented = true
+                });
+
+                File.WriteAllText(path, json);
+            }
+            catch (Exception ex)
+            {
+                // 记录错误但不抛出异常，避免影响应用运行
+                Console.WriteLine($"保存配置文件失败: {ex.Message}");
+            }
+        }
     }
 }
