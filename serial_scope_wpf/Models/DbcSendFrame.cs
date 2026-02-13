@@ -5,8 +5,6 @@ namespace serial_scope_wpf.Models
         public bool IsSelected { get; set; }
         public string MessageName { get; set; } = string.Empty;
         public string IdHex { get; set; } = string.Empty;
-        public string CanType { get; set; } = string.Empty;
-        public string SendCount { get; set; } = string.Empty;
         public string PeriodMs { get; set; } = string.Empty;
         public string Status { get; set; } = string.Empty;
         public string SentCount { get; set; } = string.Empty;

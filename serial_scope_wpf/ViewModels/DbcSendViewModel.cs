@@ -376,8 +376,6 @@ namespace serial_scope_wpf.ViewModels
                 IsSelected = true,
                 MessageName = dbcMessage.Name,
                 IdHex = dbcMessage.IdHex,
-                CanType = "CAN",
-                SendCount = "1",
                 PeriodMs = "1000",
                 Status = "无",
                 SentCount = "0",

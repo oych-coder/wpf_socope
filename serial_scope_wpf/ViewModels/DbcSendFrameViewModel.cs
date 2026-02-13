@@ -45,18 +45,6 @@ namespace serial_scope_wpf.ViewModels
             set => _model.IdHex = value;
         }
 
-        public string CanType
-        {
-            get => _model.CanType;
-            set => _model.CanType = value;
-        }
-
-        public string SendCount
-        {
-            get => _model.SendCount;
-            set => _model.SendCount = value;
-        }
-
         public string PeriodMs
         {
             get => _model.PeriodMs;

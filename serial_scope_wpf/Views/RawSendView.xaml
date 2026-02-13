@@ -24,11 +24,11 @@
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8" Grid.Row="0">
                     <TextBlock Text="发送类型:" VerticalAlignment="Center" Margin="0,0,4,0" />
                     <ComboBox SelectedItem="{Binding SendType}" ItemsSource="{Binding SendTypes}" Width="60" />
-
-                    <TextBlock Text="发送次数:" VerticalAlignment="Center" Margin="12,0,4,0" />
-                    <TextBox Text="{Binding SendCount}" FontFamily="Consolas" VerticalContentAlignment="Center" Width="60" />
-
-                    <TextBlock Text="间隔(ms):" VerticalAlignment="Center" Margin="12,0,4,0" />
+                    
+                    <TextBlock Text="循环次数" VerticalAlignment="Center" Margin="6,0,4,0" />
+                    <TextBox Width="60" Text="1" />
+                    
+                    <TextBlock Text="间隔(ms):" VerticalAlignment="Center" Margin="6,0,4,0" />
                     <TextBox Text="{Binding SendInterval}" FontFamily="Consolas" VerticalContentAlignment="Center" Width="60" />
 
                     <Button Content="添加到列表" Command="{Binding AddToListCommand}" Width="100" Margin="6,0,4,0" />
@@ -36,8 +36,8 @@
                     <Button Content="下移" Command="{Binding MoveDownCommand}" Width="60" Margin="6,0,4,0" />
                     <Button Content="删除" Command="{Binding DeleteSelectedCommand}" Width="60" Margin="6,0,4,0" />
                     <Button Content="清空" Command="{Binding ClearListCommand}" Width="60" Margin="6,0,4,0" />
-                    <Button Content="列表发送" Command="{Binding SendListCommand}" Width="80" Margin="6,0,4,0" />
-                    <Button Content="列表停止" Command="{Binding StopSendCommand}" Width="80" IsEnabled="{Binding IsSending}" />
+                    <Button Content="循环发送" Command="{Binding SendListCommand}" Width="80" Margin="6,0,4,0" />
+                    <Button Content="停止" Command="{Binding StopSendCommand}" Width="40" IsEnabled="{Binding IsSending}" />
                 </StackPanel>
 
                 <!-- 第二行：数据内容、间隔时间 -->
@@ -81,7 +81,6 @@
                     <DataGridTextColumn Header="数据" Binding="{Binding Data}" Width="200" />
                     <DataGridTextColumn Header="类型" Binding="{Binding TypeText}" Width="60" IsReadOnly="True" />
                     <DataGridTextColumn Header="长度" Binding="{Binding Length}" Width="50" IsReadOnly="True" />
-                    <DataGridTextColumn Header="次数" Binding="{Binding Count}" Width="50" />
                     <DataGridTextColumn Header="间隔" Binding="{Binding Interval}" Width="50" />
                     <DataGridTextColumn Header="状态" Binding="{Binding StatusText}" Width="60" IsReadOnly="True" />
                 </DataGrid.Columns>

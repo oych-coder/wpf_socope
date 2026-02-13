@@ -79,7 +79,6 @@
                             </DataGridTemplateColumn>
                             <DataGridTextColumn Header="消息名" Width="120" Binding="{Binding MessageName}" IsReadOnly="True" />
                             <DataGridTextColumn Header="ID(Hex)" Width="90" Binding="{Binding IdHex}" IsReadOnly="True" />
-                            <DataGridTextColumn Header="发送次数" Width="70" Binding="{Binding SendCount}" />
                             <DataGridTextColumn Header="间隔(ms)" Width="70" Binding="{Binding PeriodMs}" />
                             <DataGridTextColumn Header="状态" Width="60" Binding="{Binding Status}" IsReadOnly="True" />
                             <DataGridTextColumn Header="已发" Width="50" Binding="{Binding SentCount}" IsReadOnly="True" />

@@ -78,13 +78,6 @@ namespace serial_scope_wpf.ViewModels
             }
         }
 
-        /// <summary>发送次数</summary>
-        public int SendCount
-        {
-            get => _sendCount;
-            set => SetProperty(ref _sendCount, value);
-        }
-
         /// <summary>数据内容</summary>
         public string DataContent
         {
@@ -176,7 +169,6 @@ namespace serial_scope_wpf.ViewModels
                 Data = DataContent.Trim(),
                 Type = SendType,
                 Length = DataLength,
-                Count = SendCount,
                 Interval = SendInterval,
                 Status = SendStatus.Pending,
                 IsSelected = true  // 新添加的项目默认勾选
@@ -194,7 +186,7 @@ namespace serial_scope_wpf.ViewModels
                 return;
             }
 
-            AppLogger.Info($"RawSendViewModel.SendImmediatelyAsync: Starting send. Type: {SendType}, Count: {SendCount}, Interval: {SendInterval}ms");
+            AppLogger.Info($"RawSendViewModel.SendImmediatelyAsync: Starting send. Type: {SendType}, Interval: {SendInterval}ms");
 
             IsSending = true;
             try
@@ -207,29 +199,6 @@ namespace serial_scope_wpf.ViewModels
                 }
 
                 AppLogger.Info($"RawSendViewModel.SendImmediatelyAsync: Parsed data ({data.Length} bytes): {BitConverter.ToString(data)}");
-
-                for (int i = 0; i < SendCount; i++)
-                {
-                    if (!IsSending) break; // 允许中途停止
-
-                    AppLogger.Info($"RawSendViewModel.SendImmediatelyAsync: Sending packet {i + 1}/{SendCount}");
-                    bool success = await _serialService.SendDataAsync(data);
-                    if (!success)
-                    {
-                        AppLogger.Error($"RawSendViewModel.SendImmediatelyAsync: Failed to send packet {i + 1}");
-                    }
-                    else
-                    {
-                        AppLogger.Info($"RawSendViewModel.SendImmediatelyAsync: Successfully sent packet {i + 1}");
-                    }
-
-                    if (i < SendCount - 1 && SendInterval > 0)
-                    {
-                        AppLogger.Info($"RawSendViewModel.SendImmediatelyAsync: Waiting {SendInterval}ms before next packet");
-                        await Task.Delay(SendInterval);
-                    }
-                }
-
                 AppLogger.Info("RawSendViewModel.SendImmediatelyAsync: Send operation completed");
             }
             finally
