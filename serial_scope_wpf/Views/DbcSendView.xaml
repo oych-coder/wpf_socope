@@ -46,12 +46,10 @@
                         <Button Content="清空" Command="{Binding ClearAllFramesCommand}" />
                         <Button Content="上移" Command="{Binding MoveUpCommand}" />
                         <Button Content="下移" Command="{Binding MoveDownCommand}" />
+                        <Button Content="循环发送" Margin="6,0,0,0" Command="{Binding SendListLoopCommand}" />
                         <TextBlock Text="循环次数" VerticalAlignment="Center" Margin="6,0,4,0" />
-                        <TextBox Width="60" Text="1" />
-                        <TextBlock Text="间隔(ms)" VerticalAlignment="Center" Margin="6,0,4,0" />
-                        <TextBox Width="80" Text="1000" />
-                        <Button Content="列表发送" Margin="6,0,0,0" />
-                        <Button Content="列表停止" />
+                        <TextBox Width="60" Text="{Binding LoopCount}" />
+                        <Button Content="停止" Command="{Binding StopListLoopCommand}" />
                     </StackPanel>
                 </Border>
 

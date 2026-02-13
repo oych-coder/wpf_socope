@@ -89,11 +89,12 @@ namespace serial_scope_wpf.Services
             }
         }
 
-        /// <summary>编码帧数据</summary>
+        /// <summary>编码帧数据并包装成串口协议格式</summary>
         private byte[]? EncodeFrame(FrameDefinition frameDef, Dictionary<string, double> signalValues)
         {
-            var data = new byte[frameDef.Dlc + 1]; // +1 for frame ID
-            data[0] = (byte)frameDef.Id;
+            // 1. 编码DBC数据（帧ID + 数据）
+            var dbcData = new byte[frameDef.Dlc + 1]; // +1 for frame ID
+            dbcData[0] = (byte)frameDef.Id;
 
             foreach (var signalDef in frameDef.Signals)
             {
@@ -116,43 +117,107 @@ namespace serial_scope_wpf.Services
                 }
 
                 // 编码到位域
-                EncodeBits(data, (long)rawValue, signalDef.StartBit, signalDef.Length, signalDef.Endianness == 1);
+                SetUnsignedValue(dbcData, signalDef.StartBit, signalDef.Length, signalDef.Endianness == 1, (ulong)rawValue);
             }
 
-            // 计算校验和（如果需要）
-            if (frameDef.ChecksumType == "Checksum")
-            {
-                byte checksum = 0;
-                for (int i = 0; i < data.Length - 1; i++)
-                {
-                    checksum += data[i];
-                }
-                data[data.Length - 1] = checksum;
-            }
-
-            return data;
+            // 2. 包装成串口协议格式
+            return WrapInSerialProtocol(dbcData);
         }
 
-        /// <summary>编码位域</summary>
-        private void EncodeBits(byte[] data, long value, int startBit, int length, bool isBigEndian)
+        /// <summary>将DBC数据包装成串口协议格式</summary>
+        private byte[] WrapInSerialProtocol(byte[] dbcData)
         {
-            for (int i = 0; i < length; i++)
+            // 串口协议格式: 55 AA length_L length_H ~length_L ~length_H data... crc16_L crc16_H
+
+            // 计算数据长度（不包含帧头、长度字段、校验和）
+            int dataLength = dbcData.Length;
+            byte lengthL = (byte)(dataLength & 0xFF);
+            byte lengthH = (byte)(dataLength >> 8);
+
+            // 长度字段反码
+            byte lengthComplementL = (byte)~lengthL;
+            byte lengthComplementH = (byte)~lengthH;
+
+            // 计算CRC16校验和（对data部分）
+            byte[] crc16 = CalculateModbusCrc16(dbcData);
+
+            // 构建完整帧
+            var frame = new List<byte>
             {
-                int bitValue = (int)((value >> i) & 1);
-                int byteIndex = (startBit + i) / 8;
-                int bitIndex = (startBit + i) % 8;
+                0x55, 0xAA,                    // 帧头
+                lengthL, lengthH,              // 长度字段（小端）
+                lengthComplementL, lengthComplementH  // 长度反码
+            };
 
-                if (byteIndex >= data.Length)
-                    break;
+            frame.AddRange(dbcData);           // DBC数据
+            frame.AddRange(crc16);             // CRC16校验和
 
-                if (bitValue == 1)
+            return frame.ToArray();
+        }
+
+        /// <summary>计算Modbus CRC16校验和</summary>
+        private byte[] CalculateModbusCrc16(byte[] data)
+        {
+            ushort crc = 0xFFFF;
+            for (int i = 0; i < data.Length; i++)
+            {
+                crc ^= data[i];
+                for (int j = 0; j < 8; j++)
                 {
-                    data[byteIndex] |= (byte)(1 << bitIndex);
+                    if ((crc & 0x0001) != 0)
+                    {
+                        crc >>= 1;
+                        crc ^= 0xA001;
+                    }
+                    else
+                    {
+                        crc >>= 1;
+                    }
+                }
+            }
+
+            // 返回小端格式的CRC16
+            return new byte[] { (byte)(crc & 0xFF), (byte)(crc >> 8) };
+        }
+
+        /// <summary>将无符号值写入位域</summary>
+        private static void SetUnsignedValue(byte[] bytes, int startBit, int length, bool isMotorola, ulong rawUnsigned)
+        {
+            // 计算起始字节和位偏移
+            int startByte = startBit / 8;
+            int startBitInByte = startBit % 8;
+
+            if (startByte >= bytes.Length) return;
+
+            int bitsSet = 0;
+            int currentByte = startByte;
+            int currentBitInByte = startBitInByte;
+
+            while (bitsSet < length && currentByte < bytes.Length)
+            {
+                int bitsToSet = Math.Min(8 - currentBitInByte, length - bitsSet);
+
+                // 创建掩码来清除目标位
+                byte mask = (byte)~(((1 << bitsToSet) - 1) << currentBitInByte);
+                bytes[currentByte] &= mask;
+
+                // 设置新值
+                byte valueToSet = (byte)((rawUnsigned >> bitsSet) & ((1UL << bitsToSet) - 1));
+                if (isMotorola)
+                {
+                    // Motorola: bit7是最高位
+                    int shift = 7 - currentBitInByte;
+                    bytes[currentByte] |= (byte)(valueToSet << shift);
                 }
                 else
                 {
-                    data[byteIndex] &= (byte)~(1 << bitIndex);
+                    // Intel: bit0是最低位
+                    bytes[currentByte] |= (byte)(valueToSet << currentBitInByte);
                 }
+
+                bitsSet += bitsToSet;
+                currentByte++;
+                currentBitInByte = 0;
             }
         }
     }

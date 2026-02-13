@@ -5,6 +5,7 @@ using serial_scope_wpf.Services;
 using System.Timers;
 using System.Linq;
 using System.Globalization;
+using System.Threading;
 using serial_scope_wpf.Infrastructure.Logging;
 
 namespace serial_scope_wpf.ViewModels
@@ -19,11 +20,18 @@ namespace serial_scope_wpf.ViewModels
         private int _cyclicPeriodMs = 100;
         private bool _isCyclicSending;
 
+        // 循环发送相关
+        private CancellationTokenSource? _listLoopCts;
+        private int _loopCount = 1;
+
         // ── 服务 ──
         private readonly ISignalEncoder _signalEncoder;
         private readonly ISerialService _serialService;
         private readonly IDbcSender _dbcSender;
         private readonly ExternalFileManager _externalFileManager;
+
+        // 发送锁，防止并发发送
+        private readonly SemaphoreSlim _sendLock = new(1, 1);
 
         public ObservableCollection<DbcMessageViewModel> DbcMessages { get; } = new();
         public ObservableCollection<DbcSendFrameViewModel> SendFrames { get; } = new();
@@ -50,10 +58,19 @@ namespace serial_scope_wpf.ViewModels
             set => SetProperty(ref _isCyclicSending, value);
         }
 
+        /// <summary>循环发送次数（>=1），1表示只发送一次</summary>
+        public int LoopCount
+        {
+            get => _loopCount;
+            set => SetProperty(ref _loopCount, value);
+        }
+
         // ── 命令 ──
         public RelayCommand SendOnceCommand { get; }
         public RelayCommand StartCyclicCommand { get; }
         public RelayCommand StopCyclicCommand { get; }
+        public AsyncRelayCommand SendListLoopCommand { get; }
+        public RelayCommand StopListLoopCommand { get; }
         public RelayCommand AddSendFrameCommand { get; }
         public RelayCommand RemoveSelectedFrameCommand { get; }
         public RelayCommand ClearAllFramesCommand { get; }
@@ -71,6 +88,8 @@ namespace serial_scope_wpf.ViewModels
             SendOnceCommand = new RelayCommand(_ => SendOnce());
             StartCyclicCommand = new RelayCommand(_ => StartCyclic());
             StopCyclicCommand = new RelayCommand(_ => StopCyclic());
+            SendListLoopCommand = new AsyncRelayCommand(async _ => await SendListLoopAsync());
+            StopListLoopCommand = new RelayCommand(_ => StopListLoop());
             AddSendFrameCommand = new RelayCommand(AddSendFrame);
             RemoveSelectedFrameCommand = new RelayCommand(_ => RemoveSelectedFrame());
             ClearAllFramesCommand = new RelayCommand(_ => ClearAllFrames());
@@ -722,34 +741,44 @@ namespace serial_scope_wpf.ViewModels
         private static ulong ExtractUnsignedValue(byte[] bytes, int startBit, int length, bool isMotorola)
         {
             if (length == 0) return 0;
-            if (!isMotorola)
+
+            // 计算起始字节和位偏移
+            int startByte = startBit / 8;
+            int startBitInByte = startBit % 8;
+
+            if (startByte >= bytes.Length) return 0;
+
+            ulong result = 0;
+            int bitsExtracted = 0;
+            int currentByte = startByte;
+            int currentBitInByte = startBitInByte;
+
+            while (bitsExtracted < length && currentByte < bytes.Length)
             {
-                // Intel (little-endian): 构造小端整数
-                ulong value = 0;
-                for (int i = bytes.Length - 1; i >= 0; i--)
+                int bitsToExtract = Math.Min(8 - currentBitInByte, length - bitsExtracted);
+
+                // 提取当前字节中的位
+                byte byteValue = bytes[currentByte];
+                if (isMotorola)
                 {
-                    value = (value << 8) | bytes[i];
+                    // Motorola: bit7是最高位
+                    int shift = 7 - currentBitInByte;
+                    byte extracted = (byte)((byteValue >> shift) & ((1 << bitsToExtract) - 1));
+                    result = (result << bitsToExtract) | extracted;
                 }
-                // shift right by startBit and mask
-                value >>= startBit;
-                var mask = (length >= 64) ? ulong.MaxValue : ((1UL << length) - 1UL);
-                return value & mask;
-            }
-            else
-            {
-                // Motorola (big-endian): 构造大端整数
-                ulong value = 0;
-                for (int i = 0; i < bytes.Length; i++)
+                else
                 {
-                    value = (value << 8) | bytes[i];
+                    // Intel: bit0是最低位
+                    byte extracted = (byte)((byteValue >> currentBitInByte) & ((1 << bitsToExtract) - 1));
+                    result |= ((ulong)extracted << bitsExtracted);
                 }
-                int totalBits = bytes.Length * 8;
-                int shift = totalBits - (startBit + length);
-                if (shift < 0) shift = 0;
-                value >>= shift;
-                var mask = (length >= 64) ? ulong.MaxValue : ((1UL << length) - 1UL);
-                return value & mask;
+
+                bitsExtracted += bitsToExtract;
+                currentByte++;
+                currentBitInByte = 0;
             }
+
+            return result;
         }
 
         /// <summary>
@@ -757,44 +786,41 @@ namespace serial_scope_wpf.ViewModels
         /// </summary>
         private static void SetUnsignedValue(byte[] bytes, int startBit, int length, bool isMotorola, ulong rawUnsigned)
         {
-            if (!isMotorola)
+            // 计算起始字节和位偏移
+            int startByte = startBit / 8;
+            int startBitInByte = startBit % 8;
+
+            if (startByte >= bytes.Length) return;
+
+            int bitsSet = 0;
+            int currentByte = startByte;
+            int currentBitInByte = startBitInByte;
+
+            while (bitsSet < length && currentByte < bytes.Length)
             {
-                // Intel 小端
-                // 构造小端整数
-                ulong value = 0;
-                for (int i = bytes.Length - 1; i >= 0; i--) value = (value << 8) | bytes[i];
+                int bitsToSet = Math.Min(8 - currentBitInByte, length - bitsSet);
 
-                // 清除目标位
-                var mask = (length >= 64) ? ulong.MaxValue : ((1UL << length) - 1UL);
-                value &= ~(mask << startBit);
-                value |= (rawUnsigned & mask) << startBit;
+                // 创建掩码来清除目标位
+                byte mask = (byte)~(((1 << bitsToSet) - 1) << currentBitInByte);
+                bytes[currentByte] &= mask;
 
-                // 写回 bytes
-                for (int i = 0; i < bytes.Length; i++)
+                // 设置新值
+                byte valueToSet = (byte)((rawUnsigned >> bitsSet) & ((1UL << bitsToSet) - 1));
+                if (isMotorola)
                 {
-                    bytes[i] = (byte)(value & 0xFF);
-                    value >>= 8;
+                    // Motorola: bit7是最高位
+                    int shift = 7 - currentBitInByte;
+                    bytes[currentByte] |= (byte)(valueToSet << shift);
                 }
-            }
-            else
-            {
-                // Motorola 大端
-                ulong value = 0;
-                for (int i = 0; i < bytes.Length; i++) value = (value << 8) | bytes[i];
-
-                int totalBits = bytes.Length * 8;
-                int shift = totalBits - (startBit + length);
-                var mask = (length >= 64) ? ulong.MaxValue : ((1UL << length) - 1UL);
-
-                value &= ~(mask << shift);
-                value |= (rawUnsigned & mask) << shift;
-
-                // 写回 bytes (大端)
-                for (int i = bytes.Length - 1; i >= 0; i--)
+                else
                 {
-                    bytes[i] = (byte)(value & 0xFF);
-                    value >>= 8;
+                    // Intel: bit0是最低位
+                    bytes[currentByte] |= (byte)(valueToSet << currentBitInByte);
                 }
+
+                bitsSet += bitsToSet;
+                currentByte++;
+                currentBitInByte = 0;
             }
         }
 
@@ -859,6 +885,132 @@ namespace serial_scope_wpf.ViewModels
                 {
                     SendFrames.Move(index, index + 1);
                 }
+            }
+        }
+
+        /// <summary>
+        /// 循环发送选中帧列表
+        /// </summary>
+        private async Task SendListLoopAsync()
+        {
+            AppLogger.Info("DbcSendViewModel.SendListLoopAsync: Starting list loop send");
+
+            // 尝试获取发送锁，避免并发发送
+            if (!await _sendLock.WaitAsync(0).ConfigureAwait(false))
+            {
+                AppLogger.Warn("DbcSendViewModel.SendListLoopAsync: Another send operation is in progress");
+                return;
+            }
+
+            try
+            {
+                if (LoopCount <= 1)
+                {
+                    // 单次发送
+                    await SendListCoreAsync();
+                }
+                else
+                {
+                    // 循环发送
+                    _listLoopCts = new CancellationTokenSource();
+                    var token = _listLoopCts.Token;
+
+                    AppLogger.Info($"DbcSendViewModel.SendListLoopAsync: Starting loop for {LoopCount} iterations");
+
+                    for (int i = 0; i < LoopCount; i++)
+                    {
+                        if (token.IsCancellationRequested)
+                        {
+                            AppLogger.Info("DbcSendViewModel.SendListLoopAsync: Loop cancelled");
+                            break;
+                        }
+
+                        AppLogger.Info($"DbcSendViewModel.SendListLoopAsync: Loop iteration {i + 1}/{LoopCount}");
+                        await SendListCoreAsync(token);
+
+                        if (i < LoopCount - 1)
+                        {
+                            await Task.Delay(50, token).ConfigureAwait(false);
+                        }
+                    }
+
+                    AppLogger.Info("DbcSendViewModel.SendListLoopAsync: Loop completed");
+                }
+            }
+            finally
+            {
+                _sendLock.Release();
+            }
+        }
+
+        /// <summary>
+        /// 停止循环发送
+        /// </summary>
+        private void StopListLoop()
+        {
+            AppLogger.Info("DbcSendViewModel.StopListLoop: Stopping list loop");
+            _listLoopCts?.Cancel();
+        }
+
+        /// <summary>
+        /// 发送选中帧列表的核心逻辑
+        /// </summary>
+        private async Task SendListCoreAsync(CancellationToken token = default)
+        {
+            var selectedFrames = SendFrames.Where(f => f.IsSelected).ToList();
+            AppLogger.Info($"DbcSendViewModel.SendListCoreAsync: Found {selectedFrames.Count} selected frames");
+
+            if (!selectedFrames.Any())
+            {
+                AppLogger.Info("DbcSendViewModel.SendListCoreAsync: No selected frames to send");
+                return;
+            }
+
+            // 重置选中帧的状态为待发送
+            foreach (var frame in selectedFrames)
+            {
+                if (frame.Status != "发送中")
+                {
+                    frame.Status = "待发送";
+                }
+            }
+
+            // 发送所有待发送的帧
+            var framesToSend = selectedFrames.Where(f => f.Status == "待发送").ToList();
+            AppLogger.Info($"DbcSendViewModel.SendListCoreAsync: Prepared {framesToSend.Count} frames to send");
+
+            if (!framesToSend.Any())
+            {
+                AppLogger.Info("DbcSendViewModel.SendListCoreAsync: No pending frames to send");
+                return;
+            }
+
+            foreach (var frame in framesToSend)
+            {
+                if (token.IsCancellationRequested)
+                {
+                    AppLogger.Info("DbcSendViewModel.SendListCoreAsync: Send cancelled");
+                    break;
+                }
+
+                AppLogger.Info($"DbcSendViewModel.SendListCoreAsync: Sending frame {frame.MessageName}");
+                await SendSingleFrameAsync(frame);
+
+                // 等待帧间隔
+                if (int.TryParse(frame.PeriodMs, out int periodMs) && periodMs > 0)
+                {
+                    try
+                    {
+                        await Task.Delay(periodMs, token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        AppLogger.Info("DbcSendViewModel.SendListCoreAsync: Delay cancelled");
+                        break;
+                    }
+                }
+
+                AppLogger.Info($"DbcSendViewModel.SendListCoreAsync: Frame {frame.MessageName} send completed");
             }
         }
     }

@@ -21,6 +21,16 @@ namespace serial_scope_wpf.ViewModels
     // 防止同时发起多个并发发送（列表发送和单项发送互斥）
     private readonly System.Threading.SemaphoreSlim _sendLock = new(1, 1);
 
+        // 循环发送相关
+        private CancellationTokenSource? _listLoopCts;
+        private int _loopCount = 1;
+        /// <summary>列表循环次数（>=1），1表示只发送一次</summary>
+        public int LoopCount
+        {
+            get => _loopCount;
+            set => SetProperty(ref _loopCount, value);
+        }
+
         // 数据发送配置
         private SendType _sendType = SendType.HEX;
         private int _sendCount = 1;
@@ -91,7 +101,7 @@ namespace serial_scope_wpf.ViewModels
             }
         }
 
-        /// <summary>发送间隔(ms)</summary>
+        /// <summary>发送间隔（毫秒）</summary>
         public int SendInterval
         {
             get => _sendInterval;
@@ -186,8 +196,6 @@ namespace serial_scope_wpf.ViewModels
                 return;
             }
 
-            AppLogger.Info($"RawSendViewModel.SendImmediatelyAsync: Starting send. Type: {SendType}, Interval: {SendInterval}ms");
-
             IsSending = true;
             try
             {
@@ -221,56 +229,37 @@ namespace serial_scope_wpf.ViewModels
 
             try
             {
-                // 在持有锁的情况下进行发送
-                // 支持再次发送：收集所有选中项（不局限于 Pending），将非正在发送的项重置为 Pending 再逐个发送
-                var selectedItems = SendItems.Where(item => item.IsSelected).ToList();
-                AppLogger.Info($"RawSendViewModel.SendListAsync: Found {selectedItems.Count} selected items");
-
-                if (!selectedItems.Any())
+                if (LoopCount <= 1)
                 {
-                    AppLogger.Info("RawSendViewModel.SendListAsync: No selected items to send");
-                    return;
+                    await SendListCoreAsync().ConfigureAwait(false);
                 }
-
-                // 将非发送中的项目状态重置为 Pending，这样用户再次点击列表发送会重发成功/失败的项
-                foreach (var it in selectedItems)
+                else
                 {
-                    if (it.Status != SendStatus.Sending)
+                    _listLoopCts = new CancellationTokenSource();
+                    var token = _listLoopCts.Token;
+                    IsSending = true;
+                    AppLogger.Info($"RawSendViewModel.SendListAsync: Starting loop for {LoopCount} iterations");
+
+                    for (int i = 0; i < LoopCount; i++)
                     {
-                        it.Status = SendStatus.Pending;
-                    }
-                }
+                        if (token.IsCancellationRequested || !IsSending)
+                        {
+                            AppLogger.Info("RawSendViewModel.SendListAsync: Loop cancelled or stopped");
+                            break;
+                        }
 
-                // 只发送处于 Pending 的项（会跳过仍在 Sending 的项）
-                var itemsToSend = selectedItems.Where(item => item.Status == SendStatus.Pending).ToList();
-                AppLogger.Info($"RawSendViewModel.SendListAsync: Prepared {itemsToSend.Count} items to send (Pending)");
+                        AppLogger.Info($"RawSendViewModel.SendListAsync: Loop iteration {i + 1}/{LoopCount}");
+                        await SendListCoreAsync(token, isLoop: true).ConfigureAwait(false);
 
-                if (!itemsToSend.Any())
-                {
-                    AppLogger.Info("RawSendViewModel.SendListAsync: No pending items to send after preparation");
-                    return;
-                }
-
-                IsSending = true;
-                AppLogger.Info("RawSendViewModel.SendListAsync: Set IsSending to true");
-
-                AppLogger.Info("RawSendViewModel.SendListAsync: Starting sequential send");
-
-                // 顺序发送
-                foreach (var item in itemsToSend)
-                {
-                    if (!IsSending)
-                    {
-                        AppLogger.Info("RawSendViewModel.SendListAsync: Sending stopped by user");
-                        break;
+                        if (i < LoopCount - 1)
+                        {
+                            await Task.Delay(50, token).ConfigureAwait(false);
+                        }
                     }
 
-                    AppLogger.Info($"RawSendViewModel.SendListAsync: Sending item {item.Index}");
-                    await SendItemAsync(item).ConfigureAwait(false);
-                    AppLogger.Info($"RawSendViewModel.SendListAsync: Item {item.Index} send completed");
+                    IsSending = false;
+                    AppLogger.Info("RawSendViewModel.SendListAsync: Loop completed");
                 }
-
-                AppLogger.Info("RawSendViewModel.SendListAsync: Sequential send completed");
             }
             finally
             {
@@ -284,6 +273,84 @@ namespace serial_scope_wpf.ViewModels
         private void StopSending()
         {
             IsSending = false;
+            _listLoopCts?.Cancel();
+        }
+
+        /// <summary>
+        /// 列表发送核心逻辑（假定已经持有 _sendLock）
+        /// 可被单次发送和循环发送复用
+        /// </summary>
+        private async Task SendListCoreAsync(System.Threading.CancellationToken token = default, bool isLoop = false)
+        {
+            // 在持有锁的情况下进行发送
+            // 支持再次发送：收集所有选中项（不局限于 Pending），将非正在发送的项重置为 Pending 再逐个发送
+            var selectedItems = SendItems.Where(item => item.IsSelected).ToList();
+            AppLogger.Info($"RawSendViewModel.SendListCoreAsync: Found {selectedItems.Count} selected items");
+
+            if (!selectedItems.Any())
+            {
+                AppLogger.Info("RawSendViewModel.SendListCoreAsync: No selected items to send");
+                return;
+            }
+
+            // 将非发送中的项目状态重置为 Pending，这样用户再次点击列表发送会重发成功/失败的项
+            // 在循环模式下，总是重置所有选中项为 Pending，确保每次循环都重新发送
+            foreach (var it in selectedItems)
+            {
+                if (it.Status != SendStatus.Sending)
+                {
+                    it.Status = SendStatus.Pending;
+                }
+            }
+
+            // 只发送处于 Pending 的项（会跳过仍在 Sending 的项）
+            var itemsToSend = selectedItems.Where(item => item.Status == SendStatus.Pending).ToList();
+            AppLogger.Info($"RawSendViewModel.SendListCoreAsync: Prepared {itemsToSend.Count} items to send (Pending)");
+
+            if (!itemsToSend.Any())
+            {
+                AppLogger.Info("RawSendViewModel.SendListCoreAsync: No pending items to send after preparation");
+                return;
+            }
+
+            if (!isLoop) IsSending = true;
+            AppLogger.Info("RawSendViewModel.SendListCoreAsync: Set IsSending to true");
+
+            AppLogger.Info("RawSendViewModel.SendListCoreAsync: Starting sequential send");
+
+            // 顺序发送
+            foreach (var item in itemsToSend)
+            {
+                if (!IsSending)
+                {
+                    AppLogger.Info("RawSendViewModel.SendListCoreAsync: Sending stopped by user");
+                    break;
+                }
+
+                AppLogger.Info($"RawSendViewModel.SendListCoreAsync: Sending item {item.Index}");
+                await SendItemAsync(item).ConfigureAwait(false);
+
+                // respect per-item interval between sends
+                if (item.Interval > 0)
+                {
+                    try
+                    {
+                        await Task.Delay(item.Interval, token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        AppLogger.Info("RawSendViewModel.SendListCoreAsync: Delay cancelled by token");
+                        break;
+                    }
+                }
+
+                AppLogger.Info($"RawSendViewModel.SendListCoreAsync: Item {item.Index} send completed");
+            }
+
+            AppLogger.Info("RawSendViewModel.SendListCoreAsync: Sequential send completed");
+
+            if (!isLoop) IsSending = false;
+            AppLogger.Info("RawSendViewModel.SendListCoreAsync: Set IsSending to false");
         }
 
         /// <summary>上移</summary>
