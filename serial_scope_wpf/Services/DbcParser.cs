@@ -42,6 +42,12 @@ namespace serial_scope_wpf.Services
                     {
                         // 解析消息定义：BO_ <ID> <Name>: <DLC> <Sender>
                         currentMessage = ParseMessageLine(trimmedLine);
+                        // 过滤DLC为0的虚拟报文，不添加到帧列表
+                        if (int.TryParse(currentMessage.Dlc, out int dlc) && dlc == 0)
+                        {
+                            currentMessage = new DbcMessage(); // 重置为无效消息
+                            continue;
+                        }
                     }
                     else if (trimmedLine.StartsWith("SG_ ") && !string.IsNullOrEmpty(currentMessage.Name))
                     {
@@ -104,32 +110,77 @@ namespace serial_scope_wpf.Services
         {
             try
             {
-                // SG_ <Name> : <StartBit>|<Length>@<ByteOrder> (<Scale>,<Offset>) [<Min>|<Max>] <Unit> <Receivers>
-                var parts = line.Split(new[] { ' ', ':', '|', '@', '(', ',', ')', '[', '|', ']' },
-                                     StringSplitOptions.RemoveEmptyEntries);
+                // 移除SG_前缀
+                var signalLine = line.Trim();
+                if (!signalLine.StartsWith("SG_ "))
+                    return null;
 
-                if (parts.Length < 8) return null;
+                signalLine = signalLine.Substring(4).Trim();
 
-                var signalName = parts[1];
-                var startBit = int.Parse(parts[2]);
-                var length = int.Parse(parts[3]);
-                var byteOrder = parts[4].StartsWith("1") ? 1 : 0; // 1=大端, 0=小端
+                // 解析信号名称
+                var colonIndex = signalLine.IndexOf(':');
+                if (colonIndex == -1) return null;
 
-                // 解析缩放和偏移
-                var scale = 1.0;
-                var offset = 0.0;
-                if (parts.Length > 5 && double.TryParse(parts[5], out var s)) scale = s;
-                if (parts.Length > 6 && double.TryParse(parts[6], out var o)) offset = o;
+                var signalName = signalLine.Substring(0, colonIndex).Trim();
+                var rest = signalLine.Substring(colonIndex + 1).Trim();
 
-                // 解析范围
-                var min = 0.0;
-                var max = Math.Pow(2, length) - 1;
-                if (parts.Length > 8 && double.TryParse(parts[8], out var mn)) min = mn;
-                if (parts.Length > 9 && double.TryParse(parts[9], out var mx)) max = mx;
+                // 解析位信息：StartBit|Length@ByteOrder
+                var spaceIndex = rest.IndexOf(' ');
+                if (spaceIndex == -1) return null;
 
-                // 解析单位
+                var bitInfo = rest.Substring(0, spaceIndex);
+                rest = rest.Substring(spaceIndex + 1).Trim();
+
+                var bitParts = bitInfo.Split(new[] { '|', '@' }, StringSplitOptions.RemoveEmptyEntries);
+                if (bitParts.Length < 3) return null;
+
+                var startBit = int.Parse(bitParts[0]);
+                var length = int.Parse(bitParts[1]);
+                
+                // 解析字节序和符号：@ByteOrder[Signed]
+                var orderAndSign = bitParts[2];
+                var byteOrder = orderAndSign.StartsWith("1") ? 0 : 1; // 1=Intel小端(0), 0=Motorola大端(1)
+                var isSigned = orderAndSign.EndsWith("-"); // -表示有符号，+表示无符号
+
+                // 解析因子和偏移：(Scale,Offset)
+                var factorStart = rest.IndexOf('(');
+                var factorEnd = rest.IndexOf(')');
+                if (factorStart == -1 || factorEnd == -1) return null;
+
+                var factorStr = rest.Substring(factorStart + 1, factorEnd - factorStart - 1);
+                var factorParts = factorStr.Split(',');
+                if (factorParts.Length < 2) return null;
+
+                var scale = double.Parse(factorParts[0]);
+                var offset = double.Parse(factorParts[1]);
+
+                rest = rest.Substring(factorEnd + 1).Trim();
+
+                // 解析范围：[Min|Max]
+                var rangeStart = rest.IndexOf('[');
+                var rangeEnd = rest.IndexOf(']');
+                double min = 0, max = Math.Pow(2, length) - 1;
+
+                if (rangeStart != -1 && rangeEnd != -1)
+                {
+                    var rangeStr = rest.Substring(rangeStart + 1, rangeEnd - rangeStart - 1);
+                    var rangeParts = rangeStr.Split('|');
+                    if (rangeParts.Length >= 2)
+                    {
+                        double.TryParse(rangeParts[0], out min);
+                        double.TryParse(rangeParts[1], out max);
+                    }
+                    rest = rest.Substring(rangeEnd + 1).Trim();
+                }
+
+                // 解析单位（引号包围的字符串）
                 var unit = "";
-                if (parts.Length > 10 && parts[10] != "\"\"") unit = parts[10];
+                var quoteStart = rest.IndexOf('"');
+                var quoteEnd = rest.IndexOf('"', quoteStart + 1);
+                if (quoteStart != -1 && quoteEnd != -1)
+                {
+                    unit = rest.Substring(quoteStart + 1, quoteEnd - quoteStart - 1);
+                }
 
                 return new SignalDefinition
                 {
@@ -143,7 +194,7 @@ namespace serial_scope_wpf.Services
                     Max = max,
                     Unit = unit,
                     Comment = $"DBC信号: {signalName}",
-                    IsSigned = min < 0
+                    IsSigned = isSigned
                 };
             }
             catch

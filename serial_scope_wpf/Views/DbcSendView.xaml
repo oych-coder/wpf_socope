@@ -37,15 +37,6 @@
                                 <GridViewColumn Header="名称" Width="120" DisplayMemberBinding="{Binding Name}" />
                                 <GridViewColumn Header="ID" Width="60" DisplayMemberBinding="{Binding IdHex}" />
                                 <GridViewColumn Header="DLC" Width="40" DisplayMemberBinding="{Binding Dlc}" />
-                                <GridViewColumn Width="50">
-                                    <GridViewColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <Button Content="+" Width="30" Height="20" FontSize="10" 
-                                                    Command="{Binding DataContext.AddSendFrameCommand, RelativeSource={RelativeSource AncestorType=ListView}}" 
-                                                    CommandParameter="{Binding}" />
-                                        </DataTemplate>
-                                    </GridViewColumn.CellTemplate>
-                                </GridViewColumn>
                             </GridView>
                         </ListView.View>
                     </ListView>
@@ -55,19 +46,16 @@
             <Grid Grid.Column="1" Margin="6,0,0,0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
                 <Border Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="6" Margin="0,0,0,6">
                     <StackPanel Orientation="Horizontal">
-                        <Button Content="&lt;&lt;" Width="30" />
-                        <Button Content="+" Width="30" />
-                        <Button Content="-" Width="30" />
-                        <Button Content="清空" />
-                        <Button Content="导入" />
-                        <Button Content="导出" />
+                        <Button Content="+" Width="30" Command="{Binding AddSendFrameCommand}" CommandParameter="{Binding SelectedDbcMessage}" />
+                        <Button Content="-" Width="30" Command="{Binding RemoveSelectedFrameCommand}" />
+                        <Button Content="清空" Command="{Binding ClearAllFramesCommand}" />
                         <TextBlock Text="发送状态" VerticalAlignment="Center" Margin="12,0,4,0" />
                         <ComboBox Width="90" SelectedIndex="0">
                             <ComboBoxItem Content="失败停止" />
@@ -83,46 +71,8 @@
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Margin="0,0,0,6">
-                    <ListView ItemsSource="{Binding SendFrames}" BorderThickness="0">
-                        <ListView.View>
-                            <GridView AllowsColumnReorder="False">
-                                <GridViewColumn Width="170">
-                                    <GridViewColumn.Header>
-                                        <TextBlock Text="消息名" Margin="20,0,0,0" />
-                                    </GridViewColumn.Header>
-                                    <GridViewColumn.CellTemplate>
-                                        <DataTemplate>
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                                <TextBlock Text="{Binding MessageName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </GridViewColumn.CellTemplate>
-                                </GridViewColumn>
-                                <GridViewColumn Header="ID(Hex)" Width="90" DisplayMemberBinding="{Binding IdHex}" />
-                                <GridViewColumn Header="发送次数" Width="70" DisplayMemberBinding="{Binding SendCount}" />
-                                <GridViewColumn Header="间隔(ms)" Width="70" DisplayMemberBinding="{Binding PeriodMs}" />
-                                <GridViewColumn Header="状态" Width="60" DisplayMemberBinding="{Binding Status}" />
-                                <GridViewColumn Header="已发" Width="50" DisplayMemberBinding="{Binding SentCount}" />
-                                <GridViewColumn Header="DLC" Width="40" DisplayMemberBinding="{Binding Dlc}" />
-                                <GridViewColumn Header="B1" Width="40" DisplayMemberBinding="{Binding B1}" />
-                                <GridViewColumn Header="B2" Width="40" DisplayMemberBinding="{Binding B2}" />
-                                <GridViewColumn Header="B3" Width="40" DisplayMemberBinding="{Binding B3}" />
-                                <GridViewColumn Header="B4" Width="40" DisplayMemberBinding="{Binding B4}" />
-                                <GridViewColumn Header="B5" Width="40" DisplayMemberBinding="{Binding B5}" />
-                                <GridViewColumn Header="B6" Width="40" DisplayMemberBinding="{Binding B6}" />
-                                <GridViewColumn Header="B7" Width="40" DisplayMemberBinding="{Binding B7}" />
-                                <GridViewColumn Header="B8" Width="40" DisplayMemberBinding="{Binding B8}" />
-                            </GridView>
-                        </ListView.View>
-                    </ListView>
-                </Border>
-
-                <Border Grid.Row="2" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="6" Margin="0,0,0,6">
+                <Border Grid.Row="1" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="6" Margin="0,0,0,6">
                     <StackPanel Orientation="Horizontal">
-                        <Button Content="全选" />
-                        <Button Content="反选" />
                         <Button Content="上移" />
                         <Button Content="下移" />
                         <TextBlock Text="顺序发送模式" VerticalAlignment="Center" Margin="12,0,4,0" />
@@ -139,8 +89,47 @@
                     </StackPanel>
                 </Border>
 
+                <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Margin="0,0,0,6">
+                    <DataGrid x:Name="SendFramesDataGrid" ItemsSource="{Binding SendFrames}" SelectedItem="{Binding SelectedSendFrame}" BorderThickness="0" AutoGenerateColumns="False"
+                              CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single"
+                              ScrollViewer.HorizontalScrollBarVisibility="Auto" Loaded="SendFramesDataGrid_Loaded">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Width="170" Header="消息名">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBlock Text="{Binding MessageName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="ID(Hex)" Width="90" Binding="{Binding IdHex}" IsReadOnly="True" />
+                            <DataGridTextColumn Header="发送次数" Width="70" Binding="{Binding SendCount}" />
+                            <DataGridTextColumn Header="间隔(ms)" Width="70" Binding="{Binding PeriodMs}" />
+                            <DataGridTextColumn Header="状态" Width="60" Binding="{Binding Status}" IsReadOnly="True" />
+                            <DataGridTextColumn Header="已发" Width="50" Binding="{Binding SentCount}" IsReadOnly="True" />
+                            <DataGridTextColumn Header="DLC" Width="40" Binding="{Binding Dlc}" IsReadOnly="True" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Border>
+                
                 <Border Grid.Row="3" Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
-                    <ListView ItemsSource="{Binding SignalItems}" BorderThickness="0">
+                    <ListView ItemsSource="{Binding SignalItems}" BorderThickness="0" AlternationCount="2">
+                        <ListView.ItemContainerStyle>
+                            <Style TargetType="ListViewItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="BorderThickness" Value="0" />
+                                <Style.Triggers>
+                                    <Trigger Property="ItemsControl.AlternationIndex" Value="0">
+                                        <Setter Property="Background" Value="White" />
+                                    </Trigger>
+                                    <Trigger Property="ItemsControl.AlternationIndex" Value="1">
+                                        <Setter Property="Background" Value="#F5F5F5" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ListView.ItemContainerStyle>
                         <ListView.View>
                             <GridView AllowsColumnReorder="False">
                                 <GridViewColumn Header="信号名" Width="200">
@@ -149,19 +138,19 @@
                                     </GridViewColumn.DisplayMemberBinding>
                                 </GridViewColumn>
                                 <GridViewColumn Header="原始值(Hex)" Width="90">
-                                    <GridViewColumn.DisplayMemberBinding>
-                                        <Binding Path="RawHex" />
-                                    </GridViewColumn.DisplayMemberBinding>
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding RawHex}" Width="80" FontSize="11" VerticalAlignment="Center" />
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
                                 </GridViewColumn>
                                 <GridViewColumn Header="实际值" Width="90">
-                                    <GridViewColumn.DisplayMemberBinding>
-                                        <Binding Path="ActualValue" />
-                                    </GridViewColumn.DisplayMemberBinding>
-                                </GridViewColumn>
-                                <GridViewColumn Header="值描述" Width="120">
-                                    <GridViewColumn.DisplayMemberBinding>
-                                        <Binding Path="ValueDesc" />
-                                    </GridViewColumn.DisplayMemberBinding>
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBox Text="{Binding ActualValue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                     Width="80" FontSize="11" VerticalAlignment="Center" />
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
                                 </GridViewColumn>
                                 <GridViewColumn Header="单位" Width="60">
                                     <GridViewColumn.DisplayMemberBinding>

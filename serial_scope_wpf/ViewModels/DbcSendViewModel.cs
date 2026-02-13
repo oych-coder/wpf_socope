@@ -53,6 +53,8 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand StartCyclicCommand { get; }
         public RelayCommand StopCyclicCommand { get; }
         public RelayCommand AddSendFrameCommand { get; }
+        public RelayCommand RemoveSelectedFrameCommand { get; }
+        public RelayCommand ClearAllFramesCommand { get; }
 
         public DbcSendViewModel(ISerialService serialService, IDbcSender dbcSender, ExternalFileManager externalFileManager)
         {
@@ -65,6 +67,8 @@ namespace serial_scope_wpf.ViewModels
             StartCyclicCommand = new RelayCommand(_ => StartCyclic());
             StopCyclicCommand = new RelayCommand(_ => StopCyclic());
             AddSendFrameCommand = new RelayCommand(AddSendFrame);
+            RemoveSelectedFrameCommand = new RelayCommand(_ => RemoveSelectedFrame());
+            ClearAllFramesCommand = new RelayCommand(_ => ClearAllFrames());
 
             // 加载DBC消息数据
             LoadDbcMessages();
@@ -348,6 +352,20 @@ namespace serial_scope_wpf.ViewModels
         }
 
         /// <summary>
+        /// 当前选中的DBC消息
+        /// </summary>
+        private DbcMessageViewModel? _selectedDbcMessage;
+        public DbcMessageViewModel? SelectedDbcMessage
+        {
+            get => _selectedDbcMessage;
+            set
+            {
+                _selectedDbcMessage = value;
+                OnPropertyChanged();
+            }
+        }
+
+        /// <summary>
         /// 当前选中的发送帧
         /// </summary>
         private DbcSendFrameViewModel? _selectedSendFrame;
@@ -413,6 +431,36 @@ namespace serial_scope_wpf.ViewModels
                     StartBit = signalDef.StartBit.ToString()
                 }));
             }
+        }
+
+        /// <summary>
+        /// 移除选中的发送帧
+        /// </summary>
+        private void RemoveSelectedFrame()
+        {
+            if (SelectedSendFrame != null)
+            {
+                SendFrames.Remove(SelectedSendFrame);
+                // 如果删除了最后一项，选择倒数第二项
+                if (SendFrames.Count > 0)
+                {
+                    SelectedSendFrame = SendFrames.Last();
+                }
+                else
+                {
+                    SelectedSendFrame = null;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 清空所有发送帧
+        /// </summary>
+        private void ClearAllFrames()
+        {
+            SendFrames.Clear();
+            SelectedSendFrame = null;
+            SignalItems.Clear();
         }
     }
 }

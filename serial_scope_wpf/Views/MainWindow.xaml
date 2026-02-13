@@ -49,7 +49,7 @@
                         
                         <!-- 配置文件选择 -->
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE8E5;" ToolTip="选择配置文件目录" Command="{Binding SelectConfigFileCommand}" />
-                        <TextBlock Text="{Binding ConfigFilePath}" VerticalAlignment="Center" Margin="4,0" FontSize="11" MaxWidth="200" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding ConfigFilePath}" VerticalAlignment="Center" Margin="4,0" FontSize="11" TextTrimming="CharacterEllipsis" />
                         
                     </ToolBar>
                 </DockPanel>

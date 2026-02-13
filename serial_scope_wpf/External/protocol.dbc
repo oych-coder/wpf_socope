@@ -47,8 +47,8 @@ BO_ 3221225472 VECTOR__INDEPENDENT_SIG_MSG: 0 Vector__XXX
 BO_ 1 Heartbeat: 8 BLM
  SG_ DeviceStatus : 0|8@1+ (1,0) [0|255] "" Vector__XXX
  SG_ BatteryLevel : 8|8@1+ (0.5,0) [0|100] "%" Vector__XXX
- SG_ RSSI : 16|8@1+ (1,-127) [-127|127] "dBm" Vector__XXX
- SG_ Temperature : 24|8@1+ (1,-40) [-40|215] "C" Vector__XXX
+ SG_ RSSI : 16|8@1- (1,0) [-128|127] "dBm" Vector__XXX
+ SG_ Temperature : 24|8@1- (1,0) [-128|127] "C" Vector__XXX
 
 BO_ 2 SensorData: 12 BLM
  SG_ AccelX : 0|16@1+ (0.001,-10) [-10|10] "g" Vector__XXX

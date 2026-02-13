@@ -749,7 +749,7 @@ namespace serial_scope_wpf.ViewModels
                     Title = "选择配置文件目录（选择任意配置文件）",
                     Filter = "配置文件 (*.dbc;*.yaml;*.json)|*.dbc;*.yaml;*.json|DBC文件 (*.dbc)|*.dbc|协议文件 (*.yaml)|*.yaml|映射文件 (*.json)|*.json|所有文件 (*.*)|*.*",
                     Multiselect = false,
-                    InitialDirectory = _externalFileManager.GetCurrentConfigDirectory()
+                    InitialDirectory = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location) ?? Directory.GetCurrentDirectory()
                 };
 
                 if (openFileDialog.ShowDialog() == true)
@@ -770,13 +770,6 @@ namespace serial_scope_wpf.ViewModels
                         if (reloadResult)
                         {
                             AppLogger.Info("配置文件重新加载成功");
-
-                            // 通知用户重新加载成功
-                            System.Windows.MessageBox.Show(
-                                "配置文件已重新加载！",
-                                "配置更新",
-                                System.Windows.MessageBoxButton.OK,
-                                System.Windows.MessageBoxImage.Information);
 
                             // 通知相关ViewModel重新加载数据
                             SendReplayViewModel.ReloadDbcMessages();

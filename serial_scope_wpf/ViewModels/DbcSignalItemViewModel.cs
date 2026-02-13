@@ -1,14 +1,28 @@
 using serial_scope_wpf.Models;
+using System.ComponentModel;
 
 namespace serial_scope_wpf.ViewModels
 {
-    public sealed class DbcSignalItemViewModel
+    public sealed class DbcSignalItemViewModel : INotifyPropertyChanged
     {
         private readonly DbcSignalItem _model;
 
         public DbcSignalItemViewModel(DbcSignalItem model)
         {
             _model = model;
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        // 自定义事件，当RawHex改变时触发
+        public event EventHandler<string>? RawHexChanged;
+
+        // 自定义事件，当ActualValue改变时触发
+        public event EventHandler<string>? ActualValueChanged;
+
+        private void OnPropertyChanged(string propertyName)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         }
 
         public string Name
@@ -20,13 +34,31 @@ namespace serial_scope_wpf.ViewModels
         public string RawHex
         {
             get => _model.RawHex;
-            set => _model.RawHex = value;
+            set
+            {
+                if (_model.RawHex != value)
+                {
+                    _model.RawHex = value;
+                    OnPropertyChanged(nameof(RawHex));
+                    // 触发自定义事件
+                    RawHexChanged?.Invoke(this, value);
+                }
+            }
         }
 
         public string ActualValue
         {
             get => _model.ActualValue;
-            set => _model.ActualValue = value;
+            set
+            {
+                if (_model.ActualValue != value)
+                {
+                    _model.ActualValue = value;
+                    OnPropertyChanged(nameof(ActualValue));
+                    // 触发自定义事件
+                    ActualValueChanged?.Invoke(this, value);
+                }
+            }
         }
 
         public string ValueDesc
