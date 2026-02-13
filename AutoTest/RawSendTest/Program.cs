@@ -121,6 +121,53 @@ namespace RawSendTest
                     }
                 }
 
+                Console.WriteLine("\n4. 测试勾选列过滤功能");
+
+                // 重置所有项目状态
+                foreach (var item in rawSendViewModel.SendItems)
+                {
+                    item.Status = serial_scope_wpf.Models.SendStatus.Pending;
+                    item.IsSelected = true; // 默认全选
+                }
+
+                // 取消选择第一个项目
+                rawSendViewModel.SendItems[0].IsSelected = false;
+                Console.WriteLine("取消选择项目 1，现在只有项目 2 被选中");
+
+                // 测试只发送选中的项目
+                var selectedItems = rawSendViewModel.SendItems.Where(item => item.IsSelected).ToList();
+                Console.WriteLine($"选中项目数量: {selectedItems.Count}");
+
+                startTime = DateTime.Now;
+                timeoutTask = Task.Delay(5000);
+                sendTask = Task.Run(async () => {
+                    Console.WriteLine("SendListCommand.Execute 开始执行（只发送选中项目）");
+                    await rawSendViewModel.TestSendListAsync();
+                    Console.WriteLine("SendListCommand.Execute 执行完成");
+                });
+
+                completedTask = await Task.WhenAny(sendTask, timeoutTask);
+
+                if (completedTask == timeoutTask)
+                {
+                    Console.WriteLine("❌ 勾选列过滤测试超时");
+                }
+                else
+                {
+                    var elapsed = DateTime.Now - startTime;
+                    Console.WriteLine($"✓ 勾选列过滤测试完成，耗时: {elapsed.TotalMilliseconds:F0}ms");
+
+                    // 验证结果：项目1应该还是Pending（未发送），项目2应该是Failed（发送失败）
+                    Console.WriteLine("发送结果验证:");
+                    foreach (var item in rawSendViewModel.SendItems)
+                    {
+                        var expectedStatus = item.IsSelected ? "Failed" : "Pending";
+                        var actualStatus = item.Status.ToString();
+                        var checkMark = expectedStatus == actualStatus ? "✓" : "❌";
+                        Console.WriteLine($"  项目 {item.Index}: 期望 {expectedStatus}, 实际 {actualStatus} {checkMark}");
+                    }
+                }
+
                 Console.WriteLine("\nRawSendViewModel测试完成");
             }
             catch (Exception ex)

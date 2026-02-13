@@ -36,7 +36,11 @@ namespace serial_scope_wpf.Views
         /// <summary>窗口关闭时清理</summary>
         private void MainWindow_Closing(object? sender, CancelEventArgs e)
         {
-            // MDI 子窗口都在主窗口内部，无需特殊清理
+            // 清理ViewModel资源
+            if (DataContext is MainViewModel vm)
+            {
+                vm.Dispose();
+            }
         }
     }
 }

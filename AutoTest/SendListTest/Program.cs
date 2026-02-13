@@ -66,7 +66,7 @@ namespace SendListTest
                     Console.WriteLine($"  项目 {item.Index}: {item.Data}");
                 }
 
-                Console.WriteLine("\n2. 测试并行发送（串口未连接）");
+                Console.WriteLine("\n2. 测试列表发送（串口未连接）");
 
                 // 重置项目状态
                 foreach (var item in rawSendViewModel.SendItems)
@@ -74,23 +74,19 @@ namespace SendListTest
                     item.Status = SendStatus.Pending;
                 }
 
-                // 设置并行发送
-                rawSendViewModel.IsParallelMode = true;
-                rawSendViewModel.StopOnFailure = false;
-
                 // 确保串口未连接
                 await serialService.DisconnectAsync();
 
-                Console.WriteLine("开始并行发送测试...");
+                Console.WriteLine("开始列表发送测试...");
                 var startTime = DateTime.Now;
 
                 // 执行发送
                 await rawSendViewModel.TestSendListAsync();
 
                 var elapsed = DateTime.Now - startTime;
-                Console.WriteLine($"并行发送完成，耗时: {elapsed.TotalMilliseconds:F0}ms");
+                Console.WriteLine($"列表发送完成，耗时: {elapsed.TotalMilliseconds:F0}ms");
 
-                Console.WriteLine("\n并行发送结果:");
+                Console.WriteLine("\n列表发送结果:");
                 foreach (var item in rawSendViewModel.SendItems)
                 {
                     Console.WriteLine($"  项目 {item.Index}: {item.Status}");
@@ -102,7 +98,7 @@ namespace SendListTest
 
                 if (allCompleted)
                 {
-                    Console.WriteLine("\n✅ 测试通过：序号重新编号和并行发送功能正常");
+                    Console.WriteLine("\n✅ 测试通过：列表发送功能正常");
                 }
                 else
                 {

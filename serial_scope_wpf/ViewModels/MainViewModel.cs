@@ -45,6 +45,7 @@ namespace serial_scope_wpf.ViewModels
 
         // ── 模拟数据生成 ──
         private readonly DispatcherTimer _mockDataTimer;
+        private readonly DispatcherTimer _portRefreshTimer;
         private double _mockTime;
         private int _traceIndex;
         private readonly DateTime _baseTime; // 系统时间基准时间
@@ -158,6 +159,14 @@ namespace serial_scope_wpf.ViewModels
                 Interval = TimeSpan.FromMilliseconds(200) // 每200ms生成一条数据
             };
             _mockDataTimer.Tick += OnMockDataTimerTick;
+
+            // 初始化串口刷新定时器，每2秒刷新一次串口列表
+            _portRefreshTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromSeconds(2)
+            };
+            _portRefreshTimer.Tick += (s, e) => RefreshAvailablePorts();
+            _portRefreshTimer.Start();
         }
 
         /// <summary>刷新可用串口列表</summary>
@@ -376,31 +385,32 @@ namespace serial_scope_wpf.ViewModels
             {
                 AppLogger.Info($"MainViewModel.OnDataReceived: Processing {data.Length} bytes: {BitConverter.ToString(data)}");
 
-                // 接收指示器闪烁
+                // 在UI线程上更新所有UI相关属性
                 System.Windows.Application.Current.Dispatcher.Invoke(() =>
                 {
+                    // 接收指示器闪烁
                     RxIndicator = Brushes.Green;
                     Task.Delay(100).ContinueWith(_ =>
                     {
                         System.Windows.Application.Current.Dispatcher.Invoke(() =>
                             RxIndicator = Brushes.Gray);
                     });
+
+                    RxCount += data.Length;
+
+                    // 更新RawSend显示区域（显示所有接收到的数据）
+                    AppLogger.Info($"MainViewModel.OnDataReceived: SendReplayViewModel.RawSendViewModel is null: {SendReplayViewModel.RawSendViewModel == null}");
+                    if (SendReplayViewModel.RawSendViewModel != null)
+                    {
+                        AppLogger.Info($"MainViewModel.OnDataReceived: Calling SendReplayViewModel.RawSendViewModel.AddReceivedData");
+                        SendReplayViewModel.RawSendViewModel.AddReceivedData(data);
+                        AppLogger.Info($"MainViewModel.OnDataReceived: SendReplayViewModel.RawSendViewModel.AddReceivedData completed");
+                    }
+                    else
+                    {
+                        AppLogger.Error($"MainViewModel.OnDataReceived: SendReplayViewModel.RawSendViewModel is null!");
+                    }
                 });
-
-                RxCount += data.Length;
-
-                // 更新RawSend显示区域（显示所有接收到的数据）
-                AppLogger.Info($"MainViewModel.OnDataReceived: SendReplayViewModel.RawSendViewModel is null: {SendReplayViewModel.RawSendViewModel == null}");
-                if (SendReplayViewModel.RawSendViewModel != null)
-                {
-                    AppLogger.Info($"MainViewModel.OnDataReceived: Calling SendReplayViewModel.RawSendViewModel.AddReceivedData");
-                    SendReplayViewModel.RawSendViewModel.AddReceivedData(data);
-                    AppLogger.Info($"MainViewModel.OnDataReceived: SendReplayViewModel.RawSendViewModel.AddReceivedData completed");
-                }
-                else
-                {
-                    AppLogger.Error($"MainViewModel.OnDataReceived: SendReplayViewModel.RawSendViewModel is null!");
-                }
 
                 // 解析数据为 SerialFrame（类似 SerialLogParser 的逻辑）
                 var frame = ParseSerialFrame(data);
@@ -441,22 +451,23 @@ namespace serial_scope_wpf.ViewModels
         /// </summary>
         private void OnDataSent(object? sender, byte[] data)
         {
-            // 发送指示器闪烁
+            // 在UI线程上更新所有UI相关属性
             System.Windows.Application.Current.Dispatcher.Invoke(() =>
             {
+                // 发送指示器闪烁
                 TxIndicator = Brushes.Green;
                 Task.Delay(100).ContinueWith(_ =>
                 {
                     System.Windows.Application.Current.Dispatcher.Invoke(() =>
                         TxIndicator = Brushes.Gray);
                 });
+
+                TxCount += data.Length;
+
+                // 更新RawSend显示区域（显示所有发送的数据）
+                AppLogger.Info($"MainViewModel.OnDataSent: Calling SendReplayViewModel.RawSendViewModel.AddSentData");
+                SendReplayViewModel.RawSendViewModel?.AddSentData(data);
             });
-
-            TxCount += data.Length;
-
-            // 更新RawSend显示区域（显示所有发送的数据）
-            AppLogger.Info($"MainViewModel.OnDataSent: Calling SendReplayViewModel.RawSendViewModel.AddSentData");
-            SendReplayViewModel.RawSendViewModel?.AddSentData(data);
         }
 
         /// <summary>
@@ -796,6 +807,15 @@ namespace serial_scope_wpf.ViewModels
                     System.Windows.MessageBoxButton.OK,
                     System.Windows.MessageBoxImage.Error);
             }
+        }
+
+        /// <summary>
+        /// 清理资源
+        /// </summary>
+        public void Dispose()
+        {
+            _portRefreshTimer?.Stop();
+            _mockDataTimer?.Stop();
         }
 
     }

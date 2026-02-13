@@ -28,7 +28,13 @@ namespace serial_scope_wpf.Models
         public SendStatus Status
         {
             get => _status;
-            set => SetProperty(ref _status, value);
+            set
+            {
+                if (SetProperty(ref _status, value))
+                {
+                    OnPropertyChanged(nameof(StatusText));
+                }
+            }
         }
 
         /// <summary>数据内容</summary>

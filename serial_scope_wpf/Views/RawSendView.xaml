@@ -62,6 +62,13 @@
                       SelectionMode="Single"
                       GridLinesVisibility="None">
                 <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="选择" Width="50">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                     <DataGridTemplateColumn Header="发送" Width="50">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>

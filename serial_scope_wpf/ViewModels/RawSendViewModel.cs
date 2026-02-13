@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
-using System.Windows.Threading;
 using System.Windows;
 using serial_scope_wpf.Models;
 using serial_scope_wpf.ViewModels.Base;
@@ -19,7 +18,6 @@ namespace serial_scope_wpf.ViewModels
         private const int MaxDisplayLength = 10000;
 
         private readonly ISerialService _serialService;
-        private readonly DispatcherTimer _sendTimer;
 
         // 数据发送配置
         private SendType _sendType = SendType.HEX;
@@ -152,9 +150,6 @@ namespace serial_scope_wpf.ViewModels
         {
             _serialService = serialService ?? throw new ArgumentNullException(nameof(serialService));
 
-            _sendTimer = new DispatcherTimer();
-            _sendTimer.Tick += OnSendTimerTick;
-
             AddToListCommand = new RelayCommand(_ => AddToList());
             SendImmediatelyCommand = new AsyncRelayCommand(async _ => await SendImmediatelyAsync());
             SendListCommand = new AsyncRelayCommand(async _ => await SendListAsync());
@@ -181,7 +176,8 @@ namespace serial_scope_wpf.ViewModels
                 Length = DataLength,
                 Count = SendCount,
                 Interval = SendInterval,
-                Status = SendStatus.Pending
+                Status = SendStatus.Pending,
+                IsSelected = true  // 新添加的项目默认勾选
             };
 
             SendItems.Add(item);
@@ -243,52 +239,41 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>列表发送</summary>
         private async Task SendListAsync()
         {
-            Console.WriteLine("SendListAsync: 开始执行");
             AppLogger.Info("RawSendViewModel.SendListAsync: Starting sequential list send");
 
-            var itemsToSend = SendItems.Where(item => item.Status == SendStatus.Pending).ToList();
-            Console.WriteLine($"SendListAsync: 找到 {itemsToSend.Count} 个待发送项目");
+            var itemsToSend = SendItems.Where(item => item.IsSelected && item.Status == SendStatus.Pending).ToList();
             AppLogger.Info($"RawSendViewModel.SendListAsync: Found {itemsToSend.Count} pending items to send");
 
             if (!itemsToSend.Any())
             {
-                Console.WriteLine("SendListAsync: 没有待发送项目，直接返回");
                 AppLogger.Info("RawSendViewModel.SendListAsync: No pending items to send");
                 return;
             }
 
             IsSending = true;
-            Console.WriteLine("SendListAsync: 设置 IsSending = true");
             AppLogger.Info("RawSendViewModel.SendListAsync: Set IsSending to true");
 
             try
             {
-                Console.WriteLine("SendListAsync: 开始顺序发送");
                 AppLogger.Info("RawSendViewModel.SendListAsync: Starting sequential send");
 
                 // 顺序发送
                 foreach (var item in itemsToSend)
                 {
-                    Console.WriteLine($"SendListAsync: 检查 IsSending = {IsSending}");
                     if (!IsSending)
                     {
-                        Console.WriteLine("SendListAsync: 发送被用户停止");
                         AppLogger.Info("RawSendViewModel.SendListAsync: Sending stopped by user");
                         break;
                     }
-                    Console.WriteLine($"SendListAsync: 发送项目 {item.Index}");
                     AppLogger.Info($"RawSendViewModel.SendListAsync: Sending item {item.Index}");
                     await SendItemAsync(item);
-                    Console.WriteLine($"SendListAsync: 项目 {item.Index} 发送完成");
                     AppLogger.Info($"RawSendViewModel.SendListAsync: Item {item.Index} send completed");
                 }
-                Console.WriteLine("SendListAsync: 顺序发送完成");
                 AppLogger.Info("RawSendViewModel.SendListAsync: Sequential send completed");
             }
             finally
             {
                 IsSending = false;
-                Console.WriteLine("SendListAsync: 设置 IsSending = false");
                 AppLogger.Info("RawSendViewModel.SendListAsync: Set IsSending to false");
             }
         }
@@ -297,7 +282,6 @@ namespace serial_scope_wpf.ViewModels
         private void StopSending()
         {
             IsSending = false;
-            _sendTimer.Stop();
         }
 
         /// <summary>上移</summary>
@@ -364,7 +348,15 @@ namespace serial_scope_wpf.ViewModels
 
             AppLogger.Info($"RawSendViewModel.SendSingleItemAsync: Sending single item {item.Index}");
 
-            await SendItemAsync(item);
+            IsSending = true;
+            try
+            {
+                await SendItemAsync(item);
+            }
+            finally
+            {
+                IsSending = false;
+            }
         }
 
         /// <summary>发送单个项目</summary>
@@ -430,6 +422,12 @@ namespace serial_scope_wpf.ViewModels
         {
             await SendListAsync();
         }
+
+        /// <summary>测试用的公开发送单个项目方法</summary>
+        public async Task TestSendSingleItemAsync(SendItem item)
+        {
+            await SendSingleItemAsync(item);
+        }
         private byte[]? ParseData(string data, SendType type)
         {
             AppLogger.Info($"RawSendViewModel.ParseData: Parsing data '{data}' as {type}");
@@ -477,87 +475,81 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>添加接收数据到显示</summary>
         public void AddReceivedData(byte[] data)
         {
-            // 确保在UI线程上执行
-            System.Windows.Application.Current.Dispatcher.Invoke(() =>
+            // 注意：此方法已在UI线程调用，无需Dispatcher.Invoke
+            AppLogger.Info($"RawSendViewModel.AddReceivedData: Received {data.Length} bytes: {BitConverter.ToString(data)}");
+
+            string formattedData;
+            if (IsDisplayAsciiMode)
             {
-                AppLogger.Info($"RawSendViewModel.AddReceivedData: Received {data.Length} bytes: {BitConverter.ToString(data)}");
+                formattedData = System.Text.Encoding.ASCII.GetString(data);
+                // 过滤不可见字符
+                formattedData = new string(formattedData.Where(c => c >= 32 || c == 10 || c == 13).ToArray());
+                AppLogger.Info($"RawSendViewModel.AddReceivedData: ASCII formatted: '{formattedData}'");
+            }
+            else
+            {
+                formattedData = BitConverter.ToString(data).Replace("-", " ");
+                AppLogger.Info($"RawSendViewModel.AddReceivedData: HEX formatted: {formattedData}");
+            }
 
-                string formattedData;
-                if (IsDisplayAsciiMode)
+            // 添加时间戳和方向标识
+            string timestamp = DateTime.Now.ToString("[HH:mm:ss.fff] ");
+            string direction = "[Rx] ";
+            string newData = timestamp + direction + formattedData + Environment.NewLine;
+
+            // 限制显示长度
+            DisplayData += newData;
+            if (DisplayData.Length > MaxDisplayLength)
+            {
+                int startIndex = DisplayData.Length - MaxDisplayLength;
+                int newlineIndex = DisplayData.IndexOf('\n', startIndex);
+                if (newlineIndex > 0)
                 {
-                    formattedData = System.Text.Encoding.ASCII.GetString(data);
-                    // 过滤不可见字符
-                    formattedData = new string(formattedData.Where(c => c >= 32 || c == 10 || c == 13).ToArray());
-                    AppLogger.Info($"RawSendViewModel.AddReceivedData: ASCII formatted: '{formattedData}'");
+                    DisplayData = DisplayData.Substring(newlineIndex + 1);
                 }
-                else
-                {
-                    formattedData = BitConverter.ToString(data).Replace("-", " ");
-                    AppLogger.Info($"RawSendViewModel.AddReceivedData: HEX formatted: {formattedData}");
-                }
+            }
 
-                // 添加时间戳和方向标识
-                string timestamp = DateTime.Now.ToString("[HH:mm:ss.fff] ");
-                string direction = "[Rx] ";
-                string newData = timestamp + direction + formattedData + Environment.NewLine;
-
-                // 限制显示长度
-                DisplayData += newData;
-                if (DisplayData.Length > MaxDisplayLength)
-                {
-                    int startIndex = DisplayData.Length - MaxDisplayLength;
-                    int newlineIndex = DisplayData.IndexOf('\n', startIndex);
-                    if (newlineIndex > 0)
-                    {
-                        DisplayData = DisplayData.Substring(newlineIndex + 1);
-                    }
-                }
-
-                AppLogger.Info($"RawSendViewModel.AddReceivedData: DisplayData updated, current length: {DisplayData.Length}");
-            });
+            AppLogger.Info($"RawSendViewModel.AddReceivedData: DisplayData updated, current length: {DisplayData.Length}");
         }
 
         /// <summary>添加发送数据到显示</summary>
         public void AddSentData(byte[] data)
         {
-            // 确保在UI线程上执行
-            System.Windows.Application.Current.Dispatcher.Invoke(() =>
+            // 注意：此方法已在UI线程调用，无需Dispatcher.Invoke
+            AppLogger.Info($"RawSendViewModel.AddSentData: Sent {data.Length} bytes: {BitConverter.ToString(data)}");
+
+            string formattedData;
+            if (IsDisplayAsciiMode)
             {
-                AppLogger.Info($"RawSendViewModel.AddSentData: Sent {data.Length} bytes: {BitConverter.ToString(data)}");
+                formattedData = System.Text.Encoding.ASCII.GetString(data);
+                // 过滤不可见字符
+                formattedData = new string(formattedData.Where(c => c >= 32 || c == 10 || c == 13).ToArray());
+                AppLogger.Info($"RawSendViewModel.AddSentData: ASCII formatted: '{formattedData}'");
+            }
+            else
+            {
+                formattedData = BitConverter.ToString(data).Replace("-", " ");
+                AppLogger.Info($"RawSendViewModel.AddSentData: HEX formatted: {formattedData}");
+            }
 
-                string formattedData;
-                if (IsDisplayAsciiMode)
+            // 添加时间戳和方向标识
+            string timestamp = DateTime.Now.ToString("[HH:mm:ss.fff] ");
+            string direction = "[Tx] ";
+            string newData = timestamp + direction + formattedData + Environment.NewLine;
+
+            // 限制显示长度
+            DisplayData += newData;
+            if (DisplayData.Length > MaxDisplayLength)
+            {
+                int startIndex = DisplayData.Length - MaxDisplayLength;
+                int newlineIndex = DisplayData.IndexOf('\n', startIndex);
+                if (newlineIndex > 0)
                 {
-                    formattedData = System.Text.Encoding.ASCII.GetString(data);
-                    // 过滤不可见字符
-                    formattedData = new string(formattedData.Where(c => c >= 32 || c == 10 || c == 13).ToArray());
-                    AppLogger.Info($"RawSendViewModel.AddSentData: ASCII formatted: '{formattedData}'");
+                    DisplayData = DisplayData.Substring(newlineIndex + 1);
                 }
-                else
-                {
-                    formattedData = BitConverter.ToString(data).Replace("-", " ");
-                    AppLogger.Info($"RawSendViewModel.AddSentData: HEX formatted: {formattedData}");
-                }
+            }
 
-                // 添加时间戳和方向标识
-                string timestamp = DateTime.Now.ToString("[HH:mm:ss.fff] ");
-                string direction = "[Tx] ";
-                string newData = timestamp + direction + formattedData + Environment.NewLine;
-
-                // 限制显示长度
-                DisplayData += newData;
-                if (DisplayData.Length > MaxDisplayLength)
-                {
-                    int startIndex = DisplayData.Length - MaxDisplayLength;
-                    int newlineIndex = DisplayData.IndexOf('\n', startIndex);
-                    if (newlineIndex > 0)
-                    {
-                        DisplayData = DisplayData.Substring(newlineIndex + 1);
-                    }
-                }
-
-                AppLogger.Info($"RawSendViewModel.AddSentData: DisplayData updated, current length: {DisplayData.Length}");
-            });
+            AppLogger.Info($"RawSendViewModel.AddSentData: DisplayData updated, current length: {DisplayData.Length}");
         }
 
         /// <summary>解析十六进制字符串</summary>
