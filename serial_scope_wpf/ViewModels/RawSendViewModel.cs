@@ -29,8 +29,6 @@ namespace serial_scope_wpf.ViewModels
 
         // 发送控制
         private bool _isParallelMode;
-        private bool _stopOnFailure;
-        private int _sendSpeed = 1;
         private bool _isSending;
         private int _nextItemIndex = 1;
 
@@ -107,20 +105,6 @@ namespace serial_scope_wpf.ViewModels
             set => SetProperty(ref _isParallelMode, value);
         }
 
-        /// <summary>失败时停止</summary>
-        public bool StopOnFailure
-        {
-            get => _stopOnFailure;
-            set => SetProperty(ref _stopOnFailure, value);
-        }
-
-        /// <summary>发送速度</summary>
-        public int SendSpeed
-        {
-            get => _sendSpeed;
-            set => SetProperty(ref _sendSpeed, value);
-        }
-
         /// <summary>是否正在发送</summary>
         public bool IsSending
         {
@@ -157,14 +141,10 @@ namespace serial_scope_wpf.ViewModels
         public AsyncRelayCommand SendImmediatelyCommand { get; }
         public AsyncRelayCommand SendListCommand { get; }
         public RelayCommand StopSendCommand { get; }
-        public RelayCommand SelectAllCommand { get; }
-        public RelayCommand SelectInverseCommand { get; }
         public RelayCommand MoveUpCommand { get; }
         public RelayCommand MoveDownCommand { get; }
         public RelayCommand DeleteSelectedCommand { get; }
         public RelayCommand ClearListCommand { get; }
-        public RelayCommand ImportCommand { get; }
-        public RelayCommand ExportCommand { get; }
         public RelayCommand ClearDisplayCommand { get; }
 
         public RawSendViewModel(ISerialService serialService)
@@ -178,14 +158,10 @@ namespace serial_scope_wpf.ViewModels
             SendImmediatelyCommand = new AsyncRelayCommand(async _ => await SendImmediatelyAsync());
             SendListCommand = new AsyncRelayCommand(async _ => await SendListAsync());
             StopSendCommand = new RelayCommand(_ => StopSending());
-            SelectAllCommand = new RelayCommand(_ => SelectAll());
-            SelectInverseCommand = new RelayCommand(_ => SelectInverse());
             MoveUpCommand = new RelayCommand(_ => MoveUp());
             MoveDownCommand = new RelayCommand(_ => MoveDown());
             DeleteSelectedCommand = new RelayCommand(_ => DeleteSelected());
             ClearListCommand = new RelayCommand(_ => SendItems.Clear());
-            ImportCommand = new RelayCommand(_ => ImportItems());
-            ExportCommand = new RelayCommand(_ => ExportItems());
             ClearDisplayCommand = new RelayCommand(_ => ClearDisplay());
         }
 
@@ -241,8 +217,6 @@ namespace serial_scope_wpf.ViewModels
                     if (!success)
                     {
                         AppLogger.Error($"RawSendViewModel.SendImmediatelyAsync: Failed to send packet {i + 1}");
-                        if (StopOnFailure)
-                            break;
                     }
                     else
                     {
@@ -268,7 +242,7 @@ namespace serial_scope_wpf.ViewModels
         private async Task SendListAsync()
         {
             Console.WriteLine("SendListAsync: 开始执行");
-            AppLogger.Info($"RawSendViewModel.SendListAsync: Starting list send. IsParallelMode: {IsParallelMode}, StopOnFailure: {StopOnFailure}");
+            AppLogger.Info($"RawSendViewModel.SendListAsync: Starting list send. IsParallelMode: {IsParallelMode}");
 
             var itemsToSend = SendItems.Where(item => item.Status == SendStatus.Pending).ToList();
             Console.WriteLine($"SendListAsync: 找到 {itemsToSend.Count} 个待发送项目");
@@ -334,11 +308,6 @@ namespace serial_scope_wpf.ViewModels
                             {
                                 allSuccess = false;
                                 AppLogger.Warn($"RawSendViewModel.SendListAsync: Parallel send failed for item {item.Index}, packet {i + 1}");
-                                if (StopOnFailure)
-                                {
-                                    AppLogger.Info($"RawSendViewModel.SendListAsync: Stopping parallel send on failure for item {item.Index}");
-                                    break;
-                                }
                             }
 
                             // 等待指令自己的间隔（如果是多次发送）
@@ -396,24 +365,6 @@ namespace serial_scope_wpf.ViewModels
             _sendTimer.Stop();
         }
 
-        /// <summary>全选</summary>
-        private void SelectAll()
-        {
-            foreach (var item in SendItems)
-            {
-                item.IsSelected = true;
-            }
-        }
-
-        /// <summary>反选</summary>
-        private void SelectInverse()
-        {
-            foreach (var item in SendItems)
-            {
-                item.IsSelected = !item.IsSelected;
-            }
-        }
-
         /// <summary>上移</summary>
         private void MoveUp()
         {
@@ -465,18 +416,6 @@ namespace serial_scope_wpf.ViewModels
             _nextItemIndex = SendItems.Count + 1;
         }
 
-        /// <summary>导入项目</summary>
-        private void ImportItems()
-        {
-            // TODO: 实现导入功能
-        }
-
-        /// <summary>导出项目</summary>
-        private void ExportItems()
-        {
-            // TODO: 实现导出功能
-        }
-
         /// <summary>发送单个项目</summary>
         private async Task SendItemAsync(SendItem item)
         {
@@ -510,11 +449,6 @@ namespace serial_scope_wpf.ViewModels
                         {
                             allSuccess = false;
                             AppLogger.Warn($"RawSendViewModel.SendItemAsync: Send failed for item {item.Index}, packet {i + 1}");
-                            if (StopOnFailure)
-                            {
-                                AppLogger.Info($"RawSendViewModel.SendItemAsync: Stopping on failure for item {item.Index}");
-                                break;
-                            }
                         }
 
                         if (i < item.Count - 1 && item.Interval > 0)

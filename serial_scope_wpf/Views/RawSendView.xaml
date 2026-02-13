@@ -11,9 +11,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="2*" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="3*" />
-            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- ═══ 数据发送配置 ═══ -->
@@ -68,9 +66,14 @@
         <!-- ═══ 操作按钮 ═══ -->
         <Border Grid.Row="1" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="8" Margin="0,0,0,6">
             <StackPanel Orientation="Horizontal">
-                <Button Content="立即发送" Command="{Binding SendImmediatelyCommand}" Width="100" Margin="0,0,8,0" />
+                <Button Content="选择发送" Command="{Binding SendImmediatelyCommand}" Width="100" Margin="0,0,8,0" />
                 <Button Content="列表发送" Command="{Binding SendListCommand}" Width="100" Margin="0,0,8,0" />
                 <Button Content="停止" Command="{Binding StopSendCommand}" Width="60" IsEnabled="{Binding IsSending}" />
+                <Button Content="上移" Command="{Binding MoveUpCommand}" Width="60" Margin="0,0,4,0" />
+                <Button Content="下移" Command="{Binding MoveDownCommand}" Width="60" Margin="0,0,4,0" />
+                <Button Content="删除" Command="{Binding DeleteSelectedCommand}" Width="60" Margin="0,0,4,0" />
+                <Button Content="清空" Command="{Binding ClearListCommand}" Width="60" />
+                <CheckBox Content="并行发送模式" IsChecked="{Binding IsParallelMode}" VerticalAlignment="Center" Margin="0,0,16,0" />
             </StackPanel>
         </Border>
 
@@ -90,39 +93,8 @@
             </DataGrid>
         </Border>
 
-        <!-- ═══ 列表操作 ═══ -->
-        <Border Grid.Row="3" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="8" Margin="0,0,0,6">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-
-                <!-- 第一行：选择操作 -->
-                <StackPanel Orientation="Horizontal" Margin="0,0,0,8" Grid.Row="0">
-                    <Button Content="全选" Command="{Binding SelectAllCommand}" Width="60" Margin="0,0,4,0" />
-                    <Button Content="反选" Command="{Binding SelectInverseCommand}" Width="60" Margin="0,0,4,0" />
-                    <Button Content="上移" Command="{Binding MoveUpCommand}" Width="60" Margin="0,0,4,0" />
-                    <Button Content="下移" Command="{Binding MoveDownCommand}" Width="60" Margin="0,0,4,0" />
-                    <Button Content="删除" Command="{Binding DeleteSelectedCommand}" Width="60" Margin="0,0,4,0" />
-                    <Button Content="清空" Command="{Binding ClearListCommand}" Width="60" />
-                    <Button Content="导入" Command="{Binding ImportCommand}" Width="60" Margin="0,0,4,0" />
-                    <Button Content="导出" Command="{Binding ExportCommand}" Width="60" Margin="0,0,16,0" />
-                </StackPanel>
-
-                <!-- 第二行：导入导出和发送控制 -->
-                <StackPanel Orientation="Horizontal" Grid.Row="1">
-                    <CheckBox Content="并行发送模式" IsChecked="{Binding IsParallelMode}" VerticalAlignment="Center" Margin="0,0,16,0" />
-                    <CheckBox Content="失败停止" IsChecked="{Binding StopOnFailure}" VerticalAlignment="Center" Margin="0,0,16,0" />
-
-                    <TextBlock Text="发送速度:" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <TextBox Width="60" Text="{Binding SendSpeed}" FontFamily="Consolas" VerticalContentAlignment="Center" />
-                </StackPanel>
-            </Grid>
-        </Border>
-
         <!-- ═══ 数据显示区域 ═══ -->
-        <Border Grid.Row="4" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="8" Margin="0,0,0,6" MinHeight="200">
+        <Border Grid.Row="3" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="8" Margin="0,0,0,6" MinHeight="200">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
