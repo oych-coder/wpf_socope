@@ -92,7 +92,9 @@
                 <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Margin="0,0,0,6">
                     <DataGrid x:Name="SendFramesDataGrid" ItemsSource="{Binding SendFrames}" SelectedItem="{Binding SelectedSendFrame}" BorderThickness="0" AutoGenerateColumns="False"
                               CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single"
-                              ScrollViewer.HorizontalScrollBarVisibility="Auto" Loaded="SendFramesDataGrid_Loaded">
+                              ScrollViewer.HorizontalScrollBarVisibility="Auto" Loaded="SendFramesDataGrid_Loaded"
+                              GridLinesVisibility="None"
+                              CellEditEnding="SendFramesDataGrid_CellEditEnding">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Width="170" Header="消息名">
                                 <DataGridTemplateColumn.CellTemplate>

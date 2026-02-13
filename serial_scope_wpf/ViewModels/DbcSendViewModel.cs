@@ -3,6 +3,8 @@ using serial_scope_wpf.Models;
 using serial_scope_wpf.ViewModels.Base;
 using serial_scope_wpf.Services;
 using System.Timers;
+using System.Linq;
+using System.Globalization;
 using serial_scope_wpf.Infrastructure.Logging;
 
 namespace serial_scope_wpf.ViewModels
@@ -73,6 +75,12 @@ namespace serial_scope_wpf.ViewModels
             // 加载DBC消息数据
             LoadDbcMessages();
         }
+
+        // 当前订阅的发送帧（用于管理事件订阅）
+        private DbcSendFrameViewModel? _subscribedSendFrame;
+        // 缓存：按帧名 -> (按信号名 -> (RawHex, ActualValue))
+        private readonly Dictionary<string, Dictionary<string, (string RawHex, string ActualValue)>> _signalCache
+            = new(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
         /// 重新加载DBC消息数据
@@ -340,15 +348,24 @@ namespace serial_scope_wpf.ViewModels
                 Status = "无",
                 SentCount = "0",
                 Dlc = dbcMessage.Dlc,
-                // 初始化所有字节为00
-                B1 = "00", B2 = "00", B3 = "00", B4 = "00",
-                B5 = "00", B6 = "00", B7 = "00", B8 = "00",
+                // 初始化所有字节为00（SetDlcLength会确保长度和初始值）
             };
 
-            SendFrames.Add(new DbcSendFrameViewModel(sendFrame));
-            
+            // 确保字节数组长度与 DBC 中的 DLC 一致，并初始化为 "00"
+            if (int.TryParse(dbcMessage.Dlc, out int dlcValue) && dlcValue > 0)
+            {
+                sendFrame.SetDlcLength(dlcValue);
+            }
+
+            // 先创建 ViewModel，并通过 VM setter 强制触发 Bytes 的 PropertyChanged
+            var vm = new DbcSendFrameViewModel(sendFrame);
+            // 通过 VM 设置 DLC（触发 SetDlcLength）并确保 Bytes setter 被调用以通知 UI
+            vm.Dlc = dbcMessage.Dlc;
+            vm.Bytes = vm.Bytes;
+
+            SendFrames.Add(vm);
             // 选中新创建的帧
-            SelectedSendFrame = SendFrames.Last();
+            SelectedSendFrame = vm;
         }
 
         /// <summary>
@@ -376,8 +393,11 @@ namespace serial_scope_wpf.ViewModels
             {
                 if (_selectedSendFrame != value)
                 {
+                    // 在切换之前，把当前信号列表缓存到以前的帧（如果有）
+                    var prev = _selectedSendFrame;
                     _selectedSendFrame = value;
                     OnPropertyChanged();
+                    SaveSignalItemsToCache(prev);
                     UpdateSignalItems();
                 }
             }
@@ -393,6 +413,9 @@ namespace serial_scope_wpf.ViewModels
             if (_selectedSendFrame == null)
                 return;
 
+            // 退订上一个帧的事件
+            UnsubscribeFromFrameEvents();
+
             // 从DBC数据库中获取选中帧的信号定义
             var loadedFrames = _externalFileManager.GetLoadedFrames();
             if (loadedFrames == null || !loadedFrames.TryGetValue(_selectedSendFrame.MessageName, out var frameDef))
@@ -402,7 +425,7 @@ namespace serial_scope_wpf.ViewModels
                 {
                     Name = "未找到信号定义",
                     RawHex = "00",
-                    ActualValue = "0.0",
+                    ActualValue = "0",
                     ValueDesc = "请检查DBC文件是否正确加载",
                     Unit = "",
                     Scale = "1.0",
@@ -412,26 +435,338 @@ namespace serial_scope_wpf.ViewModels
                 return;
             }
 
-            // 为每个信号创建信号项
+            // 为每个信号创建信号项（并计算当前字节数组对应的原始值与物理值）
+            // 先把当前帧的字节解析为 byte[]
+            var currentBytes = ConvertHexStringArrayToBytes(_selectedSendFrame.Bytes);
+
             foreach (var signalDef in frameDef.Signals)
             {
-                // 计算当前信号的原始值（这里使用默认值0）
-                var rawValue = 0.0;
-                var physicalValue = (rawValue - signalDef.Offset) / signalDef.Scale;
+                // 计算默认的 rawHex 与 actualStr（基于当前 bytes）
+                var rawUnsigned = ExtractUnsignedValue(currentBytes, signalDef.StartBit, signalDef.Length, signalDef.Endianness == 1);
+                int byteCount = (signalDef.Length + 7) / 8;
+                var computedRawHex = ConvertRawToHexString(rawUnsigned, byteCount);
 
-                SignalItems.Add(new DbcSignalItemViewModel(new DbcSignalItem
+                string computedActual;
+                if (signalDef.Length == 32 || signalDef.Length == 64 || (Math.Abs(signalDef.Scale - Math.Round(signalDef.Scale)) > 1e-9))
+                {
+                    computedActual = 0.0.ToString("F2", CultureInfo.InvariantCulture);
+                }
+                else
+                {
+                    computedActual = "0";
+                }
+
+                // 优先使用缓存值（如果存在）以保留用户编辑或缓存数据
+                string rawHex = computedRawHex;
+                string actualStr = computedActual;
+                if (_selectedSendFrame != null && _signalCache.TryGetValue(_selectedSendFrame.MessageName, out var frameCache))
+                {
+                    if (frameCache.TryGetValue(signalDef.Name, out var cached))
+                    {
+                        rawHex = cached.RawHex ?? computedRawHex;
+                        actualStr = cached.ActualValue ?? computedActual;
+                    }
+                }
+
+                var item = new DbcSignalItemViewModel(new DbcSignalItem
                 {
                     Name = signalDef.Name,
-                    RawHex = "00",
-                    ActualValue = physicalValue.ToString("F2"),
+                    RawHex = rawHex,
+                    ActualValue = actualStr,
                     ValueDesc = signalDef.Comment,
                     Unit = signalDef.Unit,
-                    Scale = signalDef.Scale.ToString("F2"),
-                    Offset = signalDef.Offset.ToString("F2"),
+                    Scale = signalDef.Scale.ToString(CultureInfo.InvariantCulture),
+                    Offset = signalDef.Offset.ToString(CultureInfo.InvariantCulture),
                     StartBit = signalDef.StartBit.ToString()
-                }));
+                });
+
+                // 订阅实际值变化（当用户在信号列表修改实际值时，同步到原始值和消息字节）
+                item.ActualValueChanged += (s, newVal) => OnSignalActualValueChanged(item, signalDef, newVal);
+
+                SignalItems.Add(item);
+            }
+
+            // 订阅当前帧的字节变化事件（当上面的消息列表修改字节时，同步回信号列表）
+            if (_selectedSendFrame != null)
+                SubscribeToFrameEvents(_selectedSendFrame);
+        }
+
+        /// <summary>
+        /// 将传入的信号列表缓存到以帧名为键的缓存中（切换前调用）
+        /// </summary>
+        private void SaveSignalItemsToCache(DbcSendFrameViewModel? frame)
+        {
+            if (frame == null) return;
+            if (SignalItems == null || SignalItems.Count == 0) return;
+
+            var map = new Dictionary<string, (string RawHex, string ActualValue)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var si in SignalItems)
+            {
+                map[si.Name] = (si.RawHex ?? "", si.ActualValue ?? "");
+            }
+
+            _signalCache[frame.MessageName] = map;
+        }
+
+        /// <summary>
+        /// 订阅发送帧的字节变化事件
+        /// </summary>
+        private void SubscribeToFrameEvents(DbcSendFrameViewModel frame)
+        {
+            if (_subscribedSendFrame == frame) return;
+            UnsubscribeFromFrameEvents();
+            _subscribedSendFrame = frame;
+            _subscribedSendFrame.BytesChanged += OnFrameBytesChanged;
+        }
+
+        /// <summary>
+        /// 退订当前发送帧的事件
+        /// </summary>
+        private void UnsubscribeFromFrameEvents()
+        {
+            if (_subscribedSendFrame != null)
+            {
+                _subscribedSendFrame.BytesChanged -= OnFrameBytesChanged;
+                _subscribedSendFrame = null;
             }
         }
+
+        /// <summary>
+        /// 当帧的字节改变时，更新信号列表中的原始值和实际值
+        /// </summary>
+        private void OnFrameBytesChanged(object? sender, EventArgs e)
+        {
+            if (_selectedSendFrame == null) return;
+            var loadedFrames = _externalFileManager.GetLoadedFrames();
+            if (loadedFrames == null || !loadedFrames.TryGetValue(_selectedSendFrame.MessageName, out var frameDef)) return;
+
+            var currentBytes = ConvertHexStringArrayToBytes(_selectedSendFrame.Bytes);
+
+            // 遍历信号项并更新
+            foreach (var sigDef in frameDef.Signals)
+            {
+                // 如果该信号在缓存中存在（用户曾保存/编辑），则跳过由字节驱动的覆盖，保留缓存值
+                if (_selectedSendFrame != null && _signalCache.TryGetValue(_selectedSendFrame.MessageName, out var frameCache) && frameCache.ContainsKey(sigDef.Name))
+                {
+                    continue;
+                }
+
+                var item = SignalItems.FirstOrDefault(si => si.Name == sigDef.Name);
+                if (item == null) continue;
+
+                var rawUnsigned = ExtractUnsignedValue(currentBytes, sigDef.StartBit, sigDef.Length, sigDef.Endianness == 1);
+                long rawSigned = (long)rawUnsigned;
+                if (sigDef.IsSigned)
+                {
+                    var signMask = 1UL << (sigDef.Length - 1);
+                    if ((rawUnsigned & signMask) != 0)
+                    {
+                        var mask = (1UL << sigDef.Length) - 1UL;
+                        rawSigned = (long)(rawUnsigned | (~mask));
+                    }
+                }
+
+                // 计算物理值（始终计算），并根据规则格式化显示：
+                // - 对于 32/64 位或 scale 非整数，显示两位小数
+                // - 否则显示整数（physical 值四舍五入）
+                double physicalValue = rawSigned * sigDef.Scale + sigDef.Offset;
+                string actualStr;
+                if (sigDef.Length == 32 || sigDef.Length == 64 || (Math.Abs(sigDef.Scale - Math.Round(sigDef.Scale)) > 1e-9))
+                {
+                    actualStr = physicalValue.ToString("F2", CultureInfo.InvariantCulture);
+                }
+                else
+                {
+                    // 显示物理值的整数形式（四舍五入）
+                    actualStr = Math.Round(physicalValue).ToString(CultureInfo.InvariantCulture);
+                }
+
+                int byteCount = (sigDef.Length + 7) / 8;
+                var rawHex = ConvertRawToHexString(rawUnsigned, byteCount);
+
+                // 更新但不触发回写事件
+                item.RawHex = rawHex;
+                item.ActualValue = actualStr;
+            }
+        }
+
+        /// <summary>
+        /// 当信号的实际值被用户修改时，同步更新原始值(hex)及消息字节
+        /// </summary>
+        private void OnSignalActualValueChanged(DbcSignalItemViewModel item, SignalDefinition sigDef, string newVal)
+        {
+            if (_selectedSendFrame == null) return;
+
+            if (!double.TryParse(newVal, NumberStyles.Float, CultureInfo.InvariantCulture, out var physical))
+                return;
+
+            // 物理值 -> 原始值（逆运算）: raw = (physical - offset) / scale  ?
+            // 注意：在UpdateSignalItems我们使用 physical = raw*scale + offset, 因此 raw = (physical - offset)/scale
+            double rawDouble = (physical - sigDef.Offset) / sigDef.Scale;
+            // 四舍五入到最近的整数
+            long rawSigned = (long)Math.Round(rawDouble);
+
+            // 裁剪到信号位宽
+            long min = sigDef.IsSigned ? -(1L << (sigDef.Length - 1)) : 0L;
+            long max = sigDef.IsSigned ? ((1L << (sigDef.Length - 1)) - 1L) : ((1L << sigDef.Length) - 1L);
+            if (rawSigned < min) rawSigned = min;
+            if (rawSigned > max) rawSigned = max;
+
+            // 转为无符号表示以写入位域
+            ulong rawUnsigned;
+            if (sigDef.IsSigned)
+            {
+                // 将带符号整数转换为两补的无符号表示
+                var mask = (1UL << sigDef.Length) - 1UL;
+                rawUnsigned = (ulong)((ulong)rawSigned & mask);
+            }
+            else
+            {
+                rawUnsigned = (ulong)rawSigned;
+            }
+
+            int byteCount = (sigDef.Length + 7) / 8;
+            var rawHex = ConvertRawToHexString(rawUnsigned, byteCount);
+
+            // 更新信号项的RawHex（会触发UI刷新）
+            item.RawHex = rawHex;
+
+            // 把rawUnsigned写入当前帧的字节数组
+            var currentBytes = ConvertHexStringArrayToBytes(_selectedSendFrame.Bytes);
+            SetUnsignedValue(currentBytes, sigDef.StartBit, sigDef.Length, sigDef.Endianness == 1, rawUnsigned);
+
+            // 写回到 SelectedSendFrame (以触发BytesChanged一次性更新)
+            var newHexStrings = ConvertBytesToHexStringArray(currentBytes);
+            _selectedSendFrame.Bytes = newHexStrings;
+
+            // 将用户编辑或程序计算得到的信号值缓存，避免随后被字节更新覆盖（除非缓存被清除）
+            if (_selectedSendFrame != null)
+            {
+                if (!_signalCache.TryGetValue(_selectedSendFrame.MessageName, out var frameMap))
+                {
+                    frameMap = new Dictionary<string, (string RawHex, string ActualValue)>(StringComparer.OrdinalIgnoreCase);
+                    _signalCache[_selectedSendFrame.MessageName] = frameMap;
+                }
+                frameMap[item.Name] = (rawHex ?? "", newVal ?? "");
+            }
+        }
+
+        #region 位域读写与工具方法
+
+        private static byte[] ConvertHexStringArrayToBytes(string[] hexArr)
+        {
+            var bytes = new byte[hexArr.Length];
+            for (int i = 0; i < hexArr.Length; i++)
+            {
+                var s = hexArr[i] ?? "00";
+                if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) s = s.Substring(2);
+                if (!byte.TryParse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var b))
+                    b = 0x00;
+                bytes[i] = b;
+            }
+            return bytes;
+        }
+
+        private static string[] ConvertBytesToHexStringArray(byte[] bytes)
+        {
+            var arr = new string[bytes.Length];
+            for (int i = 0; i < bytes.Length; i++) arr[i] = bytes[i].ToString("X2");
+            return arr;
+        }
+
+        private static string ConvertRawToHexString(ulong raw, int byteCount)
+        {
+            // 转为指定字节数的十六进制（大端展示）
+            var hex = raw.ToString("X");
+            var needed = byteCount * 2;
+            if (hex.Length < needed) hex = hex.PadLeft(needed, '0');
+            // 保证字节序为常用的高位在前展示
+            return hex.ToUpperInvariant();
+        }
+
+        /// <summary>
+        /// 提取指定位置的无符号值
+        /// </summary>
+        private static ulong ExtractUnsignedValue(byte[] bytes, int startBit, int length, bool isMotorola)
+        {
+            if (length == 0) return 0;
+            if (!isMotorola)
+            {
+                // Intel (little-endian): 构造小端整数
+                ulong value = 0;
+                for (int i = bytes.Length - 1; i >= 0; i--)
+                {
+                    value = (value << 8) | bytes[i];
+                }
+                // shift right by startBit and mask
+                value >>= startBit;
+                var mask = (length >= 64) ? ulong.MaxValue : ((1UL << length) - 1UL);
+                return value & mask;
+            }
+            else
+            {
+                // Motorola (big-endian): 构造大端整数
+                ulong value = 0;
+                for (int i = 0; i < bytes.Length; i++)
+                {
+                    value = (value << 8) | bytes[i];
+                }
+                int totalBits = bytes.Length * 8;
+                int shift = totalBits - (startBit + length);
+                if (shift < 0) shift = 0;
+                value >>= shift;
+                var mask = (length >= 64) ? ulong.MaxValue : ((1UL << length) - 1UL);
+                return value & mask;
+            }
+        }
+
+        /// <summary>
+        /// 将无符号值写入位域
+        /// </summary>
+        private static void SetUnsignedValue(byte[] bytes, int startBit, int length, bool isMotorola, ulong rawUnsigned)
+        {
+            if (!isMotorola)
+            {
+                // Intel 小端
+                // 构造小端整数
+                ulong value = 0;
+                for (int i = bytes.Length - 1; i >= 0; i--) value = (value << 8) | bytes[i];
+
+                // 清除目标位
+                var mask = (length >= 64) ? ulong.MaxValue : ((1UL << length) - 1UL);
+                value &= ~(mask << startBit);
+                value |= (rawUnsigned & mask) << startBit;
+
+                // 写回 bytes
+                for (int i = 0; i < bytes.Length; i++)
+                {
+                    bytes[i] = (byte)(value & 0xFF);
+                    value >>= 8;
+                }
+            }
+            else
+            {
+                // Motorola 大端
+                ulong value = 0;
+                for (int i = 0; i < bytes.Length; i++) value = (value << 8) | bytes[i];
+
+                int totalBits = bytes.Length * 8;
+                int shift = totalBits - (startBit + length);
+                var mask = (length >= 64) ? ulong.MaxValue : ((1UL << length) - 1UL);
+
+                value &= ~(mask << shift);
+                value |= (rawUnsigned & mask) << shift;
+
+                // 写回 bytes (大端)
+                for (int i = bytes.Length - 1; i >= 0; i--)
+                {
+                    bytes[i] = (byte)(value & 0xFF);
+                    value >>= 8;
+                }
+            }
+        }
+
+        #endregion
 
         /// <summary>
         /// 移除选中的发送帧
