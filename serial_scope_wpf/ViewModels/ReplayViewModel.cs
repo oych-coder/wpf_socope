@@ -18,8 +18,27 @@ namespace serial_scope_wpf.ViewModels
         private string _totalTime = "00:00:00";
         private bool _isPlaying;
         private bool _isPaused;
+        private bool _isPlaybackMode;
+        private int _totalFrames;
 
         public ObservableCollection<ReplayFileViewModel> ReplayFiles { get; }
+
+        /// <summary>是否处于回放模式</summary>
+        public bool IsPlaybackMode
+        {
+            get => _isPlaybackMode;
+            set => SetProperty(ref _isPlaybackMode, value);
+        }
+
+        /// <summary>总帧数</summary>
+        public int TotalFrames
+        {
+            get => _totalFrames;
+            set => SetProperty(ref _totalFrames, value);
+        }
+
+        /// <summary>获取帧名称的委托（用于DBC消息名称）</summary>
+        public Func<byte, string>? GetFrameNameCallback { get; set; }
 
         /// <summary>回放速度倍率</summary>
         public double SpeedMultiplier
@@ -79,6 +98,7 @@ namespace serial_scope_wpf.ViewModels
     private readonly PlotViewModel? _plotViewModel;
     private readonly serial_scope_wpf.Services.SignalMappingService _mappingService;
     private bool _hasSetBaseTime = false; // 是否已经设置过基准时间
+    private ReplayFileViewModel? _currentPlayingFile; // 当前正在播放的文件
     private int _traceEntryCount = 0; // 序号计数器
     private DateTime? _startTime; // 回放开始时间
 
@@ -91,6 +111,7 @@ namespace serial_scope_wpf.ViewModels
             // 实例化回放服务（后续可改为 DI 注入）
             _replayService = new serial_scope_wpf.Services.ReplayService();
             _replayService.FrameReady += OnFrameReady;
+            _replayService.PlaybackStopped += OnPlaybackStopped;
 
             // 加载 signal mapping 配置
             _mappingService = new serial_scope_wpf.Services.SignalMappingService();
@@ -159,12 +180,16 @@ namespace serial_scope_wpf.ViewModels
             ClearAllCommand = new RelayCommand(_ => ReplayFiles.Clear());
             PlayCommand = new RelayCommand(async _ =>
             {
+                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel.PlayCommand] Play button clicked, IsPlaybackMode: {IsPlaybackMode}\n");
+
                 // 重置计数器和状态
                 _traceEntryCount = 0;
                 _startTime = null;
                 _hasSetBaseTime = false;
                 Progress = 0;
                 CurrentTime = "00:00:00";
+
+                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel.PlayCommand] Reset counters, ReplayFiles.Count: {ReplayFiles.Count}\n");
 
                 // 开始回放前清除时间基准，让它使用文件中的时间戳
                 if (_plotViewModel != null)
@@ -178,33 +203,56 @@ namespace serial_scope_wpf.ViewModels
                 if (_replayService != null && ReplayFiles.Count > 0)
                 {
                     var file = ReplayFiles[0];
-                    // 检查发送状态，只有状态为"完成"或空字符串时才允许回放
-                    if (string.IsNullOrEmpty(file.SendStatus) || file.SendStatus == "完成")
+                    System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel.PlayCommand] Selected file: {file.FileName}, Status: {file.SendStatus}, Path: {file.FilePath}\n");
+                    // 检查发送状态，只有状态为"就绪"或"完成"时才允许回放
+                    if (file.SendStatus == "就绪" || file.SendStatus == "完成")
                     {
+                        System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel.PlayCommand] File status is ready, starting load...\n");
+
                         try
                         {
                             await _replayService.LoadAsync(file.FilePath);
+                            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel.PlayCommand] File loaded successfully\n");
+
+                            // 设置总帧数用于进度计算
+                            TotalFrames = _replayService.GetFrameCount();
+                            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel.PlayCommand] TotalFrames: {TotalFrames}, SpeedMultiplier: {SpeedMultiplier}\n");
+
                             _replayService.SetSpeed(SpeedMultiplier);
                             _replayService.Start();
                             IsPlaying = true; IsPaused = false;
+
+                            // 更新文件状态为播放中
+                            _currentPlayingFile = file;
+                            file.SendStatus = "播放中";
+
+                            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel.PlayCommand] Playback started successfully\n");
                         }
                         catch (Exception ex)
                         {
                             // 记录错误但不崩溃程序
-                            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel] Failed to start replay: {ex.Message}\n");
+                            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel.PlayCommand] Failed to start replay: {ex.Message}\n{ex.StackTrace}\n");
                         }
                     }
                     else
                     {
-                        // 发送状态不是"完成"，不启动回放
-                        System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel] Cannot start replay: SendStatus is '{file.SendStatus}'\n");
+                        System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel.PlayCommand] File status '{file.SendStatus}' is not '就绪' or '完成', cannot start replay\n");
                     }
+                }
+                else
+                {
+                    System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel.PlayCommand] No replay service or no files available. Service: {_replayService != null}, Files: {ReplayFiles.Count}\n");
                 }
             });
             PauseCommand = new RelayCommand(_ =>
             {
                 _replayService?.Pause();
                 IsPaused = true;
+                // 更新文件状态为暂停
+                if (_currentPlayingFile != null)
+                {
+                    _currentPlayingFile.SendStatus = "暂停";
+                }
             });
             StopCommand = new RelayCommand(_ =>
             {
@@ -214,6 +262,13 @@ namespace serial_scope_wpf.ViewModels
                 _traceEntryCount = 0; // 重置序号计数器
                 _startTime = null; // 重置开始时间
                 _hasSetBaseTime = false; // 重置基准时间标志
+                TotalFrames = 0; // 重置总帧数
+                // 更新文件状态为完成
+                if (_currentPlayingFile != null)
+                {
+                    _currentPlayingFile.SendStatus = "完成";
+                    _currentPlayingFile = null;
+                }
             });
             SetSpeedCommand = new RelayCommand(p =>
             {
@@ -227,6 +282,17 @@ namespace serial_scope_wpf.ViewModels
 
         private void OnFrameReady(serial_scope_wpf.Services.SerialFrame frame)
         {
+            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel.OnFrameReady] Frame received, IsPlaybackMode: {IsPlaybackMode}, CMD: 0x{frame.Cmd:X2}, Data.Length: {frame.Data?.Length ?? 0}\n");
+
+            // 只有在回放模式下才处理回放数据
+            if (!IsPlaybackMode)
+            {
+                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel.OnFrameReady] Ignoring frame because not in playback mode\n");
+                return;
+            }
+
+            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel.OnFrameReady] Processing frame in playback mode\n");
+
             // 递增序号计数器
             _traceEntryCount++;
 
@@ -236,9 +302,9 @@ namespace serial_scope_wpf.ViewModels
             {
                 Index = _traceEntryCount, // 使用递增的序号
                 TimeStamp = "0.000", // 初始设置为0，稍后会由TraceViewModel更新为正确的相对时间
-                Channel = "0",
+                Channel = "", // 移除串口列
                 FrameId = $"0x{frame.Cmd:X2}",
-                FrameName = $"Cmd_0x{frame.Cmd:X2}",
+                FrameName = GetFrameNameCallback?.Invoke(frame.Cmd) ?? $"CMD_{frame.Cmd:X2}", // 使用DBC消息名称
                 Direction = frame.Direction,
                 Length = frame.Length.ToString(),
                 Data = dataString,
@@ -272,17 +338,21 @@ namespace serial_scope_wpf.ViewModels
                         vm.UpdateTimeDisplay(_traceViewModel.TimeDisplayFormat, _startTime.Value);
                     }
 
-                    // 更新回放进度和时间显示
-                    if (_startTime.HasValue)
+                    // 更新回放进度和时间显示（降低更新频率，避免过于频繁的UI更新）
+                    if (_startTime.HasValue && _traceEntryCount % 10 == 0) // 每10帧更新一次
                     {
                         var currentTime = frame.Timestamp - _startTime.Value;
                         CurrentTime = currentTime.ToString(@"hh\:mm\:ss\.fff");
                         
-                        // 计算进度（基于帧数的简单估算）
-                        Progress = Math.Min((_traceEntryCount / 1000.0) * 100, 100);
+                        // 计算进度（基于帧数）
+                        if (TotalFrames > 0)
+                        {
+                            Progress = Math.Min((_traceEntryCount / (double)TotalFrames) * 100, 100);
+                        }
                     }
 
-                    // 额外：将回放帧的信号值更新到 Plot/Signals（只处理用户关心的两个信号）
+                    // 额外：将回放帧的信号值更新到 Plot/Signals
+                    // 注意：目前更新所有信号，阶段5完成后将只更新已添加到Plot的信号
                     if (_plotViewModel != null && _plotViewModel.Signals != null)
                     {
                         // 如果还没有设置 AbsoluteTimeBase，则以第一帧时间作为基准
@@ -310,24 +380,17 @@ namespace serial_scope_wpf.ViewModels
                                         {
                                             if (s.Name == f.Signal)
                                             {
-                                                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel] Setting signal '{s.Name}' from '{s.Value}' to '{decoded}' at time {seconds:F3}\n");
+                                                var oldValue = s.Value;
+                                                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel] Setting signal '{s.Name}' from '{oldValue}' to '{decoded}' at time {seconds:F3}\n");
                                                 s.Value = decoded;
                                                 if (!string.IsNullOrEmpty(f.Unit)) s.Unit = f.Unit;
+                                                // 只在值真正改变时才确认，减少不必要的UI更新
+                                                if (!string.Equals(oldValue, decoded))
+                                                {
+                                                    s.ConfirmValue();
+                                                    System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel] Confirmed signal '{s.Name}' at time {seconds:F3}\n");
+                                                }
                                             }
-                                        }
-                                    }
-                                }
-                                
-                                // 在同一数据帧下，为所有映射的信号强制确认值，确保在同一时间戳上都有数据点
-                                // 即使信号值没有变化，也要添加数据点表示信号被确认接收
-                                foreach (var f in fields)
-                                {
-                                    foreach (var s in _plotViewModel.Signals)
-                                    {
-                                        if (s.Name == f.Signal)
-                                        {
-                                            s.ConfirmValue();
-                                            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel] Confirmed signal '{s.Name}' at time {seconds:F3}\n");
                                         }
                                     }
                                 }
@@ -338,6 +401,27 @@ namespace serial_scope_wpf.ViewModels
                 {
                     // 保持稳定性：记录或忽略错误（这里选择忽略以免回放中断）
                 }
+            }));
+        }
+
+        /// <summary>
+        /// 回放停止事件处理
+        /// </summary>
+        private void OnPlaybackStopped()
+        {
+            // 在UI线程上更新播放状态
+            App.Current.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                IsPlaying = false;
+                IsPaused = false;
+                Progress = 100; // 回放完成时进度设为100%
+                // 更新文件状态为完成
+                if (_currentPlayingFile != null)
+                {
+                    _currentPlayingFile.SendStatus = "完成";
+                    _currentPlayingFile = null;
+                }
+                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel] Playback stopped, total frames: {_traceEntryCount}\n");
             }));
         }
     }

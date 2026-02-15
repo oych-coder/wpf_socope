@@ -203,6 +203,12 @@
             <!-- Plot 工具栏（按 signal-plot Skill 定义的 13 个按钮） -->
             <Border Grid.Row="0" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Margin="0,6,6,0">
                 <WrapPanel Margin="4,2">
+                    <!-- 数据源模式切换 -->
+                    <TextBlock Text="数据源:" VerticalAlignment="Center" Margin="4,0" FontSize="11" />
+                    <RadioButton Content="串口" IsChecked="{Binding MainViewModel.DataSourceMode, Converter={StaticResource EnumToBoolConverter}, ConverterParameter=Serial}" Command="{Binding SwitchToSerialModeCommand}" GroupName="PlotDataSourceMode" Margin="4,0" FontSize="11" VerticalAlignment="Center" />
+                    <RadioButton Content="回放" IsChecked="{Binding MainViewModel.DataSourceMode, Converter={StaticResource EnumToBoolConverter}, ConverterParameter=Playback}" Command="{Binding SwitchToPlaybackModeCommand}" GroupName="PlotDataSourceMode" Margin="4,0" FontSize="11" VerticalAlignment="Center" />
+                    <Separator Margin="4,2" />
+                    
                     <!-- #1 放大/还原 Toggle -->
                     <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsMaximized}" Content="&#xE740;" ToolTip="放大/还原 (F11)" />
                     <!-- #2 添加信号 -->

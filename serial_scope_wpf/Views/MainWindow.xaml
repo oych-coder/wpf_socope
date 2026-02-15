@@ -27,11 +27,6 @@
 
                     <!-- 左侧：工具按钮 -->
                     <ToolBar Padding="4">
-                        <!-- 开始/暂停/停止/清空 -->
-                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE768;" ToolTip="开始" Command="{Binding StartCommand}" />
-                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE769;" ToolTip="暂停" />
-                        <Separator />
-
                         <!-- 布局模式切换 -->
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A7;" ToolTip="Cascade 层叠" Command="{Binding SetLayoutCommand}" CommandParameter="Cascade" />
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A1;" ToolTip="Tile H 左右平分" Command="{Binding SetLayoutCommand}" CommandParameter="TileH" />

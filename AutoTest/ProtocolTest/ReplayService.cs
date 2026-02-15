@@ -140,11 +140,13 @@ namespace ProtocolTest
                         continue;
                     }
 
-                    // 计算下一次等待时长（毫秒），但给个最小步进
+                    // 计算下一次等待时长（毫秒）
                     var remaining = targetOffset - played;
                     int waitMs = (int)Math.Max(1, remaining.TotalMilliseconds / Math.Max(1.0, _speed));
-                    if (waitMs > 50) waitMs = 50; // 限制单次等待，便于响应暂停/停止
-                    Task.Delay(waitMs, token).Wait(token);
+                    // 移除50ms限制，允许更长的等待时间以保持准确的回放 timing
+                    // if (waitMs > 50) waitMs = 50;
+                    if (waitMs > 1000) waitMs = 1000; // 最大等待1秒，避免过长的等待
+                    Thread.Sleep(waitMs); // 使用Thread.Sleep而不是Task.Delay，避免可能的死锁
                 }
             }
             catch (OperationCanceledException)

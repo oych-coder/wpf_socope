@@ -11,6 +11,7 @@ namespace serial_scope_wpf.Services
         void Resume();
         void Stop();
         void SetSpeed(double speed);
+        int GetFrameCount();
 
         event Action<SerialFrame>? FrameReady;
         event Action? PlaybackStopped;

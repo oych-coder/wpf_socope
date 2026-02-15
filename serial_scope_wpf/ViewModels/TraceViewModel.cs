@@ -86,10 +86,15 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand ToggleTimeDisplayModeCommand { get; }
         public RelayCommand ScrollToEndCommand { get; }
         public AsyncRelayCommand SaveTraceLogCommand { get; }
+        public RelayCommand SwitchToSerialModeCommand { get; }
+        public RelayCommand SwitchToPlaybackModeCommand { get; }
 
         // ── 控件操作委托（由 TraceView.xaml.cs 注入，实现 MVVM 与控件方法的桥接） ──
         /// <summary>滚动到最新条目的委托</summary>
         public Action? ScrollToEndAction { get; set; }
+
+        /// <summary>主ViewModel引用，用于数据源模式切换</summary>
+        public MainViewModel? MainViewModel { get; set; }
 
         public TraceViewModel(ObservableCollection<TraceEntryViewModel> traceEntries, DateTime baseTime, ILogFileService logFileService)
         {
@@ -103,6 +108,8 @@ namespace serial_scope_wpf.ViewModels
             ToggleTimeDisplayModeCommand = new RelayCommand(_ => ToggleTimeDisplayFormat());
             ScrollToEndCommand = new RelayCommand(_ => ScrollToEnd());
             SaveTraceLogCommand = new AsyncRelayCommand(async _ => await SaveTraceLogAsync());
+            SwitchToSerialModeCommand = new RelayCommand(_ => MainViewModel?.SwitchToSerialModeCommand.Execute(null));
+            SwitchToPlaybackModeCommand = new RelayCommand(_ => MainViewModel?.SwitchToPlaybackModeCommand.Execute(null));
 
             // 高亮褪色定时器（每100ms更新一次）
             _highlightFadeTimer = new DispatcherTimer

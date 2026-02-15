@@ -14,6 +14,12 @@
         <!-- Trace 工具栏 -->
         <Border Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="4" Margin="0,0,0,4">
             <StackPanel Orientation="Horizontal">
+                <!-- 数据源模式切换 -->
+                <TextBlock Text="数据源:" VerticalAlignment="Center" Margin="4,0" FontSize="11" />
+                <RadioButton Content="串口" IsChecked="{Binding MainViewModel.DataSourceMode, Converter={StaticResource EnumToBoolConverter}, ConverterParameter=Serial}" Command="{Binding SwitchToSerialModeCommand}" GroupName="TraceDataSourceMode" Margin="4,0" FontSize="11" VerticalAlignment="Center" />
+                <RadioButton Content="回放" IsChecked="{Binding MainViewModel.DataSourceMode, Converter={StaticResource EnumToBoolConverter}, ConverterParameter=Playback}" Command="{Binding SwitchToPlaybackModeCommand}" GroupName="TraceDataSourceMode" Margin="4,0" FontSize="11" VerticalAlignment="Center" />
+                <Separator Margin="4,0" />
+                
                 <Button Style="{StaticResource ToolIconButton}" Content="&#xE74F;" ToolTip="清空 Trace" Command="{Binding ClearCommand}" />
                 <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsPaused}" Content="&#xE769;" ToolTip="暂停/继续更新" />
                 <Separator Margin="4,0" />

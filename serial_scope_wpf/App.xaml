@@ -9,6 +9,7 @@
             <converters:BoolToGridLengthConverter x:Key="BoolToGridLengthConverter" ExpandedWidth="240" CollapsedWidth="0" />
             <converters:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
             <converters:EnumToCollectionConverter x:Key="EnumToCollectionConverter" />
+            <converters:EnumToBoolConverter x:Key="EnumToBoolConverter" />
             <converters:BooleanToInverseConverter x:Key="BooleanToInverseConverter" />
             <converters:PercentageConverter x:Key="PercentageConverter" />
 

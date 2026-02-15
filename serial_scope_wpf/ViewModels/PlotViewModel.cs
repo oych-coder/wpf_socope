@@ -21,6 +21,9 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>信号列表集合（由 MainViewModel 传入共享）</summary>
         public ObservableCollection<SignalItemViewModel> Signals { get; }
 
+        /// <summary>主ViewModel引用，用于数据源模式切换</summary>
+        public MainViewModel? MainViewModel { get; set; }
+
         /// <summary>信号列表面板是否可见</summary>
         public bool IsSignalListVisible
         {
@@ -275,6 +278,10 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand ToggleCursorCommand { get; }
         /// <summary>差分光标（#13）</summary>
         public RelayCommand ToggleDiffCursorCommand { get; }
+        /// <summary>切换到串口模式</summary>
+        public RelayCommand SwitchToSerialModeCommand { get; }
+        /// <summary>切换到回放模式</summary>
+        public RelayCommand SwitchToPlaybackModeCommand { get; }
 
         // ── 控件操作委托（由 PlotView.xaml.cs 注入，实现 MVVM 与控件方法的桥接） ──
 
@@ -357,6 +364,8 @@ namespace serial_scope_wpf.ViewModels
                 // 这里不需要额外操作
             });
             ToggleTimeBaseCommand = new RelayCommand(_ => IsAbsoluteTime = !IsAbsoluteTime);
+            SwitchToSerialModeCommand = new RelayCommand(_ => MainViewModel?.SwitchToSerialModeCommand.Execute(null));
+            SwitchToPlaybackModeCommand = new RelayCommand(_ => MainViewModel?.SwitchToPlaybackModeCommand.Execute(null));
         }
 
         /// <summary>切换信号列表面板显示/隐藏</summary>

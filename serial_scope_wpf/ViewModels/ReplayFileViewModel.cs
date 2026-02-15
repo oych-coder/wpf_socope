@@ -20,7 +20,11 @@ namespace serial_scope_wpf.ViewModels
         public string FileName => _model.FileName;
         public string StartTime => _model.StartTime;
         public string EndTime => _model.EndTime;
-        public string SendStatus => _model.SendStatus;
+        public string SendStatus
+        {
+            get => _model.SendStatus;
+            set => _model.SendStatus = value;
+        }
         public string FilePath => _model.FilePath;
     }
 }
