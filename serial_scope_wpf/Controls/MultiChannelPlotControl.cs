@@ -209,12 +209,6 @@ namespace serial_scope_wpf.Controls
                 typeof(MultiChannelPlotControl),
                 new FrameworkPropertyMetadata(5.5, FrameworkPropertyMetadataOptions.AffectsRender));
 
-        /// <summary>时间基准（true=绝对时间，false=相对时间）</summary>
-        public static readonly DependencyProperty IsAbsoluteTimeProperty =
-            DependencyProperty.Register(nameof(IsAbsoluteTime), typeof(bool),
-                typeof(MultiChannelPlotControl),
-                new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
-
         /// <summary>绝对时间基准时间</summary>
         public static readonly DependencyProperty AbsoluteTimeBaseProperty =
             DependencyProperty.Register(nameof(AbsoluteTimeBase), typeof(DateTime?),
@@ -354,13 +348,6 @@ namespace serial_scope_wpf.Controls
         {
             get => (double)GetValue(CursorBPositionProperty);
             set => SetValue(CursorBPositionProperty, value);
-        }
-
-        /// <summary>时间基准（true=绝对时间，false=相对时间）</summary>
-        public bool IsAbsoluteTime
-        {
-            get => (bool)GetValue(IsAbsoluteTimeProperty);
-            set => SetValue(IsAbsoluteTimeProperty, value);
         }
 
         /// <summary>绝对时间基准时间</summary>
@@ -1541,7 +1528,7 @@ namespace serial_scope_wpf.Controls
             if (!shouldShowTimestamps) return;
 
             // 获取绝对时间基准（如果有的话）
-            DateTime baseTime = IsAbsoluteTime && AbsoluteTimeBase.HasValue
+            DateTime baseTime = AbsoluteTimeBase.HasValue
                 ? AbsoluteTimeBase.Value
                 : DateTime.Now.Date; // 如果没有绝对时间，使用今天的日期
 
@@ -1568,7 +1555,7 @@ namespace serial_scope_wpf.Controls
         private string GetContextLabel(double time, string unitLabel, double tickStep)
         {
             // 根据刻度单位确定时间戳的显示精度
-            DateTime baseTime = IsAbsoluteTime && AbsoluteTimeBase.HasValue
+            DateTime baseTime = AbsoluteTimeBase.HasValue
                 ? AbsoluteTimeBase.Value
                 : DateTime.Now.Date;
             DateTime currentTime = baseTime.AddSeconds(time);

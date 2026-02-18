@@ -22,6 +22,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <None Remove="Resources\cursorSingle.png" />
+    <None Remove="Resources\diffCursor.png" />
+    <None Remove="Resources\point.png" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="System.IO.Ports" Version="8.0.0" />
     <PackageReference Include="System.Management" Version="8.0.0" />
     <PackageReference Include="YamlDotNet" Version="13.7.1" />
@@ -31,7 +37,10 @@
     <Content Include="appsettings.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <Resource Include="Resources\cursorSingle.png" />
+    <Resource Include="Resources\diffCursor.png" />
     <Resource Include="Resources\Icons\app.ico" />
+    <Resource Include="Resources\point.png" />
   </ItemGroup>
 
 </Project>

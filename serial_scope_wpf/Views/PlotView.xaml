@@ -231,9 +231,6 @@
 
                     <Separator Margin="4,2" />
 
-                    <!-- 时间基准切换 -->
-                    <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsAbsoluteTime}" Content="&#xE81C;" ToolTip="相对时间/绝对时间 (T)" />
-
                     <!-- #9 自适应显示 -->
                     <Button Style="{StaticResource ToolIconButton}" Content="&#xE9A6;" ToolTip="自适应显示所有数据 (F)" Command="{Binding AutoFitCommand}" />
                     <!-- #10 网格显示/隐藏 Toggle -->
@@ -266,7 +263,6 @@
                     CursorPosition="{Binding CursorPosition, Mode=TwoWay}"
                     CursorAPosition="{Binding CursorAPosition, Mode=TwoWay}"
                     CursorBPosition="{Binding CursorBPosition, Mode=TwoWay}"
-                    IsAbsoluteTime="{Binding IsAbsoluteTime}"
                     AbsoluteTimeBase="{Binding AbsoluteTimeBase}"
                     Signals="{Binding Signals}" />
             </Border>

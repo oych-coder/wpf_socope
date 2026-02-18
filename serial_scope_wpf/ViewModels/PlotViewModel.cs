@@ -155,29 +155,6 @@ namespace serial_scope_wpf.ViewModels
         }
 
         private bool _isAbsoluteTime;
-        /// <summary>时间基准 Toggle，true=绝对时间 false=相对时间</summary>
-        public bool IsAbsoluteTime
-        {
-            get => _isAbsoluteTime;
-            set
-            {
-                if (SetProperty(ref _isAbsoluteTime, value))
-                {
-                    // 切换时间基准时自动设置基准时间
-                    if (value)
-                    {
-                        // 启用绝对时间：设置基准时间为当前时间
-                        AbsoluteTimeBase = DateTime.Now;
-                    }
-                    else
-                    {
-                        // 禁用绝对时间：清除基准时间
-                        AbsoluteTimeBase = null;
-                    }
-                }
-            }
-        }
-
         private DateTime? _absoluteTimeBase;
         /// <summary>绝对时间基准时间</summary>
         public DateTime? AbsoluteTimeBase
@@ -329,9 +306,6 @@ namespace serial_scope_wpf.ViewModels
         {
             Signals = signals;
 
-            // 初始化时启用绝对时间基准
-            IsAbsoluteTime = true;
-
             ToggleSignalListCommand = new RelayCommand(_ => ToggleSignalList());
 
             ToggleMaximizeCommand = new RelayCommand(_ => ToggleMaximizeAction?.Invoke());
@@ -400,7 +374,7 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>格式化时间显示</summary>
         private string FormatTime(double seconds)
         {
-            if (IsAbsoluteTime && AbsoluteTimeBase.HasValue)
+            if (AbsoluteTimeBase.HasValue)
             {
                 // 绝对时间：显示完整时间戳 年/月/日 时:分:秒.毫秒
                 DateTime absoluteTime = AbsoluteTimeBase.Value.AddSeconds(seconds);
