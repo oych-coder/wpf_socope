@@ -221,7 +221,6 @@ namespace serial_scope_wpf.ViewModels
                 {
                     Index = vm.Index,
                     TimeStamp = vm.TimeStamp,
-                    Channel = vm.Channel,
                     FrameId = vm.FrameId,
                     FrameName = "", // 可以后续扩展
                     Direction = vm.Direction,

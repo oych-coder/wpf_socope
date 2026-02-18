@@ -302,7 +302,6 @@ namespace serial_scope_wpf.ViewModels
             {
                 Index = _traceEntryCount, // 使用递增的序号
                 TimeStamp = "0.000", // 初始设置为0，稍后会由TraceViewModel更新为正确的相对时间
-                Channel = "", // 移除串口列
                 FrameId = $"0x{frame.Cmd:X2}",
                 FrameName = GetFrameNameCallback?.Invoke(frame.Cmd) ?? $"CMD_{frame.Cmd:X2}", // 使用DBC消息名称
                 Direction = frame.Direction,
@@ -338,8 +337,8 @@ namespace serial_scope_wpf.ViewModels
                         vm.UpdateTimeDisplay(_traceViewModel.TimeDisplayFormat, _startTime.Value);
                     }
 
-                    // 更新回放进度和时间显示（降低更新频率，避免过于频繁的UI更新）
-                    if (_startTime.HasValue && _traceEntryCount % 10 == 0) // 每10帧更新一次
+                    // 更新回放进度和时间显示
+                    if (_startTime.HasValue)
                     {
                         var currentTime = frame.Timestamp - _startTime.Value;
                         CurrentTime = currentTime.ToString(@"hh\:mm\:ss\.fff");
@@ -380,17 +379,24 @@ namespace serial_scope_wpf.ViewModels
                                         {
                                             if (s.Name == f.Signal)
                                             {
-                                                var oldValue = s.Value;
-                                                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel] Setting signal '{s.Name}' from '{oldValue}' to '{decoded}' at time {seconds:F3}\n");
+                                                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel] Setting signal '{s.Name}' from '{s.Value}' to '{decoded}' at time {seconds:F3}\n");
                                                 s.Value = decoded;
                                                 if (!string.IsNullOrEmpty(f.Unit)) s.Unit = f.Unit;
-                                                // 只在值真正改变时才确认，减少不必要的UI更新
-                                                if (!string.Equals(oldValue, decoded))
-                                                {
-                                                    s.ConfirmValue();
-                                                    System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel] Confirmed signal '{s.Name}' at time {seconds:F3}\n");
-                                                }
                                             }
+                                        }
+                                    }
+                                }
+                                
+                                // 在同一数据帧下，为所有映射的信号强制确认值，确保在同一时间戳上都有数据点
+                                // 即使信号值没有变化，也要添加数据点表示信号被确认接收
+                                foreach (var f in fields)
+                                {
+                                    foreach (var s in _plotViewModel.Signals)
+                                    {
+                                        if (s.Name == f.Signal)
+                                        {
+                                            s.ConfirmValue();
+                                            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[ReplayViewModel] Confirmed signal '{s.Name}' at time {seconds:F3}\n");
                                         }
                                     }
                                 }

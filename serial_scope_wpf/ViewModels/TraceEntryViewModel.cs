@@ -31,7 +31,6 @@ namespace serial_scope_wpf.ViewModels
         // ── 基础属性 ──
         public int Index => _model.Index;
         public string TimeStamp => _displayTime;
-        public string Channel => _model.Channel;
         public string FrameId => _model.FrameId;
         public string FrameName => _model.FrameName;
         public string Direction => _model.Direction;

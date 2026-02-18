@@ -79,7 +79,6 @@ public class TraceRecord
     public int Index { get; set; }                 // 序号
     public double RelativeTime { get; set; }       // 相对时间（秒）
     public DateTime AbsoluteTime { get; set; }     // 绝对时间
-    public string Channel { get; set; }            // 串口通道号
     public byte FrameId { get; set; }              // 帧ID
     public string FrameName { get; set; }          // 帧名称
     public int Length { get; set; }                // 帧长度
