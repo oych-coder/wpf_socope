@@ -43,7 +43,6 @@ namespace serial_scope_wpf.ViewModels
         private int _errorCount;
         private double _bufferUsage;
         private string _dataRate = "0 KB/s";
-        private string _runTime = "00:00:00";
         private Brush _txIndicator = Brushes.Gray;
         private Brush _rxIndicator = Brushes.Gray;
         private string _statusMessage = "就绪";
@@ -329,13 +328,6 @@ namespace serial_scope_wpf.ViewModels
             get => _errorCount;
             set => SetProperty(ref _errorCount, value);
         }
-
-        public string RunTime
-        {
-            get => _runTime;
-            set => SetProperty(ref _runTime, value);
-        }
-
         // ── 布局 ──
 
         public string LayoutMode

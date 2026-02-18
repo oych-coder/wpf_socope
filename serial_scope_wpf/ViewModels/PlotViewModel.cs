@@ -51,14 +51,6 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand ToggleSignalListCommand { get; }
         // ── Toggle 状态属性 ──
 
-        private bool _isMaximized;
-        /// <summary>放大/还原 Toggle（Skill #1）</summary>
-        public bool IsMaximized
-        {
-            get => _isMaximized;
-            set => SetProperty(ref _isMaximized, value);
-        }
-
         private bool _isUpdating = true;
         private bool _isPausedByUser = false; // 用户主动暂停的标志
         /// <summary>用户是否主动暂停了更新（用于控件判断是否启动渲染定时器）</summary>

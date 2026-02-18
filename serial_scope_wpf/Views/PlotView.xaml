@@ -16,7 +16,15 @@
         <!-- ═══ 信号列表面板（左侧） ═══ -->
         <Border Grid.Column="0" Background="{StaticResource BrushPanelBackground}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0">
             <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="信号列表" FontWeight="SemiBold" Margin="10,8" />
+                <Grid DockPanel.Dock="Top">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="信号列表" FontWeight="SemiBold" Margin="10,5" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Content="添加信号" ToolTip="添加信号 (Ctrl+A)" Command="{Binding AddSignalCommand}" FontSize="11" Margin="10,2" VerticalAlignment="Center" />
+                </Grid>
+
                 <ListView x:Name="SignalListView" Margin="6" ItemsSource="{Binding Signals}" BorderThickness="0" SelectionMode="Single" FontSize="11">
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem">
@@ -208,11 +216,6 @@
                     <RadioButton Content="串口" IsChecked="{Binding MainViewModel.DataSourceMode, Converter={StaticResource EnumToBoolConverter}, ConverterParameter=Serial}" Command="{Binding SwitchToSerialModeCommand}" GroupName="PlotDataSourceMode" Margin="4,0" FontSize="11" VerticalAlignment="Center" />
                     <RadioButton Content="回放" IsChecked="{Binding MainViewModel.DataSourceMode, Converter={StaticResource EnumToBoolConverter}, ConverterParameter=Playback}" Command="{Binding SwitchToPlaybackModeCommand}" GroupName="PlotDataSourceMode" Margin="4,0" FontSize="11" VerticalAlignment="Center" />
                     <Separator Margin="4,2" />
-                    
-                    <!-- #1 放大/还原 Toggle -->
-                    <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsMaximized}" Content="&#xE740;" ToolTip="放大/还原 (F11)" />
-                    <!-- #2 添加信号 -->
-                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE710;" ToolTip="添加信号 (Ctrl+A)" Command="{Binding AddSignalCommand}" />
                     <!-- #3 更新/暂停 Toggle -->
                     <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsUpdating}" Content="&#xE769;" ToolTip="暂停/恢复曲线更新 (Space)" />
                     <!-- #4 Y轴模式切换 Toggle -->

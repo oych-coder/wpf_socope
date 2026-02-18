@@ -84,7 +84,6 @@
             <StatusBarItem HorizontalAlignment="Right">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="{Binding StatusMessage}" FontSize="11" Margin="0,0,12,0" Foreground="Blue" />
-                    <TextBlock Text="{Binding RunTime}" FontSize="11" FontFamily="Consolas" />
                 </StackPanel>
             </StatusBarItem>
         </StatusBar>
