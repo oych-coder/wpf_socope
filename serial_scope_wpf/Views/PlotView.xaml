@@ -216,7 +216,7 @@
                     <!-- #3 更新/暂停 Toggle -->
                     <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsUpdating}" Content="&#xE769;" ToolTip="暂停/恢复曲线更新 (Space)" />
                     <!-- #4 Y轴模式切换 Toggle -->
-                    <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsListMode}" Content="&#xE700;" ToolTip="列表模式/单Y轴模式 (M)" />
+                    <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsListMode}" Content="&#xE8FD;" ToolTip="列表模式/单Y轴模式 (M)" />
 
                     <Separator Margin="4,2" />
 
@@ -232,18 +232,24 @@
                     <Separator Margin="4,2" />
 
                     <!-- 时间基准切换 -->
-                    <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsAbsoluteTime}" Command="{Binding ToggleTimeBaseCommand}" Content="&#xEC92;" ToolTip="相对时间/绝对时间 (T)" />
+                    <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsAbsoluteTime}" Content="&#xE81C;" ToolTip="相对时间/绝对时间 (T)" />
 
                     <!-- #9 自适应显示 -->
-                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A3;" ToolTip="自适应显示所有数据 (F)" Command="{Binding AutoFitCommand}" />
+                    <Button Style="{StaticResource ToolIconButton}" Content="&#xE9A6;" ToolTip="自适应显示所有数据 (F)" Command="{Binding AutoFitCommand}" />
                     <!-- #10 网格显示/隐藏 Toggle -->
-                    <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding ShowGrid}" Content="&#xE727;" ToolTip="显示/隐藏网格 (G)" />
+                    <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding ShowGrid}" Content="&#xE80A;" ToolTip="显示/隐藏网格 (G)" />
                     <!-- #11 点线/纯线切换 Toggle -->
-                    <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding ShowDataPoints}" Content="&#xE8D4;" ToolTip="显示/隐藏数据点 (D)" />
+                    <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding ShowDataPoints}" ToolTip="显示/隐藏数据点 (D)">
+                        <Image Source="/Resources/point.png"   Width="16" Height="16" Stretch="Uniform"/>
+                    </ToggleButton>
                     <!-- #12 测量光标 Toggle -->
-                    <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsCursorActive}" Command="{Binding ToggleCursorCommand}" Content="&#xEd5e;" ToolTip="激活测量光标 (C)" />
+                    <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsCursorActive}" Command="{Binding ToggleCursorCommand}"  ToolTip="激活测量光标 (C)" >
+                        <Image Source="/Resources/cursorSingle.png"   Width="16" Height="16" Stretch="Uniform"/>
+                    </ToggleButton>
                     <!-- #13 差分光标 Toggle -->
-                    <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsDiffCursorActive}" Command="{Binding ToggleDiffCursorCommand}" Content="&#xE9d9;" ToolTip="激活差分光标 (Shift+C)" />
+                    <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsDiffCursorActive}" Command="{Binding ToggleDiffCursorCommand}" ToolTip="激活差分光标 (Shift+C)" >
+                        <Image Source="/Resources/diffCursor.png"   Width="16" Height="16" Stretch="Uniform"/>                        
+                    </ToggleButton>
                 </WrapPanel>
             </Border>
 

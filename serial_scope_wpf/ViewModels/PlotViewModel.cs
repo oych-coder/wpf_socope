@@ -154,9 +154,6 @@ namespace serial_scope_wpf.ViewModels
             }
         }
 
-        /// <summary>时间基准切换命令</summary>
-        public RelayCommand ToggleTimeBaseCommand { get; }
-
         private bool _isAbsoluteTime;
         /// <summary>时间基准 Toggle，true=绝对时间 false=相对时间</summary>
         public bool IsAbsoluteTime
@@ -363,7 +360,6 @@ namespace serial_scope_wpf.ViewModels
                 // 由于 ToggleButton 的 IsChecked 绑定会自动处理状态切换，
                 // 这里不需要额外操作
             });
-            ToggleTimeBaseCommand = new RelayCommand(_ => IsAbsoluteTime = !IsAbsoluteTime);
             SwitchToSerialModeCommand = new RelayCommand(_ => MainViewModel?.SwitchToSerialModeCommand.Execute(null));
             SwitchToPlaybackModeCommand = new RelayCommand(_ => MainViewModel?.SwitchToPlaybackModeCommand.Execute(null));
         }

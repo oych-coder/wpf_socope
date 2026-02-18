@@ -22,28 +22,27 @@
                         <ComboBox Width="120" Height="24" ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding SelectedPort}" DisplayMemberPath="DisplayName" />
                         <TextBlock Text="波特率:" VerticalAlignment="Center" Margin="8,0,4,0" />
                         <ComboBox Width="90" Height="24" ItemsSource="{Binding AvailableBaudRates}" SelectedItem="{Binding SelectedBaudRate}" />
-                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE703;" ToolTip="连接/断开" Command="{Binding ConnectCommand}" Margin="6,0,0,0" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE71B;" ToolTip="连接/断开" Command="{Binding ConnectCommand}" Margin="6,0,0,0" />
                     </StackPanel>
 
                     <!-- 左侧：工具按钮 -->
                     <ToolBar Padding="4">
                         <!-- 布局模式切换 -->
-                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A7;" ToolTip="Cascade 层叠" Command="{Binding SetLayoutCommand}" CommandParameter="Cascade" />
-                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A1;" ToolTip="Tile H 左右平分" Command="{Binding SetLayoutCommand}" CommandParameter="TileH" />
-                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A0;" ToolTip="Tile V 上下平分" Command="{Binding SetLayoutCommand}" CommandParameter="TileV" />
-                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE740;" ToolTip="Maximize 最大化活动窗口" Command="{Binding SetLayoutCommand}" CommandParameter="Maximize" />
-                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE80A;" ToolTip="数据+控制 左数据右控制" Command="{Binding SetLayoutCommand}" CommandParameter="DataControl" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE923;" ToolTip="Cascade 层叠" Command="{Binding SetLayoutCommand}" CommandParameter="Cascade" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xF614;" ToolTip="Tile H 左右平分" Command="{Binding SetLayoutCommand}" CommandParameter="TileH" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xF615;" ToolTip="Tile V 上下平分" Command="{Binding SetLayoutCommand}" CommandParameter="TileV" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xF617;" ToolTip="Maximize 最大化活动窗口" Command="{Binding SetLayoutCommand}" CommandParameter="Maximize" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xED35;" ToolTip="数据+控制 左数据右控制" Command="{Binding SetLayoutCommand}" CommandParameter="DataControl" />
                         <Separator />
 
                         <!-- 面板显示切换 -->
-                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE9D9;" ToolTip="显示 Plot" Command="{Binding ShowPanelCommand}" CommandParameter="Plot" />
-                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE7BC;" ToolTip="显示 Trace" Command="{Binding ShowPanelCommand}" CommandParameter="Trace" />
-                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE724;" ToolTip="显示 发送/回放" Command="{Binding ShowPanelCommand}" CommandParameter="SendReplay" />
-                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE8A9;" ToolTip="显示所有面板" Command="{Binding ShowAllPanelsCommand}" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE9D2;" ToolTip="显示 Plot" Command="{Binding ShowPanelCommand}" CommandParameter="Plot" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE8FD;" ToolTip="显示 Trace" Command="{Binding ShowPanelCommand}" CommandParameter="Trace" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE724;"  ToolTip="显示 发送/回放" Command="{Binding ShowPanelCommand}" CommandParameter="SendReplay" />
                         <Separator />
                         
                         <!-- 配置文件选择 -->
-                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE8E5;" ToolTip="选择配置文件目录" Command="{Binding SelectConfigFileCommand}" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xEE94;" ToolTip="选择配置文件目录" Command="{Binding SelectConfigFileCommand}" />
                         <TextBlock Text="{Binding ConfigFilePath}" VerticalAlignment="Center" Margin="4,0" FontSize="11" TextTrimming="CharacterEllipsis" />
                         
                     </ToolBar>

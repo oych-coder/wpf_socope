@@ -109,8 +109,6 @@ namespace serial_scope_wpf.ViewModels
         public AsyncRelayCommand ConnectCommand { get; }
         public RelayCommand SetLayoutCommand { get; }
         public RelayCommand ShowPanelCommand { get; }
-        /// <summary>显示所有面板</summary>
-        public RelayCommand ShowAllPanelsCommand { get; }
         /// <summary>选择配置文件</summary>
         public RelayCommand SelectConfigFileCommand { get; }
         /// <summary>切换到串口模式</summary>
@@ -150,7 +148,6 @@ namespace serial_scope_wpf.ViewModels
                 if (p is string panelId)
                     ShowPanel(panelId);
             });
-            ShowAllPanelsCommand = new RelayCommand(_ => ShowAllPanels());
             SelectConfigFileCommand = new RelayCommand(_ => SelectConfigFile());
             SwitchToSerialModeCommand = new RelayCommand(_ => DataSourceMode = DataSourceMode.Serial);
             SwitchToPlaybackModeCommand = new RelayCommand(_ => DataSourceMode = DataSourceMode.Playback);

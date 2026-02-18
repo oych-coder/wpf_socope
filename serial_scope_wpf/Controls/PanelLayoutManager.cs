@@ -56,7 +56,6 @@ namespace serial_scope_wpf.Controls
 
         // ── 内部状态 ──
         private readonly Dictionary<string, FrameworkElement> _viewCache = new();
-        private readonly Dictionary<string, Views.FloatingPanelWindow> _floatingWindows = new();
 
         public PanelLayoutManager()
         {
@@ -133,67 +132,17 @@ namespace serial_scope_wpf.Controls
             switch (panel.State)
             {
                 case PanelState.Float:
-                    ShowFloatingWindow(panel);
                     break;
                 case PanelState.Docked:
                 case PanelState.Maximized:
-                    CloseFloatingWindow(panel);
                     RebuildLayout();
                     break;
                 case PanelState.Minimized:
-                    CloseFloatingWindow(panel);
                     RebuildLayout();
                     break;
                 case PanelState.Closed:
-                    CloseFloatingWindow(panel);
                     RebuildLayout();
                     break;
-            }
-        }
-
-        /// <summary>弹出浮动窗口</summary>
-        private void ShowFloatingWindow(DockPanelViewModel panel)
-        {
-            if (_floatingWindows.ContainsKey(panel.PanelId))
-                return;
-
-            var view = GetOrCreateView(panel.PanelId);
-            if (view == null) return;
-
-            // 从当前父容器中移除
-            DetachFromParent(view);
-
-            var floatWindow = new Views.FloatingPanelWindow
-            {
-                DataContext = panel,
-                Owner = Window.GetWindow(this)
-            };
-            floatWindow.SetContent(view);
-            floatWindow.Closed += (_, _) =>
-            {
-                _floatingWindows.Remove(panel.PanelId);
-                // 如果窗口被系统关闭，更新状态
-                if (panel.State == PanelState.Float)
-                {
-                    panel.State = PanelState.Closed;
-                }
-            };
-
-            _floatingWindows[panel.PanelId] = floatWindow;
-            floatWindow.Show();
-
-            // 重建布局（移除浮动面板的占位）
-            RebuildLayout();
-        }
-
-        /// <summary>关闭浮动窗口并回收内容</summary>
-        private void CloseFloatingWindow(DockPanelViewModel panel)
-        {
-            if (_floatingWindows.TryGetValue(panel.PanelId, out var window))
-            {
-                var content = window.RemoveContent();
-                _floatingWindows.Remove(panel.PanelId);
-                window.Close();
             }
         }
 
@@ -478,16 +427,6 @@ namespace serial_scope_wpf.Controls
                 btn.Click += (_, _) => panelRef.RestoreCommand.Execute(null);
                 bar.Children.Add(btn);
             }
-        }
-
-        /// <summary>清理浮动窗口（窗口关闭时调用）</summary>
-        public void CloseAllFloatingWindows()
-        {
-            foreach (var kvp in _floatingWindows.ToList())
-            {
-                kvp.Value.Close();
-            }
-            _floatingWindows.Clear();
         }
     }
 }
