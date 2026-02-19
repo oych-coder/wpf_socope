@@ -105,8 +105,6 @@ namespace serial_scope_wpf.Controls
         // ═══════════════════════════════════════════════════
         //  Mock 数据生成
         // ═══════════════════════════════════════════════════
-
-        private readonly DispatcherTimer _mockTimer;
         private double _mockTime;
 
         // ═══════════════════════════════════════════════════
@@ -514,13 +512,6 @@ namespace serial_scope_wpf.Controls
             };
             _refreshTimer.Tick += (_, _) => InvalidateVisual();
 
-            // Mock 数据定时器（模拟 100Hz 采样）
-            _mockTimer = new DispatcherTimer
-            {
-                Interval = TimeSpan.FromMilliseconds(10)
-            };
-            _mockTimer.Tick += OnMockTimerTick;
-
             // 使用 Clip 防止绘制溢出
             ClipToBounds = true;
 
@@ -538,27 +529,14 @@ namespace serial_scope_wpf.Controls
 
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
-            // 如果外部绑定了 Signals（来自 ViewModel），则使用这些信号作为数据源并且不启用 Mock 定时器。
-            // 否则保留原有的 Mock 数据生成逻辑用于演示。
-            if (Signals == null || Signals.Count == 0)
-            {
-                // 初始化 Mock 通道并启动定时器
-                InitMockChannels();
-                _refreshTimer.Start();
-                _mockTimer.Start();
-            }
-            else
-            {
-                // 使用绑定的 Signals 构建通道并只启动刷新定时器
-                InitChannelsFromSignals();
-                _refreshTimer.Start();
-            }
+            // 使用绑定的 Signals 构建通道并只启动刷新定时器
+            InitChannelsFromSignals();
+            _refreshTimer.Start();
         }
 
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
             _refreshTimer.Stop();
-            _mockTimer.Stop();
         }
 
         // ═══════════════════════════════════════════════════
@@ -797,105 +775,6 @@ namespace serial_scope_wpf.Controls
             }
 
             System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[InitChannelsFromSignals] Total channels created: {_channels.Count}\n");
-        }
-
-        private void InitMockChannels()
-        {
-            if (_channels.Count > 0) return;
-
-            // 如果没有绑定Signals，使用默认的6个通道
-            if (Signals == null || Signals.Count == 0)
-            {
-                // 3 个数字量通道 + 3 个模拟量通道 = 6 通道
-                _channels.Add(new PlotChannel { Name = "BL_DBG_MBLE_AdvSts", Unit = "", Color = Color.FromRgb(0x00, 0x78, 0xD4), IsDigital = true, HighLabel = "active", LowLabel = "no active", YMin = -0.2, YMax = 1.2 });
-                _channels.Add(new PlotChannel { Name = "BL_DBG_MBLE_ScanSts", Unit = "", Color = Color.FromRgb(0xE8, 0x11, 0x23), IsDigital = true, HighLabel = "active", LowLabel = "no active", YMin = -0.2, YMax = 1.2 });
-                _channels.Add(new PlotChannel { Name = "BL_DBG_MBLE_Connected_1", Unit = "", Color = Color.FromRgb(0x10, 0x7C, 0x10), IsDigital = true, HighLabel = "active", LowLabel = "no active", YMin = -0.2, YMax = 1.2 });
-                _channels.Add(new PlotChannel { Name = "BL_BLE_Polling_RSSI", Unit = "dBm", Color = Color.FromRgb(0x88, 0x17, 0x98), YMin = -200, YMax = 0 });
-                _channels.Add(new PlotChannel { Name = "BL_TBOX_CDCU_RTCDate_Second", Unit = "s", Color = Color.FromRgb(0xFF, 0x8C, 0x00), YMin = 0, YMax = 60 });
-                _channels.Add(new PlotChannel { Name = "BL_DBG_MBLE_RstCntr", Unit = "", Color = Color.FromRgb(0x00, 0x78, 0xD4), YMin = 0, YMax = 10 });
-            }
-            else
-            {
-                InitChannelsFromSignals();
-            }
-        }
-
-        private void OnMockTimerTick(object? sender, EventArgs e)
-        {
-            _mockTime += 0.01;
-
-            // 根据通道名称生成相应的模拟数据
-            for (int i = 0; i < _channels.Count; i++)
-            {
-                var channel = _channels[i];
-                double value = 0.0;
-
-                if (channel.Name.Contains("AdvSts"))
-                {
-                    value = Math.Sin(_mockTime * 3.0) > 0.3 ? 1.0 : 0.0;
-                }
-                else if (channel.Name.Contains("ScanSts"))
-                {
-                    value = Math.Sin(_mockTime * 2.0 + 0.7) > 0.5 ? 1.0 : 0.0;
-                }
-                else if (channel.Name.Contains("Connected"))
-                {
-                    value = (_mockTime % 5.0) > 3.0 ? 1.0 : 0.0;
-                }
-                else if (channel.Name.Contains("RSSI"))
-                {
-                    value = -80 + Math.Sin(_mockTime * 1.2) * 25 + Math.Cos(_mockTime * 0.4) * 15;
-                }
-                else if (channel.Name.Contains("Second"))
-                {
-                    value = (_mockTime * 2) % 60;
-                }
-                else if (channel.Name.Contains("RstCntr"))
-                {
-                    value = Math.Floor(_mockTime / 3.0) % 10;
-                }
-
-                channel.AddPoint(_mockTime, value);
-            }
-
-            // 自动滚动：更新可视范围
-            if (_isAutoScroll)
-            {
-                double windowWidth = _viewXMax - _viewXMin;
-                _viewXMax = _mockTime;
-                _viewXMin = _mockTime - windowWidth;
-                
-                // 确保 X 轴最小值不小于 0
-                if (_viewXMin < 0)
-                {
-                    double offset = -_viewXMin;
-                    _viewXMin = 0;
-                    _viewXMax += offset;
-                }
-                
-                // 调整光标位置，确保它们不会离可视范围太远（允许10%的余量）
-                double timeSpan = _viewXMax - _viewXMin;
-                double margin = timeSpan * 0.1;
-                double minAllowed = _viewXMin - margin;
-                double maxAllowed = _viewXMax + margin;
-                
-                if (!_cursorJustCentered && (CursorPosition < minAllowed || CursorPosition > maxAllowed))
-                {
-                    CursorPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorPosition));
-                }
-                
-                // 重置标志
-                _cursorJustCentered = false;
-                
-                if (CursorAPosition < minAllowed || CursorAPosition > maxAllowed)
-                {
-                    CursorAPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorAPosition));
-                }
-                if (CursorBPosition < minAllowed || CursorBPosition > maxAllowed)
-                {
-                    CursorBPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorBPosition));
-                }
-            }
         }
 
         // ═══════════════════════════════════════════════════

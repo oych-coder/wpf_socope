@@ -182,8 +182,6 @@ namespace serial_scope_wpf.ViewModels
 
             ApplySignalPalette();
 
-            // 模拟数据生成器相关代码已移除
-
             // 初始化串口刷新定时器，每2秒刷新一次串口列表
             _portRefreshTimer = new DispatcherTimer
             {
