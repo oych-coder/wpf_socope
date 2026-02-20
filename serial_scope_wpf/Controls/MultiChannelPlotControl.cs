@@ -903,18 +903,8 @@ namespace serial_scope_wpf.Controls
 
                 var overlayRect = new Rect(plotLeft, plotTop, plotWidth, trackHeight);
 
-                double globalYMin = double.MaxValue;
-                double globalYMax = double.MinValue;
-                foreach (var channel in visibleChannels)
-                {
-                    if (channel.YMin < globalYMin) globalYMin = channel.YMin;
-                    if (channel.YMax > globalYMax) globalYMax = channel.YMax;
-                }
-                if (globalYMin == double.MaxValue || globalYMax == double.MinValue)
-                {
-                    globalYMin = -1;
-                    globalYMax = 1;
-                }
+                // 合并模式：根据当前数据动态自适应全局Y轴范围
+                var (globalYMin, globalYMax) = GetGlobalDataRange(visibleChannels);
 
                 // 绘制网格（只画一次）
                 if (_showGrid)
@@ -1088,7 +1078,7 @@ namespace serial_scope_wpf.Controls
                 string label = FormatYValue(v, majorStep, true);
                 var text = MakeText(label, 9, _tickLabelBrush, _monoTypeface);
                 double textX = YAxisWidth - text.Width - 6;
-                dc.DrawText(text, new Point(textX, y - text.Height / 2));
+                DrawTickLabel(dc, text, textX, y - text.Height / 2);
 
                 dc.DrawLine(_majorTickPen,
                     new Point(YAxisWidth - 6, Snap(y)),
@@ -1121,7 +1111,7 @@ namespace serial_scope_wpf.Controls
 
             double drawHeight = Math.Max(0, drawBottom - drawTop);
             double labelHeight = GetTickLabelHeight();
-            var (niceMin, niceMax, majorStep, _) = CalcNiceYTicks(globalYMin, globalYMax, drawHeight, labelHeight, false);
+            var (niceMin, niceMax, majorStep, minorStep) = CalcNiceYTicks(globalYMin, globalYMax, drawHeight, labelHeight, false);
 
             double maxLabelWidth = 0;
             int labelChannelIndex = FindFirstAnalogIndex(channels);
@@ -1138,6 +1128,22 @@ namespace serial_scope_wpf.Controls
 
             double labelAreaLeft = YAxisWidth - maxLabelWidth - 6;
             double minLineLeft = labelAreaLeft + 2;
+            double maxTickLength = Math.Max(0, YAxisWidth - minLineLeft);
+            double labelOffset = maxTickLength * 1.1;
+
+            // 先绘制次刻度线（中性颜色）
+            if (minorStep > 0)
+            {
+                for (double value = niceMin; value <= niceMax + 0.0001; value += minorStep)
+                {
+                    if (Math.Abs((value - niceMin) % majorStep) < 0.0001) continue;
+                    if (value < globalYMin || value > globalYMax) continue;
+                    double y = MapY(value, globalYMin, globalYMax, drawTop, drawBottom);
+                    dc.DrawLine(_minorTickPen,
+                        new Point(YAxisWidth - 3, Snap(y)),
+                        new Point(YAxisWidth, Snap(y)));
+                }
+            }
 
             // 逐通道绘制 Y 轴刻度（每个通道用自己的颜色）
             for (int ci = 0; ci < channels.Count; ci++)
@@ -1169,8 +1175,9 @@ namespace serial_scope_wpf.Controls
                     {
                         string label = FormatYValue(value, majorStep, false);
                         var text = MakeText(label, 9, _tickLabelBrush, _monoTypeface);
-                        double textX = YAxisWidth - text.Width - 6;
-                        dc.DrawText(text, new Point(textX, y - text.Height / 2));
+                        double textX = YAxisWidth - labelOffset - text.Width;
+                        if (textX < 2) textX = 2;
+                        DrawTickLabel(dc, text, textX, y - text.Height / 2);
                     }
                 }
             }
@@ -1719,6 +1726,49 @@ namespace serial_scope_wpf.Controls
         /// <summary>像素对齐（避免 WPF 亚像素模糊）</summary>
         private static double Snap(double value) => Math.Round(value) + 0.5;
 
+        /// <summary>
+        /// 合并模式：根据当前数据动态计算全局Y轴范围
+        /// </summary>
+        private (double min, double max) GetGlobalDataRange(List<PlotChannel> channels)
+        {
+            double globalMin = double.MaxValue;
+            double globalMax = double.MinValue;
+            for (int i = 0; i < channels.Count; i++)
+            {
+                var channel = channels[i];
+                if (channel.ValueData.Count == 0) continue;
+
+                for (int j = 0; j < channel.ValueData.Count; j++)
+                {
+                    double v = channel.ValueData[j];
+                    if (v < globalMin) globalMin = v;
+                    if (v > globalMax) globalMax = v;
+                }
+            }
+
+            if (globalMin == double.MaxValue || globalMax == double.MinValue)
+            {
+                return (-1, 1);
+            }
+
+            double range = globalMax - globalMin;
+            if (range <= 0) range = 1;
+            double margin = Math.Max(1.0, range * 0.1);
+
+            return (globalMin - margin, globalMax + margin);
+        }
+
+        /// <summary>
+        /// 绘制刻度文字并铺底背景，避免刻度线遮挡文字
+        /// </summary>
+        private void DrawTickLabel(DrawingContext dc, FormattedText text, double x, double y)
+        {
+            const double padding = 1;
+            var rect = new Rect(x - padding, y - padding, text.Width + padding * 2, text.Height + padding * 2);
+            dc.DrawRectangle(_yAxisBgBrush, null, rect);
+            dc.DrawText(text, new Point(x, y));
+        }
+
         // ═══════════════════════════════════════════════════
         //  鼠标交互：缩放 / 平移
         // ═══════════════════════════════════════════════════
@@ -1764,6 +1814,7 @@ namespace serial_scope_wpf.Controls
                 // ── 规则2：Y 轴区域滚轮 → 以鼠标 Y 位置为中心缩放该通道 Y 轴 ──
                 int chIdx = HitTestChannel(pos.Y);
                 if (chIdx < 0 || _cachedVisibleChannels == null) return;
+                if (!IsListMode) return; // 合并模式不支持Y轴缩放
                 var channel = _cachedVisibleChannels[chIdx];
 
                 double factor = e.Delta > 0 ? 0.8 : 1.25; // 滚轮上=放大(缩小范围), 下=缩小(扩大范围)
@@ -1842,6 +1893,7 @@ namespace serial_scope_wpf.Controls
                 // Y 轴区域拖拽：平移该通道 Y 轴
                 int chIdx = HitTestChannel(pos.Y);
                 if (chIdx < 0 || _cachedVisibleChannels == null) return;
+                if (!IsListMode) return; // 合并模式不支持Y轴拖拽
                 var channel = _cachedVisibleChannels[chIdx];
 
                 _dragMode = DragMode.PanY;
