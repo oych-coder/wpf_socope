@@ -33,15 +33,6 @@ namespace serial_scope_wpf.Models
         /// <summary>Y 轴最大值</summary>
         public double YMax { get; set; } = 100;
 
-        /// <summary>是否为数字量信号（只有0和1两个值）</summary>
-        public bool IsDigital { get; set; }
-
-        /// <summary>数字量信号的高电平标签</summary>
-        public string HighLabel { get; set; } = "active";
-
-        /// <summary>数字量信号的低电平标签</summary>
-        public string LowLabel { get; set; } = "no active";
-
         public PlotChannel(int bufferCapacity = 500_000)
         {
             TimeData = new RingBuffer<double>(bufferCapacity);
