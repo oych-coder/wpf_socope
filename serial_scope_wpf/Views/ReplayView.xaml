@@ -63,10 +63,21 @@
             <StackPanel Orientation="Horizontal">
                 <TextBlock Text="速度:" VerticalAlignment="Center" Margin="4,0,8,0" />
                 <Button Content="0.5x" Command="{Binding SetSpeedCommand}" CommandParameter="0.5" Width="40" />
-                <Button Content="1x" Command="{Binding SetSpeedCommand}" CommandParameter="1" Width="36" />
-                <Button Content="2x" Command="{Binding SetSpeedCommand}" CommandParameter="2" Width="36" />
-                <Button Content="4x" Command="{Binding SetSpeedCommand}" CommandParameter="4" Width="36" />
-                <Button Content="8x" Command="{Binding SetSpeedCommand}" CommandParameter="8" Width="36" />
+                <Button Content="1x" Command="{Binding SetSpeedCommand}" CommandParameter="1" Width="40" />
+                <Button Content="2x" Command="{Binding SetSpeedCommand}" CommandParameter="2" Width="40" />
+                <Button Content="4x" Command="{Binding SetSpeedCommand}" CommandParameter="4" Width="40" />
+                <Button Content="8x" Command="{Binding SetSpeedCommand}" CommandParameter="8" Width="40" />
+                <Button Content="16x" Command="{Binding SetSpeedCommand}" CommandParameter="16" Width="40" />
+                <TextBlock Text="步长(ms):" VerticalAlignment="Center" Margin="16,0,6,0" />
+                <ComboBox Width="90" Height="22" VerticalContentAlignment="Center"
+                          SelectedValuePath="Content"
+                          SelectedValue="{Binding StepMilliseconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                    <ComboBoxItem Content="100" />
+                    <ComboBoxItem Content="200" />
+                    <ComboBoxItem Content="500" />
+                    <ComboBoxItem Content="1000" />
+                    <ComboBoxItem Content="2000" />
+                </ComboBox>
                 <TextBlock VerticalAlignment="Center" Margin="16,0,4,0" FontSize="11">
                     <Run Text="当前:" /><Run Text="{Binding SpeedMultiplier, Mode=OneWay, StringFormat={}{0}x}" FontWeight="Bold" />
                 </TextBlock>

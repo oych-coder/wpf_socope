@@ -13,6 +13,7 @@ namespace serial_scope_wpf.ViewModels
     public sealed class ReplayViewModel : ObservableObject
     {
         private double _speedMultiplier = 1.0;
+    private int _stepMilliseconds = 0;
         private double _progress;
         private string _currentTime = "00:00:00";
         private string _totalTime = "00:00:00";
@@ -45,6 +46,19 @@ namespace serial_scope_wpf.ViewModels
         {
             get => _speedMultiplier;
             set => SetProperty(ref _speedMultiplier, value);
+        }
+
+        /// <summary>回放步长（毫秒），用于批量推进播放</summary>
+        public int StepMilliseconds
+        {
+            get => _stepMilliseconds;
+            set
+            {
+                if (SetProperty(ref _stepMilliseconds, value))
+                {
+                    _replayService?.SetStepMilliseconds(_stepMilliseconds);
+                }
+            }
         }
 
         /// <summary>进度条 0~100</summary>
@@ -219,6 +233,7 @@ namespace serial_scope_wpf.ViewModels
                             Console.WriteLine( $"[ReplayViewModel.PlayCommand] TotalFrames: {TotalFrames}, SpeedMultiplier: {SpeedMultiplier}\n");
 
                             _replayService.SetSpeed(SpeedMultiplier);
+                            _replayService.SetStepMilliseconds(StepMilliseconds);
                             _replayService.Start();
                             IsPlaying = true; IsPaused = false;
 

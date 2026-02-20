@@ -13,12 +13,14 @@ namespace serial_scope_wpf.Services
     {
         private List<SerialFrame> _frames = new List<SerialFrame>();
         private double _speed = 1.0;
+    private int _stepMilliseconds = 0; // 步长（毫秒），<=0 表示逐帧
         private int _index = 0;
         private CancellationTokenSource? _cts;
         private ManualResetEventSlim _pauseEvent = new ManualResetEventSlim(true);
         private DateTime _baseTimestamp;
         private Stopwatch _playbackClock = new Stopwatch();
         private TimeSpan _playbackOffset = TimeSpan.Zero;
+    private TimeSpan _nextStepOffset = TimeSpan.Zero;
 
         public event Action<SerialFrame>? FrameReady;
         public event Action? PlaybackStopped;
@@ -41,6 +43,7 @@ namespace serial_scope_wpf.Services
             _cts = new CancellationTokenSource();
             _pauseEvent.Set();
             _playbackClock = Stopwatch.StartNew();
+            _nextStepOffset = _playbackOffset;
             Task.Run(() => PlaybackLoop(_cts.Token));
         }
 
@@ -67,6 +70,7 @@ namespace serial_scope_wpf.Services
             _cts = null;
             _index = 0;
             _playbackOffset = TimeSpan.Zero;
+            _nextStepOffset = TimeSpan.Zero;
             _playbackClock.Reset();
             PlaybackStopped?.Invoke();
         }
@@ -75,6 +79,11 @@ namespace serial_scope_wpf.Services
         {
             if (speed <= 0) return;
             _speed = speed;
+        }
+
+        public void SetStepMilliseconds(int stepMilliseconds)
+        {
+            _stepMilliseconds = stepMilliseconds;
         }
 
         public int GetFrameCount()
@@ -92,6 +101,35 @@ namespace serial_scope_wpf.Services
                     var targetOffset = _frames[_index].Timestamp - _baseTimestamp;
                     var elapsed = TimeSpan.FromMilliseconds(_playbackClock.ElapsedMilliseconds);
                     var played = _playbackOffset + TimeSpan.FromMilliseconds(elapsed.TotalMilliseconds * _speed);
+
+                    if (_stepMilliseconds > 0)
+                    {
+                        var step = TimeSpan.FromMilliseconds(_stepMilliseconds);
+                        if (played >= _nextStepOffset + step)
+                        {
+                            while (played >= _nextStepOffset + step)
+                            {
+                                _nextStepOffset += step;
+                            }
+
+                            while (_index < _frames.Count)
+                            {
+                                var frameOffset = _frames[_index].Timestamp - _baseTimestamp;
+                                if (frameOffset > _nextStepOffset) break;
+                                var frame = _frames[_index];
+                                try { FrameReady?.Invoke(frame); } catch { }
+                                _index++;
+                            }
+                            continue;
+                        }
+
+                        var remainingStep = (_nextStepOffset + step) - played;
+                        int waitMs = (int)Math.Max(1, remainingStep.TotalMilliseconds / Math.Max(1.0, _speed));
+                        if (waitMs > 50) waitMs = 50;
+                        Task.Delay(waitMs, token).Wait(token);
+                        continue;
+                    }
+
                     if (played >= targetOffset)
                     {
                         var frame = _frames[_index];
@@ -99,10 +137,11 @@ namespace serial_scope_wpf.Services
                         _index++;
                         continue;
                     }
+
                     var remaining = targetOffset - played;
-                    int waitMs = (int)Math.Max(1, remaining.TotalMilliseconds / Math.Max(1.0, _speed));
-                    if (waitMs > 50) waitMs = 50;
-                    Task.Delay(waitMs, token).Wait(token);
+                    int waitMsLegacy = (int)Math.Max(1, remaining.TotalMilliseconds / Math.Max(1.0, _speed));
+                    if (waitMsLegacy > 50) waitMsLegacy = 50;
+                    Task.Delay(waitMsLegacy, token).Wait(token);
                 }
             }
             catch (OperationCanceledException) { }
