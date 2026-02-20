@@ -869,7 +869,7 @@ namespace serial_scope_wpf.Controls
                     var trackRect = new Rect(plotLeft, trackTop, plotWidth, trackHeight);
 
                     if (_showGrid)
-                        DrawTrackGrid(dc, trackRect);
+                        DrawTrackGrid(dc, trackRect, channel.YMin, channel.YMax);
 
                     // 曲线裁剪到通道区域
                     dc.PushClip(new RectangleGeometry(trackRect));
@@ -907,20 +907,41 @@ namespace serial_scope_wpf.Controls
 
                 var overlayRect = new Rect(plotLeft, plotTop, plotWidth, trackHeight);
 
+                double globalYMin = double.MaxValue;
+                double globalYMax = double.MinValue;
+                foreach (var channel in visibleChannels)
+                {
+                    if (channel.IsDigital) continue;
+                    if (channel.YMin < globalYMin) globalYMin = channel.YMin;
+                    if (channel.YMax > globalYMax) globalYMax = channel.YMax;
+                }
+                if (globalYMin == double.MaxValue || globalYMax == double.MinValue)
+                {
+                    globalYMin = -1;
+                    globalYMax = 1;
+                }
+
                 // 绘制网格（只画一次）
                 if (_showGrid)
-                    DrawTrackGrid(dc, overlayRect);
+                    DrawTrackGrid(dc, overlayRect, globalYMin, globalYMax);
 
                 // 裁剪到绘图区域，所有曲线共享
                 dc.PushClip(new RectangleGeometry(overlayRect));
                 foreach (var channel in visibleChannels)
                 {
-                    DrawChannelCurve(dc, channel, overlayRect);
+                    if (channel.IsDigital)
+                    {
+                        DrawChannelCurve(dc, channel, overlayRect, channel.YMin, channel.YMax);
+                    }
+                    else
+                    {
+                        DrawChannelCurve(dc, channel, overlayRect, globalYMin, globalYMax);
+                    }
                 }
                 dc.Pop();
 
                 // 合并模式 Y 轴：用各信号自身颜色绘制 Y 轴刻度
-                DrawOverlayYAxis(dc, visibleChannels, plotTop, trackHeight);
+                DrawOverlayYAxis(dc, visibleChannels, plotTop, trackHeight, globalYMin, globalYMax);
             }
 
             // ── 绘制 X 轴刻度（仅底部） ──
@@ -938,14 +959,21 @@ namespace serial_scope_wpf.Controls
         //  通道内网格
         // ═══════════════════════════════════════════════════
 
-        private void DrawTrackGrid(DrawingContext dc, Rect trackRect)
+        private void DrawTrackGrid(DrawingContext dc, Rect trackRect, double yMin, double yMax)
         {
-            // 水平网格线：在通道内画 4 条等分线
-            const int hLines = 4;
-            for (int i = 1; i < hLines; i++)
+            // 水平网格线：按漂亮刻度绘制
+            double drawHeight = Math.Max(0, trackRect.Height - TrackPaddingTop - TrackPaddingBottom);
+            double labelHeight = GetTickLabelHeight();
+            var (niceMin, niceMax, _, minorStep) = CalcNiceYTicks(yMin, yMax, drawHeight, labelHeight);
+            if (minorStep > 0)
             {
-                double y = Snap(trackRect.Top + trackRect.Height * i / hLines);
-                dc.DrawLine(_gridPen, new Point(trackRect.Left, y), new Point(trackRect.Right, y));
+                for (double v = niceMin; v <= niceMax + 0.0001; v += minorStep)
+                {
+                    if (v < yMin || v > yMax) continue;
+                    double y = MapY(v, yMin, yMax, trackRect.Top + TrackPaddingTop, trackRect.Bottom - TrackPaddingBottom);
+                    y = Snap(y);
+                    dc.DrawLine(_gridPen, new Point(trackRect.Left, y), new Point(trackRect.Right, y));
+                }
             }
 
             // 垂直网格线：与 X 轴刻度对齐
@@ -967,9 +995,12 @@ namespace serial_scope_wpf.Controls
         //  信号曲线绘制
         // ═══════════════════════════════════════════════════
 
-        private void DrawChannelCurve(DrawingContext dc, PlotChannel channel, Rect trackRect)
+        private void DrawChannelCurve(DrawingContext dc, PlotChannel channel, Rect trackRect, double? yMinOverride = null, double? yMaxOverride = null)
         {
             if (channel.TimeData.Count < 2) return;
+
+            double yMin = yMinOverride ?? channel.YMin;
+            double yMax = yMaxOverride ?? channel.YMax;
 
             // 确定可视范围内数据的起止索引
             int startIdx = FindTimeIndex(channel, _viewXMin);
@@ -1007,7 +1038,7 @@ namespace serial_scope_wpf.Controls
                     double v = channel.ValueData[i];
 
                     double x = MapX(t, trackRect.Left, trackRect.Right);
-                    double y = MapY(v, channel.YMin, channel.YMax, drawTop, drawBottom);
+                    double y = MapY(v, yMin, yMax, drawTop, drawBottom);
 
                     if (!started)
                     {
@@ -1022,7 +1053,7 @@ namespace serial_scope_wpf.Controls
                             // 获取上一个点的 Y 值
                             int prevIdx = Math.Max(startIdx, i - step);
                             double prevV = channel.ValueData[prevIdx];
-                            double prevY = MapY(prevV, channel.YMin, channel.YMax, drawTop, drawBottom);
+                            double prevY = MapY(prevV, yMin, yMax, drawTop, drawBottom);
                             // 先画水平线到当前 X
                             ctx.LineTo(new Point(x, prevY), true, false);
                             // 再画垂直线到当前 Y
@@ -1048,7 +1079,7 @@ namespace serial_scope_wpf.Controls
                     double t = channel.TimeData[i];
                     double v = channel.ValueData[i];
                     double px = MapX(t, trackRect.Left, trackRect.Right);
-                    double py = MapY(v, channel.YMin, channel.YMax, drawTop, drawBottom);
+                    double py = MapY(v, yMin, yMax, drawTop, drawBottom);
 
                     // 只绘制可视区域内的点
                     if (px >= trackRect.Left && px <= trackRect.Right)
@@ -1083,24 +1114,36 @@ namespace serial_scope_wpf.Controls
             }
             else
             {
-                // 模拟量：显示 3~5 个 Y 轴刻度值
-                int tickCount = 4;
-                for (int i = 0; i <= tickCount; i++)
-                {
-                    double ratio = (double)i / tickCount;
-                    double value = channel.YMax - ratio * (channel.YMax - channel.YMin);
-                    double y = drawTop + ratio * (drawBottom - drawTop);
+                double drawHeight = Math.Max(0, drawBottom - drawTop);
+                double labelHeight = GetTickLabelHeight();
+                var (niceMin, niceMax, majorStep, minorStep) = CalcNiceYTicks(channel.YMin, channel.YMax, drawHeight, labelHeight);
+                if (majorStep <= 0) return;
 
-                    string label = FormatYValue(value);
+                for (double v = niceMin; v <= niceMax + 0.0001; v += majorStep)
+                {
+                    if (v < channel.YMin || v > channel.YMax) continue;
+                    double y = MapY(v, channel.YMin, channel.YMax, drawTop, drawBottom);
+                    string label = FormatYValue(v);
                     var text = MakeText(label, 9, _tickLabelBrush, _monoTypeface);
-                    // 右对齐到 Y 轴区域
                     double textX = YAxisWidth - text.Width - 6;
                     dc.DrawText(text, new Point(textX, y - text.Height / 2));
 
-                    // Y 轴小刻度线
-                    dc.DrawLine(_separatorPen,
-                        new Point(YAxisWidth - 3, Snap(y)),
+                    dc.DrawLine(_majorTickPen,
+                        new Point(YAxisWidth - 6, Snap(y)),
                         new Point(YAxisWidth, Snap(y)));
+                }
+
+                if (minorStep > 0)
+                {
+                    for (double v = niceMin; v <= niceMax + 0.0001; v += minorStep)
+                    {
+                        if (Math.Abs((v - niceMin) % majorStep) < 0.0001) continue;
+                        if (v < channel.YMin || v > channel.YMax) continue;
+                        double y = MapY(v, channel.YMin, channel.YMax, drawTop, drawBottom);
+                        dc.DrawLine(_minorTickPen,
+                            new Point(YAxisWidth - 3, Snap(y)),
+                            new Point(YAxisWidth, Snap(y)));
+                    }
                 }
             }
         }
@@ -1109,11 +1152,15 @@ namespace serial_scope_wpf.Controls
         /// 合并模式 Y 轴绘制：多个信号的 Y 轴刻度叠加显示，各用信号自身颜色
         /// 只显示第一个非数字量通道的刻度值（用灰色），其余通道用彩色短线标示
         /// </summary>
-        private void DrawOverlayYAxis(DrawingContext dc, List<PlotChannel> channels, double trackTop, double trackHeight)
+        private void DrawOverlayYAxis(DrawingContext dc, List<PlotChannel> channels, double trackTop, double trackHeight, double globalYMin, double globalYMax)
         {
             double drawTop = trackTop + TrackPaddingTop;
             double drawBottom = trackTop + trackHeight - TrackPaddingBottom;
             if (drawBottom <= drawTop) return;
+
+            double drawHeight = Math.Max(0, drawBottom - drawTop);
+            double labelHeight = GetTickLabelHeight();
+            var (niceMin, niceMax, majorStep, _) = CalcNiceYTicks(globalYMin, globalYMax, drawHeight, labelHeight);
 
             // 逐通道绘制 Y 轴刻度（每个通道用自己的颜色）
             for (int ci = 0; ci < channels.Count; ci++)
@@ -1137,13 +1184,12 @@ namespace serial_scope_wpf.Controls
                 else
                 {
                     // 模拟量：用彩色短刻度线 + 第一个通道显示刻度值
-                    int tickCount = 4;
                     bool showLabel = (ci == FindFirstAnalogIndex(channels)); // 仅第一个模拟通道显示数值
-                    for (int i = 0; i <= tickCount; i++)
+                    if (majorStep <= 0) continue;
+                    for (double value = niceMin; value <= niceMax + 0.0001; value += majorStep)
                     {
-                        double ratio = (double)i / tickCount;
-                        double value = channel.YMax - ratio * (channel.YMax - channel.YMin);
-                        double y = drawTop + ratio * (drawBottom - drawTop);
+                        if (value < globalYMin || value > globalYMax) continue;
+                        double y = MapY(value, globalYMin, globalYMax, drawTop, drawBottom);
 
                         // 彩色刻度线（每个通道偏移一点避免重叠）
                         double lineLeft = YAxisWidth - 3 - ci * 3;
@@ -1340,6 +1386,121 @@ namespace serial_scope_wpf.Controls
             }
 
             return (step, format, unitLabel);
+        }
+
+        private static (double niceMin, double niceMax, double majorStep, double minorStep) CalcNiceYTicks(double min, double max, double pixelHeight, double minPixelSpacing)
+        {
+            if (double.IsNaN(min) || double.IsNaN(max)) return (0, 0, 0, 0);
+            if (max <= min)
+            {
+                max = min + 1;
+            }
+
+            double range = max - min;
+            if (range <= 0) range = 1;
+
+            double niceRange = NiceNumber(range, false);
+            double targetTicks = 7.0;
+            double rawStep = niceRange / targetTicks;
+            double niceStep = NiceNumber(rawStep, true);
+
+            if (niceStep < 1) niceStep = 1; // 确保主刻度为整数
+
+            double niceMin = Math.Floor(min / niceStep) * niceStep;
+            double niceMax = Math.Ceiling(max / niceStep) * niceStep;
+
+            int majorCount = (int)Math.Round((niceMax - niceMin) / niceStep) + 1;
+            while (majorCount < 5 && niceStep > 1)
+            {
+                niceStep = Math.Max(1, niceStep / 2);
+                niceMin = Math.Floor(min / niceStep) * niceStep;
+                niceMax = Math.Ceiling(max / niceStep) * niceStep;
+                majorCount = (int)Math.Round((niceMax - niceMin) / niceStep) + 1;
+            }
+            while (majorCount > 10)
+            {
+                niceStep *= 2;
+                niceMin = Math.Floor(min / niceStep) * niceStep;
+                niceMax = Math.Ceiling(max / niceStep) * niceStep;
+                majorCount = (int)Math.Round((niceMax - niceMin) / niceStep) + 1;
+            }
+
+            if (pixelHeight > 0 && minPixelSpacing > 0)
+            {
+                double span = max - min;
+                if (span <= 0) span = 1;
+                double pixelSpacing = niceStep / span * pixelHeight;
+                while (pixelSpacing < minPixelSpacing)
+                {
+                    niceStep *= 2;
+                    niceMin = Math.Floor(min / niceStep) * niceStep;
+                    niceMax = Math.Ceiling(max / niceStep) * niceStep;
+                    span = max - min;
+                    if (span <= 0) span = 1;
+                    pixelSpacing = niceStep / span * pixelHeight;
+                }
+            }
+
+            double minorStep;
+            double candidateA = niceStep / 5.0;
+            double candidateB = niceStep / 2.0;
+            double candidateC = niceStep / 10.0;
+            minorStep = 0;
+
+            if (pixelHeight > 0 && minPixelSpacing > 0)
+            {
+                double span = niceMax - niceMin;
+                if (span <= 0) span = 1;
+                double pixelA = candidateA / span * pixelHeight;
+                double pixelB = candidateB / span * pixelHeight;
+                double pixelC = candidateC / span * pixelHeight;
+
+                if (candidateA > 0 && candidateA < niceStep && pixelA >= minPixelSpacing)
+                    minorStep = candidateA;
+                else if (candidateB > 0 && candidateB < niceStep && pixelB >= minPixelSpacing)
+                    minorStep = candidateB;
+                else if (candidateC > 0 && candidateC < niceStep && pixelC >= minPixelSpacing)
+                    minorStep = candidateC;
+                else
+                    minorStep = 0;
+            }
+            else
+            {
+                minorStep = candidateA;
+            }
+
+            return (niceMin, niceMax, niceStep, minorStep);
+        }
+
+        private double GetTickLabelHeight()
+        {
+            var text = MakeText("0000", 9, _tickLabelBrush, _monoTypeface);
+            return text.Height + 2;
+        }
+
+        private static double NiceNumber(double value, bool round)
+        {
+            if (value == 0) return 0;
+            double exponent = Math.Floor(Math.Log10(Math.Abs(value)));
+            double fraction = Math.Abs(value) / Math.Pow(10, exponent);
+
+            double niceFraction;
+            if (round)
+            {
+                if (fraction < 1.5) niceFraction = 1;
+                else if (fraction < 3) niceFraction = 2;
+                else if (fraction < 7) niceFraction = 5;
+                else niceFraction = 10;
+            }
+            else
+            {
+                if (fraction <= 1) niceFraction = 1;
+                else if (fraction <= 2) niceFraction = 2;
+                else if (fraction <= 5) niceFraction = 5;
+                else niceFraction = 10;
+            }
+
+            return niceFraction * Math.Pow(10, exponent);
         }
 
         /// <summary>
@@ -1562,11 +1723,7 @@ namespace serial_scope_wpf.Controls
 
         private static string FormatYValue(double value)
         {
-            if (Math.Abs(value) >= 1000) return value.ToString("F0");
-            if (Math.Abs(value) >= 100) return value.ToString("F0");
-            if (Math.Abs(value) >= 10) return value.ToString("F1");
-            if (Math.Abs(value) >= 1) return value.ToString("F1");
-            return value.ToString("F2");
+            return Math.Round(value).ToString("F0");
         }
 
         private static string FormatXValue(double seconds, string format)
@@ -1649,8 +1806,11 @@ namespace serial_scope_wpf.Controls
                 double centerValue = channel.YMax - mouseRatio * (channel.YMax - channel.YMin);
 
                 double newHalfRange = (channel.YMax - channel.YMin) * factor * 0.5;
-                channel.YMin = centerValue - newHalfRange;
-                channel.YMax = centerValue + newHalfRange;
+                double newYMin = centerValue - newHalfRange;
+                double newYMax = centerValue + newHalfRange;
+                ClampYRangeToData(channel, ref newYMin, ref newYMax);
+                channel.YMin = newYMin;
+                channel.YMax = newYMax;
 
                 InvalidateVisual();
                 e.Handled = true;
@@ -1874,8 +2034,11 @@ namespace serial_scope_wpf.Controls
                 double valueRange = _dragStartYMax - _dragStartYMin;
                 double valueDelta = dy / drawHeight * valueRange; // 鼠标下移 → dy > 0 → 值减小
 
-                channel.YMin = _dragStartYMin + valueDelta;
-                channel.YMax = _dragStartYMax + valueDelta;
+                double newYMin = _dragStartYMin + valueDelta;
+                double newYMax = _dragStartYMax + valueDelta;
+                ClampYRangeToData(channel, ref newYMin, ref newYMax);
+                channel.YMin = newYMin;
+                channel.YMax = newYMax;
 
                 InvalidateVisual();
             }
@@ -1945,6 +2108,54 @@ namespace serial_scope_wpf.Controls
                 else
                     Cursor = Cursors.Arrow;
             }
+        }
+
+        private void ClampYRangeToData(PlotChannel channel, ref double yMin, ref double yMax)
+        {
+            if (channel.ValueData.Count == 0) return;
+
+            double dataMin = double.MaxValue;
+            double dataMax = double.MinValue;
+            for (int i = 0; i < channel.ValueData.Count; i++)
+            {
+                double v = channel.ValueData[i];
+                if (v < dataMin) dataMin = v;
+                if (v > dataMax) dataMax = v;
+            }
+
+            if (dataMin == double.MaxValue || dataMax == double.MinValue) return;
+
+            double dataRange = dataMax - dataMin;
+            if (dataRange <= 0) dataRange = 1;
+            double margin = Math.Max(1.0, dataRange * 0.1);
+
+            double minBound = dataMin - margin;
+            double maxBound = dataMax + margin;
+
+            double range = yMax - yMin;
+            if (range <= 0) return;
+
+            double boundRange = maxBound - minBound;
+            if (range >= boundRange)
+            {
+                yMin = minBound;
+                yMax = maxBound;
+                return;
+            }
+
+            if (yMin < minBound)
+            {
+                yMax += (minBound - yMin);
+                yMin = minBound;
+            }
+            if (yMax > maxBound)
+            {
+                yMin -= (yMax - maxBound);
+                yMax = maxBound;
+            }
+
+            if (yMin < minBound) yMin = minBound;
+            if (yMax > maxBound) yMax = maxBound;
         }
 
         // ── 双击处理 ──
