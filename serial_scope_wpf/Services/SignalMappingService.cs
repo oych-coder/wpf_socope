@@ -28,7 +28,7 @@ namespace serial_scope_wpf.Services
                     baseDir = AppDomain.CurrentDomain.BaseDirectory;
                 }
                 var cfgPath = Path.Combine(baseDir, "External", "signal_mappings.json");
-                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[SignalMappingService] Loading config from: {cfgPath}\n");
+                Console.WriteLine($"[SignalMappingService] Loading config from: {cfgPath}");
                 if (File.Exists(cfgPath))
                 {
                     var text = File.ReadAllText(cfgPath);
@@ -37,21 +37,21 @@ namespace serial_scope_wpf.Services
                     if (parsed != null) 
                     {
                         _root = parsed;
-                        System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[SignalMappingService] Loaded {parsed.Mappings.Count} mappings\n");
+                        Console.WriteLine($"[SignalMappingService] Loaded {parsed.Mappings.Count} mappings");
                         foreach (var mapping in parsed.Mappings)
                         {
-                            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[SignalMappingService] CMD 0x{mapping.Cmd:X2} has {mapping.Fields.Count} fields\n");
+                            Console.WriteLine($"[SignalMappingService] CMD 0x{mapping.Cmd:X2} has {mapping.Fields.Count} fields");
                         }
                     }
                 }
                 else
                 {
-                    System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[SignalMappingService] Config file not found: {cfgPath}\n");
+                    Console.WriteLine($"[SignalMappingService] Config file not found: {cfgPath}");
                 }
             }
             catch (Exception ex)
             {
-                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[SignalMappingService] Error loading config: {ex.Message}\n");
+                Console.WriteLine($"[SignalMappingService] Error loading config: {ex.Message}");
                 // 忽略配置加载错误，保持程序可用（将使用空映射表）
             }
         }
@@ -62,11 +62,11 @@ namespace serial_scope_wpf.Services
             var mapping = _root.Mappings.FirstOrDefault(m => m.Cmd == cmd);
             if (mapping != null)
             {
-                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[SignalMappingService] Found {mapping.Fields.Count} fields for CMD 0x{cmd:X2} (byte match)\n");
+                Console.WriteLine($"[SignalMappingService] Found {mapping.Fields.Count} fields for CMD 0x{cmd:X2} (byte match)");
                 return mapping.Fields;
             }
             
-            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[SignalMappingService] No mapping found for CMD 0x{cmd:X2}\n");
+            Console.WriteLine($"[SignalMappingService] No mapping found for CMD 0x{cmd:X2}");
             return Array.Empty<FieldMapping>();
         }
 
@@ -89,7 +89,7 @@ namespace serial_scope_wpf.Services
         {
             // frameData 包含整个 frame.Data（第0字节为 Cmd），payload 起点在 index 1
             int idx = 1 + field.Offset;
-            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[DecodeField] Decoding field '{field.Signal}' at offset {field.Offset}, type {field.Type}, frameData.Length={frameData.Length}, idx={idx}\n");
+            Console.WriteLine($"[DecodeField] Decoding field '{field.Signal}' at offset {field.Offset}, type {field.Type}, frameData.Length={frameData.Length}, idx={idx}");
             try
             {
                 switch (field.Type.ToLowerInvariant())
@@ -99,7 +99,7 @@ namespace serial_scope_wpf.Services
                         {
                             sbyte v = (sbyte)frameData[idx];
                             var result = (v * field.Factor).ToString();
-                            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[DecodeField] int8: raw={v}, factor={field.Factor}, result={result}\n");
+                            Console.WriteLine($"[DecodeField] int8: raw={v}, factor={field.Factor}, result={result}");
                             return result;
                         }
                         break;
@@ -108,7 +108,7 @@ namespace serial_scope_wpf.Services
                         {
                             byte v = frameData[idx];
                             var result = (v * field.Factor).ToString();
-                            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[DecodeField] uint8: raw={v}, factor={field.Factor}, result={result}\n");
+                            Console.WriteLine($"[DecodeField] uint8: raw={v}, factor={field.Factor}, result={result}");
                             return result;
                         }
                         break;
@@ -118,7 +118,7 @@ namespace serial_scope_wpf.Services
                             byte v = frameData[idx];
                             int bitValue = (v >> field.Bit.Value) & 1;
                             var result = (bitValue * field.Factor).ToString();
-                            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[DecodeField] bit: byte={v:X2}, bit={field.Bit.Value}, bitValue={bitValue}, factor={field.Factor}, result={result}\n");
+                            Console.WriteLine($"[DecodeField] bit: byte={v:X2}, bit={field.Bit.Value}, bitValue={bitValue}, factor={field.Factor}, result={result}");
                             return result;
                         }
                         break;
@@ -139,12 +139,12 @@ namespace serial_scope_wpf.Services
                             {
                                 short sv = (short)raw;
                                 result = (sv * field.Factor).ToString();
-                                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[DecodeField] int16: raw={raw}({sv}), factor={field.Factor}, result={result}\n");
+                                Console.WriteLine($"[DecodeField] int16: raw={raw}({sv}), factor={field.Factor}, result={result}");
                             }
                             else
                             {
                                 result = (raw * field.Factor).ToString();
-                                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[DecodeField] uint16: raw={raw}, factor={field.Factor}, result={result}\n");
+                                Console.WriteLine($"[DecodeField] uint16: raw={raw}, factor={field.Factor}, result={result}");
                             }
                             return result;
                         }
@@ -165,12 +165,12 @@ namespace serial_scope_wpf.Services
                             if (field.Type.ToLowerInvariant() == "int32")
                             {
                                 result = (((int)raw) * field.Factor).ToString();
-                                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[DecodeField] int32: raw={raw}({(int)raw}), factor={field.Factor}, result={result}\n");
+                                Console.WriteLine($"[DecodeField] int32: raw={raw}({(int)raw}), factor={field.Factor}, result={result}");
                             }
                             else
                             {
                                 result = (raw * field.Factor).ToString();
-                                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[DecodeField] uint32: raw={raw}, factor={field.Factor}, result={result}\n");
+                                Console.WriteLine($"[DecodeField] uint32: raw={raw}, factor={field.Factor}, result={result}");
                             }
                             return result;
                         }
@@ -183,7 +183,7 @@ namespace serial_scope_wpf.Services
                             if (field.Endianness?.ToUpperInvariant() == "BE") Array.Reverse(seg);
                             float f = BitConverter.ToSingle(seg, 0);
                             var result = (f * field.Factor).ToString("F3");
-                            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[DecodeField] float32: raw={f}, factor={field.Factor}, result={result}\n");
+                            Console.WriteLine($"[DecodeField] float32: raw={f}, factor={field.Factor}, result={result}");
                             return result;
                         }
                         break;
@@ -191,11 +191,11 @@ namespace serial_scope_wpf.Services
             }
             catch (Exception ex)
             {
-                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[DecodeField] Error decoding field '{field.Signal}': {ex.Message}\n");
+                Console.WriteLine($"[DecodeField] Error decoding field '{field.Signal}': {ex.Message}");
                 // ignore
             }
 
-            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[DecodeField] Failed to decode field '{field.Signal}'\n");
+            Console.WriteLine($"[DecodeField] Failed to decode field '{field.Signal}'");
             return null;
         }
     }

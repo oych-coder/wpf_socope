@@ -2,7 +2,7 @@ using serial_scope_wpf.Services;
 using serial_scope_wpf.Models;
 using System.IO;
 
-namespace serial_scope_wpf.Services
+namespace serial_scope_wpf.AutoTest
 {
     /// <summary>
     /// 协议解析器测试类

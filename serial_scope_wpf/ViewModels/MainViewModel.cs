@@ -763,7 +763,7 @@ namespace serial_scope_wpf.ViewModels
         {
             // 添加帧数据调试信息
             var hexData = BitConverter.ToString(frame.Data).Replace("-", " ");
-            System.IO.File.AppendAllText(@"C:\temp\debug.log", 
+            Console.WriteLine( 
                 $"[MainViewModel] Processing frame CMD 0x{frame.Cmd:X2}, Data: {hexData}\n");
 
             var fields = _mappingService.GetFieldsForCmd(frame.Cmd);
@@ -777,7 +777,7 @@ namespace serial_scope_wpf.ViewModels
                     signal.Unit = field.Unit;
                     
                     // 添加调试信息
-                    System.IO.File.AppendAllText(@"C:\temp\debug.log", 
+                    Console.WriteLine( 
                         $"[MainViewModel] Updated signal '{field.Signal}' at offset {field.Offset}, bit {field.Bit}, value: {decodedValue ?? "null"}, frame.Data.Length: {frame.Data.Length}\n");
                 }
             }
@@ -817,7 +817,7 @@ namespace serial_scope_wpf.ViewModels
         /// </summary>
         private void OnDataSourceModeChanged()
         {
-            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[MainViewModel.OnDataSourceModeChanged] DataSourceMode changed to: {DataSourceMode}\n");
+            Console.WriteLine( $"[MainViewModel.OnDataSourceModeChanged] DataSourceMode changed to: {DataSourceMode}\n");
 
             try
             {
@@ -826,12 +826,12 @@ namespace serial_scope_wpf.ViewModels
                 if (DataSourceMode == DataSourceMode.Serial)
                 {
                     // 切换到串口模式：停止回放，启动串口监听
-                    System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[MainViewModel.OnDataSourceModeChanged] Switching to Serial mode, stopping replay\n");
+                    Console.WriteLine( $"[MainViewModel.OnDataSourceModeChanged] Switching to Serial mode, stopping replay\n");
                     SendReplayViewModel.ReplayViewModel?.StopCommand?.Execute(null);
                     if (SendReplayViewModel.ReplayViewModel != null)
                     {
                         SendReplayViewModel.ReplayViewModel.IsPlaybackMode = false;
-                        System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[MainViewModel.OnDataSourceModeChanged] Set IsPlaybackMode to false\n");
+                        Console.WriteLine( $"[MainViewModel.OnDataSourceModeChanged] Set IsPlaybackMode to false\n");
                     }
                     // 串口连接状态保持不变，由用户手动控制
                     StatusMessage = "已切换到串口数据模式";
@@ -839,29 +839,29 @@ namespace serial_scope_wpf.ViewModels
                 else if (DataSourceMode == DataSourceMode.Playback)
                 {
                     // 切换到回放模式：断开串口连接，停止串口监听
-                    System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[MainViewModel.OnDataSourceModeChanged] Switching to Playback mode, disconnecting serial\n");
+                    Console.WriteLine( $"[MainViewModel.OnDataSourceModeChanged] Switching to Playback mode, disconnecting serial\n");
                     if (IsConnected)
                     {
                         _serialService.DisconnectAsync();
                         _serialService.DataReceived -= OnDataReceived;
                         _serialService.DataSent -= OnDataSent;
                         // 连接状态会通过事件处理器自动更新
-                        System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[MainViewModel.OnDataSourceModeChanged] Serial disconnected and events removed\n");
+                        Console.WriteLine( $"[MainViewModel.OnDataSourceModeChanged] Serial disconnected and events removed\n");
                     }
                     if (SendReplayViewModel.ReplayViewModel != null)
                     {
                         SendReplayViewModel.ReplayViewModel.IsPlaybackMode = true;
-                        System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[MainViewModel.OnDataSourceModeChanged] Set IsPlaybackMode to true\n");
+                        Console.WriteLine( $"[MainViewModel.OnDataSourceModeChanged] Set IsPlaybackMode to true\n");
                     }
                     StatusMessage = "已切换到回放数据模式";
                 }
 
-                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[MainViewModel.OnDataSourceModeChanged] Mode switch completed\n");
+                Console.WriteLine( $"[MainViewModel.OnDataSourceModeChanged] Mode switch completed\n");
                 AppLogger.Info($"MainViewModel.OnDataSourceModeChanged: Mode switch completed");
             }
             catch (Exception ex)
             {
-                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[MainViewModel.OnDataSourceModeChanged] Exception: {ex.Message}\n{ex.StackTrace}\n");
+                Console.WriteLine( $"[MainViewModel.OnDataSourceModeChanged] Exception: {ex.Message}\n{ex.StackTrace}\n");
                 AppLogger.Error("MainViewModel.OnDataSourceModeChanged: Exception occurred", ex);
             }
         }

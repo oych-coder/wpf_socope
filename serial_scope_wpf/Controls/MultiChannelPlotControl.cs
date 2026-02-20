@@ -416,16 +416,16 @@ namespace serial_scope_wpf.Controls
                         {
                             // 使用CurrentTime而不是_mockTime，这样回放和实时数据都能正确显示
                             channel.AddPoint(CurrentTime, value);
-                            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[MultiChannelPlotControl] Added point to channel '{channel.Name}': time={CurrentTime:F3}, value={value}\n");
+                            Console.WriteLine( $"[MultiChannelPlotControl] Added point to channel '{channel.Name}': time={CurrentTime:F3}, value={value}\n");
                         }
                         else
                         {
-                            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[MultiChannelPlotControl] Failed to parse value '{signal.Value}' for signal '{signal.Name}'\n");
+                            Console.WriteLine( $"[MultiChannelPlotControl] Failed to parse value '{signal.Value}' for signal '{signal.Name}'\n");
                         }
                     }
                     else
                     {
-                        System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[MultiChannelPlotControl] No channel found for signal '{signal.Name}'\n");
+                        Console.WriteLine( $"[MultiChannelPlotControl] No channel found for signal '{signal.Name}'\n");
                     }
                 }
                 else if (e.PropertyName == nameof(SignalItemViewModel.IsVisible) || e.PropertyName == nameof(SignalItemViewModel.Color))
@@ -765,7 +765,7 @@ namespace serial_scope_wpf.Controls
 
             if (Signals == null) return;
 
-            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[InitChannelsFromSignals] Initializing {Signals.Count} channels from signals\n");
+            Console.WriteLine( $"[InitChannelsFromSignals] Initializing {Signals.Count} channels from signals\n");
 
             foreach (var signal in Signals)
             {
@@ -791,10 +791,10 @@ namespace serial_scope_wpf.Controls
                 };
 
                 _channels.Add(channel);
-                System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[InitChannelsFromSignals] Created channel '{channel.Name}' with color {channel.Color} (IsVisible: {signal.IsVisible})\n");
+                Console.WriteLine( $"[InitChannelsFromSignals] Created channel '{channel.Name}' with color {channel.Color} (IsVisible: {signal.IsVisible})\n");
             }
 
-            System.IO.File.AppendAllText(@"C:\temp\debug.log", $"[InitChannelsFromSignals] Total channels created: {_channels.Count}\n");
+            Console.WriteLine( $"[InitChannelsFromSignals] Total channels created: {_channels.Count}\n");
         }
 
         // ═══════════════════════════════════════════════════
