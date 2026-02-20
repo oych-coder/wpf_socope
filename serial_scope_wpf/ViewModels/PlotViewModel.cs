@@ -21,6 +21,29 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>信号列表集合（由 MainViewModel 传入共享）</summary>
         public ObservableCollection<SignalItemViewModel> Signals { get; }
 
+        private SignalItemViewModel? _selectedSignal;
+        private string? _selectedSignalName;
+
+        /// <summary>当前选中的信号（用于高亮曲线）</summary>
+        public SignalItemViewModel? SelectedSignal
+        {
+            get => _selectedSignal;
+            set
+            {
+                if (SetProperty(ref _selectedSignal, value))
+                {
+                    SelectedSignalName = value?.Name;
+                }
+            }
+        }
+
+        /// <summary>当前选中的信号名称（供绘图控件使用）</summary>
+        public string? SelectedSignalName
+        {
+            get => _selectedSignalName;
+            private set => SetProperty(ref _selectedSignalName, value);
+        }
+
         /// <summary>主ViewModel引用，用于数据源模式切换</summary>
         public MainViewModel? MainViewModel { get; set; }
 

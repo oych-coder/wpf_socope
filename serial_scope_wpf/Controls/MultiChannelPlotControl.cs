@@ -163,6 +163,11 @@ namespace serial_scope_wpf.Controls
                 typeof(MultiChannelPlotControl),
                 new FrameworkPropertyMetadata(null, OnSignalsChanged));
 
+        public static readonly DependencyProperty SelectedSignalNameProperty =
+            DependencyProperty.Register(nameof(SelectedSignalName), typeof(string),
+                typeof(MultiChannelPlotControl),
+                new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+
         public static readonly DependencyProperty IsCursorActiveProperty =
             DependencyProperty.Register(nameof(IsCursorActive), typeof(bool),
                 typeof(MultiChannelPlotControl),
@@ -244,6 +249,13 @@ namespace serial_scope_wpf.Controls
         {
             get => (ObservableCollection<SignalItemViewModel>)GetValue(SignalsProperty);
             set => SetValue(SignalsProperty, value);
+        }
+
+        /// <summary>当前选中的信号名称（用于高亮曲线）</summary>
+        public string? SelectedSignalName
+        {
+            get => (string?)GetValue(SelectedSignalNameProperty);
+            set => SetValue(SelectedSignalNameProperty, value);
         }
 
         /// <summary>测量光标是否激活</summary>
@@ -825,6 +837,21 @@ namespace serial_scope_wpf.Controls
             }
             if (visibleChannels.Count == 0) return;
 
+            string? selectedName = SelectedSignalName;
+            bool canHighlight = false;
+            if (!string.IsNullOrEmpty(selectedName))
+            {
+                for (int i = 0; i < visibleChannels.Count; i++)
+                {
+                    var channel = visibleChannels[i];
+                    if (channel.Name == selectedName && channel.TimeData.Count >= 2)
+                    {
+                        canHighlight = true;
+                        break;
+                    }
+                }
+            }
+
             // 布局计算
             double plotLeft = YAxisWidth;
             double plotRight = w;
@@ -869,7 +896,7 @@ namespace serial_scope_wpf.Controls
 
                     // 曲线裁剪到通道区域
                     dc.PushClip(new RectangleGeometry(trackRect));
-                    DrawChannelCurve(dc, channel, trackRect);
+                    DrawChannelCurve(dc, channel, trackRect, null, null, selectedName, canHighlight);
                     dc.Pop();
 
                     DrawYAxis(dc, channel, trackTop, trackHeight);
@@ -915,7 +942,7 @@ namespace serial_scope_wpf.Controls
                 foreach (var channel in visibleChannels)
                 {
                     // 统一使用全局 Y 轴范围绘制，保证同一尺度对齐
-                    DrawChannelCurve(dc, channel, overlayRect, globalYMin, globalYMax);
+                    DrawChannelCurve(dc, channel, overlayRect, globalYMin, globalYMax, selectedName, canHighlight);
                 }
                 dc.Pop();
 
@@ -974,7 +1001,7 @@ namespace serial_scope_wpf.Controls
         //  信号曲线绘制
         // ═══════════════════════════════════════════════════
 
-        private void DrawChannelCurve(DrawingContext dc, PlotChannel channel, Rect trackRect, double? yMinOverride = null, double? yMaxOverride = null)
+        private void DrawChannelCurve(DrawingContext dc, PlotChannel channel, Rect trackRect, double? yMinOverride = null, double? yMaxOverride = null, string? selectedName = null, bool canHighlight = false)
         {
             if (channel.TimeData.Count < 2) return;
 
@@ -1001,7 +1028,12 @@ namespace serial_scope_wpf.Controls
             // 创建信号画笔
             var signalBrush = new SolidColorBrush(channel.Color);
             signalBrush.Freeze();
-            var signalPen = new Pen(signalBrush, 1.5);
+            double thickness = 1.0;
+            if (canHighlight && !string.IsNullOrEmpty(selectedName) && channel.Name == selectedName)
+            {
+                thickness = 2.5;
+            }
+            var signalPen = new Pen(signalBrush, thickness);
             signalPen.Freeze();
 
             // 构建曲线几何
