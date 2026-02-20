@@ -40,7 +40,36 @@
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE8FD;" ToolTip="显示 Trace" Command="{Binding ShowPanelCommand}" CommandParameter="Trace" />
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE724;"  ToolTip="显示 发送/回放" Command="{Binding ShowPanelCommand}" CommandParameter="SendReplay" />
                         <Separator />
-                        
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE121;" ToolTip="切换时间显示格式 (相对时间/系统时间)" Command="{Binding ToggleTimeDisplayModeCommand}" />
+                        <!-- 全局暂停/恢复：切换按钮，受 MainViewModel.IsPausedAll 控制 -->
+                        <ToggleButton IsChecked="{Binding IsPausedAll, Mode=TwoWay}" Command="{Binding TogglePauseAllCommand}">
+                            <ToggleButton.Style>
+                                <Style TargetType="ToggleButton" BasedOn="{StaticResource ToolIconToggleButton}">
+                                    <Setter Property="Content" Value="&#xE769;" /> <!-- 默认：暂停图标 -->
+                                    <Setter Property="ToolTip" Value="暂停/恢复 (全局)" />
+                                    <Style.Triggers>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <!-- 已处于暂停状态时显示“播放/恢复”图标并提示恢复 -->
+                                            <Setter Property="Content" Value="&#xE768;" />
+                                            <Setter Property="ToolTip" Value="已暂停（点击恢复）" />
+                                        </Trigger>
+                                        <Trigger Property="IsChecked" Value="False">
+                                            <Setter Property="Content" Value="&#xE769;" />
+                                            <Setter Property="ToolTip" Value="暂停/恢复 (全局)" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ToggleButton.Style>
+                        </ToggleButton>
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE74E;" ToolTip="保存Trace日志到文件" Command="{Binding SaveTraceLogCommand}" />
+                        <Separator />
+                        <!-- 数据源模式切换 -->
+                        <TextBlock Text="数据源:" VerticalAlignment="Center" Margin="4,0" FontSize="11" />
+                        <RadioButton Content="串口" IsChecked="{Binding DataSourceMode, Converter={StaticResource EnumToBoolConverter}, ConverterParameter=Serial}" Command="{Binding SwitchToSerialModeCommand}" GroupName="PlotDataSourceMode" Margin="4,0" FontSize="11" VerticalAlignment="Center" />
+                        <RadioButton Content="回放" IsChecked="{Binding DataSourceMode, Converter={StaticResource EnumToBoolConverter}, ConverterParameter=Playback}" Command="{Binding SwitchToPlaybackModeCommand}" GroupName="PlotDataSourceMode" Margin="4,0" FontSize="11" VerticalAlignment="Center" />
+                        <Separator />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE74D;" ToolTip="清空 Trace" Command="{Binding ClearCommand}" />
+                        <Separator />
                         <!-- 配置文件选择 -->
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xEE94;" ToolTip="选择配置文件目录" Command="{Binding SelectConfigFileCommand}" />
                         <TextBlock Text="{Binding ConfigFilePath}" VerticalAlignment="Center" Margin="4,0" FontSize="11" TextTrimming="CharacterEllipsis" />

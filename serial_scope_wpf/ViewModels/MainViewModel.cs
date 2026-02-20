@@ -27,6 +27,14 @@ namespace serial_scope_wpf.ViewModels
     /// </summary>
     public sealed class MainViewModel : ObservableObject
     {
+        // ── 全局暂停标志（由工具栏按钮控制） ──
+        private bool _isPausedAll = false;
+        /// <summary>是否全局暂停（true = 暂停 Trace 更新 & 停止 Plot 自动更新）</summary>
+        public bool IsPausedAll
+        {
+            get => _isPausedAll;
+            set => SetProperty(ref _isPausedAll, value);
+        }
         // ── 数据源模式 ──
         private DataSourceMode _dataSourceMode = DataSourceMode.Serial;
         // ── 串口配置（工具栏） ──
@@ -61,6 +69,62 @@ namespace serial_scope_wpf.ViewModels
                     OnDataSourceModeChanged();
                 }
             }
+        }
+
+        private void ExecuteClear()
+        {
+            // Ensure UI thread
+            if (System.Windows.Application.Current?.Dispatcher != null)
+            {
+                System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                {
+                    try
+                    {
+                        TraceViewModel?.Clear();
+                        PlotViewModel?.Clear();
+                        StatusMessage = "已清空 Trace 与 Plot 数据";
+                    }
+                    catch (Exception ex)
+                    {
+                        AppLogger.Error("Clear command failed", ex);
+                        StatusMessage = "清空操作失败";
+                    }
+                });
+            }
+            else
+            {
+                TraceViewModel?.Clear();
+                PlotViewModel?.Clear();
+            }
+        }
+
+        private bool CanExecuteClear()
+        {
+            bool traceHas = (TraceEntries?.Count ?? 0) > 0;
+            bool plotHas = (Signals?.Count ?? 0) > 0; // conservative
+            return traceHas || plotHas;
+        }
+
+        private void ExecuteToggleTimeDisplay()
+        {
+            if (System.Windows.Application.Current?.Dispatcher != null)
+            {
+                System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                {
+                    TraceViewModel?.ToggleTimeDisplayFormat();
+                    PlotViewModel?.ToggleTimeDisplayFormat();
+                });
+            }
+            else
+            {
+                TraceViewModel?.ToggleTimeDisplayFormat();
+                PlotViewModel?.ToggleTimeDisplayFormat();
+            }
+        }
+
+        private bool CanExecuteToggleTimeDisplay()
+        {
+            return (TraceViewModel?.CanToggleTimeDisplay ?? false) || (PlotViewModel?.CanToggleTimeDisplay ?? false);
         }
 
         // ── 布局模式 ──
@@ -110,10 +174,18 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand ShowPanelCommand { get; }
         /// <summary>选择配置文件</summary>
         public RelayCommand SelectConfigFileCommand { get; }
+    /// <summary>清空 Trace 与 Plot（集中命令）</summary>
+    public RelayCommand ClearCommand { get; }
+    /// <summary>全局暂停/恢复（控制 Plot 更新 与 Trace 暂停）</summary>
+    public RelayCommand TogglePauseAllCommand { get; }
         /// <summary>切换到串口模式</summary>
         public RelayCommand SwitchToSerialModeCommand { get; }
         /// <summary>切换到回放模式</summary>
+    /// <summary>切换时间显示格式（集中命令）</summary>
+    public RelayCommand ToggleTimeDisplayModeCommand { get; }
         public RelayCommand SwitchToPlaybackModeCommand { get; }
+        
+        public AsyncRelayCommand SaveTraceLogCommand { get; }
 
         public MainViewModel()
         {
@@ -150,6 +222,7 @@ namespace serial_scope_wpf.ViewModels
             SelectConfigFileCommand = new RelayCommand(_ => SelectConfigFile());
             SwitchToSerialModeCommand = new RelayCommand(_ => DataSourceMode = DataSourceMode.Serial);
             SwitchToPlaybackModeCommand = new RelayCommand(_ => DataSourceMode = DataSourceMode.Playback);
+            SaveTraceLogCommand = new AsyncRelayCommand(async _ => await SaveTraceLogAsync());
 
             LoadSignals();
             LoadTraceEntries();
@@ -161,6 +234,35 @@ namespace serial_scope_wpf.ViewModels
             // 设置子ViewModel的MainViewModel引用，用于数据源模式切换
             TraceViewModel.MainViewModel = this;
             PlotViewModel.MainViewModel = this;
+            // 中央命令：清空 Plot 与 Trace（将转发到子 ViewModel）
+            ClearCommand = new RelayCommand(_ => ExecuteClear(), _ => CanExecuteClear());
+
+            // 中央命令：全局暂停/恢复（控制 Plot 更新 与 Trace 暂停）
+            TogglePauseAllCommand = new RelayCommand(_ =>
+            {
+                // IsPausedAll 由 ToggleButton 的 TwoWay 绑定自动翻转
+                // Propagate to sub viewmodels
+                try
+                {
+                    if (TraceViewModel != null)
+                        TraceViewModel.IsPaused = IsPausedAll;
+                }
+                catch { }
+                try
+                {
+                    if (PlotViewModel != null)
+                        PlotViewModel.ApplyGlobalPause(IsPausedAll);
+                }
+                catch { }
+            });
+
+            // 中央命令：切换时间显示格式（转发到子 ViewModel）
+            ToggleTimeDisplayModeCommand = new RelayCommand(_ => ExecuteToggleTimeDisplay(), _ => CanExecuteToggleTimeDisplay());
+
+            // 当 TraceEntries 变化时，更新 ClearCommand 的可用性
+            TraceEntries.CollectionChanged += (s, e) => ClearCommand.RaiseCanExecuteChanged();
+            // 当 Signals 变化时，也触发 ClearCommand 可用性刷新（Plot 可能有数据）
+            Signals.CollectionChanged += (s, e) => ClearCommand.RaiseCanExecuteChanged();
             
             // 将 PlotViewModel 一并传入 ReplayViewModel，使回放帧可以驱动 Plot 数据
             var replayViewModel = new ReplayViewModel(ReplayFiles, TraceViewModel, PlotViewModel);
@@ -189,6 +291,54 @@ namespace serial_scope_wpf.ViewModels
             };
             _portRefreshTimer.Tick += (s, e) => RefreshAvailablePorts();
             _portRefreshTimer.Start();
+        }
+
+        /// <summary>保存Trace日志到文件</summary>
+        private async Task SaveTraceLogAsync()
+        {
+            try
+            {
+                // 获取默认日志文件路径
+                var filePath = _logFileService.GetDefaultLogFilePath();
+
+                // 转换TraceEntryViewModel为TraceEntry
+                var traceRecords = TraceEntries.Select(vm => new TraceEntry
+                {
+                    Index = vm.Index,
+                    TimeStamp = vm.TimeStamp,
+                    FrameId = vm.FrameId,
+                    FrameName = "", // 可以后续扩展
+                    Direction = vm.Direction,
+                    Length = vm.Length,
+                    Data = vm.Data,
+                    CheckStatus = vm.CheckStatus,
+                    RawData = vm.RawData,
+                    LastRawData = vm.LastRawData,
+                    HighlightMask = vm.HighlightMask,
+                    HighlightOpacity = vm.HighlightOpacity,
+                    HighlightStartTime = DateTime.Now
+                });
+
+                // 保存到文件
+                var success = await _logFileService.SaveTraceRecordsAsync(filePath, traceRecords);
+
+                if (success)
+                {
+                    // 可以在这里显示保存成功的消息
+                    System.Windows.MessageBox.Show($"Trace日志已保存到：{filePath}", "保存成功", 
+                        System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
+                }
+                else
+                {
+                    System.Windows.MessageBox.Show("保存Trace日志失败", "保存失败", 
+                        System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+                }
+            }
+            catch (Exception ex)
+            {
+                System.Windows.MessageBox.Show($"保存Trace日志时发生错误：{ex.Message}", "保存错误", 
+                    System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
+            }
         }
 
         /// <summary>刷新可用串口列表</summary>
@@ -474,6 +624,12 @@ namespace serial_scope_wpf.ViewModels
         {
             try
             {
+                // 如果全局暂停，则丢弃数据，不更新UI
+                if (IsPausedAll)
+                {
+                    return;
+                }
+
                 // 只有在Serial模式下才处理串口数据
                 if (DataSourceMode != DataSourceMode.Serial)
                 {

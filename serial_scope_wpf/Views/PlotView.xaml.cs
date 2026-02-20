@@ -29,6 +29,9 @@ namespace serial_scope_wpf.Views
                 vm.AutoFitAction = () => PlotControl.AutoFitAll();
                 vm.ToggleMaximizeAction = () => FindParentMdiChildWindow()?.ToggleMaxRestore();
 
+                // 注入清空绘图数据的委托
+                vm.ClearPlotAction = () => PlotControl.ClearAll();
+
                 // 注入光标值更新委托
                 vm.UpdateCursorValuesAction = time => UpdateCursorValues(time);
                 vm.UpdateDiffCursorValuesAction = (timeA, timeB) => UpdateDiffCursorValues(timeA, timeB);

@@ -22,7 +22,7 @@ namespace serial_scope_wpf.ViewModels
     /// 新增高亮变化效果支持
     /// 新增日志保存功能
     /// </summary>
-    public sealed class TraceViewModel : ObservableObject
+    public sealed class TraceViewModel : ObservableObject, IClearable, ITimeDisplayProvider
     {
         private bool _isAutoScroll = true;
         private bool _isPaused;
@@ -85,10 +85,7 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand TogglePauseCommand { get; }
         public RelayCommand ToggleTimeDisplayModeCommand { get; }
         public RelayCommand ScrollToEndCommand { get; }
-        public AsyncRelayCommand SaveTraceLogCommand { get; }
-        public RelayCommand SwitchToSerialModeCommand { get; }
-        public RelayCommand SwitchToPlaybackModeCommand { get; }
-
+      
         // ── 控件操作委托（由 TraceView.xaml.cs 注入，实现 MVVM 与控件方法的桥接） ──
         /// <summary>滚动到最新条目的委托</summary>
         public Action? ScrollToEndAction { get; set; }
@@ -104,13 +101,13 @@ namespace serial_scope_wpf.ViewModels
             _logFileService = logFileService ?? throw new ArgumentNullException(nameof(logFileService));
 
             ClearCommand = new RelayCommand(_ => ClearTrace());
-            TogglePauseCommand = new RelayCommand(_ => IsPaused = !IsPaused);
+            // 由主控统一控制暂停/恢复（不再保留本地回退）
+            TogglePauseCommand = new RelayCommand(_ =>
+            {
+                MainViewModel!.TogglePauseAllCommand.Execute(null);
+            });
             ToggleTimeDisplayModeCommand = new RelayCommand(_ => ToggleTimeDisplayFormat());
             ScrollToEndCommand = new RelayCommand(_ => ScrollToEnd());
-            SaveTraceLogCommand = new AsyncRelayCommand(async _ => await SaveTraceLogAsync());
-            SwitchToSerialModeCommand = new RelayCommand(_ => MainViewModel?.SwitchToSerialModeCommand.Execute(null));
-            SwitchToPlaybackModeCommand = new RelayCommand(_ => MainViewModel?.SwitchToPlaybackModeCommand.Execute(null));
-
             // 高亮褪色定时器（每100ms更新一次）
             _highlightFadeTimer = new DispatcherTimer
             {
@@ -119,6 +116,14 @@ namespace serial_scope_wpf.ViewModels
             _highlightFadeTimer.Tick += OnHighlightFadeTimerTick;
             _highlightFadeTimer.Start();
         }
+
+    // IClearable implementation
+    public void Clear() => ClearTrace();
+    public bool CanClear => TraceEntries.Count > 0;
+
+    // ITimeDisplayProvider implementation
+    public bool CanToggleTimeDisplay => true;
+    // TimeDisplayFormat property already exists and ToggleTimeDisplayFormat() implemented above
 
         /// <summary>添加新的Trace条目（带高亮效果）</summary>
         public void AddTraceEntry(TraceEntryViewModel entry)
@@ -158,7 +163,7 @@ namespace serial_scope_wpf.ViewModels
         }
 
         /// <summary>切换时间显示格式</summary>
-        private void ToggleTimeDisplayFormat()
+        public void ToggleTimeDisplayFormat()
         {
             TimeDisplayFormat = TimeDisplayFormat switch
             {
@@ -205,54 +210,6 @@ namespace serial_scope_wpf.ViewModels
             foreach (var entry in TraceEntries)
             {
                 entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
-            }
-        }
-
-        /// <summary>保存Trace日志到文件</summary>
-        private async Task SaveTraceLogAsync()
-        {
-            try
-            {
-                // 获取默认日志文件路径
-                var filePath = _logFileService.GetDefaultLogFilePath();
-
-                // 转换TraceEntryViewModel为TraceEntry
-                var traceRecords = TraceEntries.Select(vm => new TraceEntry
-                {
-                    Index = vm.Index,
-                    TimeStamp = vm.TimeStamp,
-                    FrameId = vm.FrameId,
-                    FrameName = "", // 可以后续扩展
-                    Direction = vm.Direction,
-                    Length = vm.Length,
-                    Data = vm.Data,
-                    CheckStatus = vm.CheckStatus,
-                    RawData = vm.RawData,
-                    LastRawData = vm.LastRawData,
-                    HighlightMask = vm.HighlightMask,
-                    HighlightOpacity = vm.HighlightOpacity,
-                    HighlightStartTime = DateTime.Now
-                });
-
-                // 保存到文件
-                var success = await _logFileService.SaveTraceRecordsAsync(filePath, traceRecords);
-
-                if (success)
-                {
-                    // 可以在这里显示保存成功的消息
-                    System.Windows.MessageBox.Show($"Trace日志已保存到：{filePath}", "保存成功", 
-                        System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
-                }
-                else
-                {
-                    System.Windows.MessageBox.Show("保存Trace日志失败", "保存失败", 
-                        System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Windows.MessageBox.Show($"保存Trace日志时发生错误：{ex.Message}", "保存错误", 
-                    System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
             }
         }
 

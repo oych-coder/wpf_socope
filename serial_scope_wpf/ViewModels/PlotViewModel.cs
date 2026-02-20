@@ -11,7 +11,7 @@ namespace serial_scope_wpf.ViewModels
     /// 按 signal-plot Skill 定义的 13 个工具栏按钮，提供对应属性和空命令
     /// 信号列表面板绑定在 Plot 页面左侧，仅 Plot 页面可见
     /// </summary>
-    public sealed class PlotViewModel : ObservableObject
+    public sealed class PlotViewModel : ObservableObject, IClearable, ITimeDisplayProvider
     {
         // ── 信号列表面板 ──
         private bool _isSignalListVisible = true;
@@ -154,6 +154,12 @@ namespace serial_scope_wpf.ViewModels
             get => _absoluteTimeBase;
             set => SetProperty(ref _absoluteTimeBase, value);
         }
+        /// <summary>是否以绝对时间显示（控制 X 轴标签格式）</summary>
+        public bool IsAbsoluteTime
+        {
+            get => _isAbsoluteTime;
+            set => SetProperty(ref _isAbsoluteTime, value);
+        }
 
         // ── 光标读数（阶段5实现） ──
 
@@ -244,10 +250,6 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand ToggleCursorCommand { get; }
         /// <summary>差分光标（#13）</summary>
         public RelayCommand ToggleDiffCursorCommand { get; }
-        /// <summary>切换到串口模式</summary>
-        public RelayCommand SwitchToSerialModeCommand { get; }
-        /// <summary>切换到回放模式</summary>
-        public RelayCommand SwitchToPlaybackModeCommand { get; }
 
         // ── 控件操作委托（由 PlotView.xaml.cs 注入，实现 MVVM 与控件方法的桥接） ──
 
@@ -261,6 +263,8 @@ namespace serial_scope_wpf.ViewModels
         public Action? ScrollToEndAction { get; set; }
         /// <summary>自适应显示所有数据的委托</summary>
         public Action? AutoFitAction { get; set; }
+    /// <summary>清空 Plot 数据的委托（由 View 注入）</summary>
+    public Action? ClearPlotAction { get; set; }
         /// <summary>放大/还原 MdiChildWindow 的委托</summary>
         public Action? ToggleMaximizeAction { get; set; }
 
@@ -302,11 +306,10 @@ namespace serial_scope_wpf.ViewModels
 
             ToggleMaximizeCommand = new RelayCommand(_ => ToggleMaximizeAction?.Invoke());
             AddSignalCommand = new RelayCommand(_ => { /* 阶段5实现：弹出信号选择对话框 */ });
-            ToggleUpdateCommand = new RelayCommand(_ => 
+            // 由主控统一控制更新/暂停（不再保留本地回退）
+            ToggleUpdateCommand = new RelayCommand(_ =>
             {
-                _isPausedByUser = !_isPausedByUser;
-                // 直接设置 _isUpdating，避免 setter 的副作用
-                SetProperty(ref _isUpdating, !_isPausedByUser, nameof(IsUpdating));
+                MainViewModel!.TogglePauseAllCommand.Execute(null);
             });
             ToggleYAxisModeCommand = new RelayCommand(_ => IsListMode = !IsListMode);
             ScrollToStartCommand = new RelayCommand(_ => ScrollToStartAction?.Invoke());
@@ -326,9 +329,61 @@ namespace serial_scope_wpf.ViewModels
                 // 由于 ToggleButton 的 IsChecked 绑定会自动处理状态切换，
                 // 这里不需要额外操作
             });
-            SwitchToSerialModeCommand = new RelayCommand(_ => MainViewModel?.SwitchToSerialModeCommand.Execute(null));
-            SwitchToPlaybackModeCommand = new RelayCommand(_ => MainViewModel?.SwitchToPlaybackModeCommand.Execute(null));
         }
+
+        /// <summary>
+        /// 由外部（MainViewModel）调用以应用全局暂停/恢复状态
+        /// </summary>
+        public void ApplyGlobalPause(bool paused)
+        {
+            _isPausedByUser = paused;
+            SetProperty(ref _isUpdating, !paused, nameof(IsUpdating));
+        }
+
+        // IClearable implementation
+        public void Clear()
+        {
+            // 清空信号的光标/展示值
+            foreach (var s in Signals)
+            {
+                s.CursorValue = "--";
+                s.CursorAValue = "--";
+                s.CursorBValue = "--";
+                s.DeltaValue = "--";
+            }
+
+            // 调用控件层清空绘图数据（如果注入了委托）
+            ClearPlotAction?.Invoke();
+            OnPropertyChanged(nameof(Signals));
+        }
+
+        public bool CanClear => true;
+
+        // ITimeDisplayProvider implementation
+        private TimeFormat _timeDisplayFormat = TimeFormat.Relative;
+        public TimeFormat TimeDisplayFormat
+        {
+            get => _timeDisplayFormat;
+            set
+            {
+                if (_timeDisplayFormat != value)
+                {
+                    _timeDisplayFormat = value;
+                    // 将 TimeFormat 同步到是否显示绝对时间的标志
+                    IsAbsoluteTime = (value != TimeFormat.Relative);
+                    OnPropertyChanged(nameof(TimeDisplayFormat));
+                    // 触发坐标/标签刷新（由 View 层监听 IsAbsoluteTime 或 AbsoluteTimeBase）
+                    OnPropertyChanged(nameof(IsAbsoluteTime));
+                }
+            }
+        }
+
+        public void ToggleTimeDisplayFormat()
+        {
+            TimeDisplayFormat = TimeDisplayFormat == TimeFormat.Relative ? TimeFormat.Absolute : TimeFormat.Relative;
+        }
+
+        public bool CanToggleTimeDisplay => true;
 
         /// <summary>切换信号列表面板显示/隐藏</summary>
         private void ToggleSignalList()

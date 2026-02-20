@@ -735,6 +735,26 @@ namespace serial_scope_wpf.Controls
             InvalidateVisual();
         }
 
+        /// <summary>
+        /// 清空所有通道的数据（供外部调用）
+        /// </summary>
+        public void ClearAll()
+        {
+            // 只清空每个通道的数据点，但保留通道定义（名称/颜色/范围等），
+            // 否则后续通过 Signals 推送的数据无法找到对应通道而无法绘制。
+            foreach (var ch in _channels)
+            {
+                ch.Clear();
+            }
+
+            // 保留通道结构，重置视图到默认窗口，恢复自动跟随新数据。
+            _viewXMin = 0;
+            _viewXMax = 10.0;
+            _isAutoScroll = true;
+
+            InvalidateVisual();
+        }
+
         // ═══════════════════════════════════════════════════
         //  Mock 数据
         // ═══════════════════════════════════════════════════

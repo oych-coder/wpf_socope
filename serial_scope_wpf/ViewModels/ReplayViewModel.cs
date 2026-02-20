@@ -318,6 +318,12 @@ namespace serial_scope_wpf.ViewModels
             {
                 try
                 {
+                    // 如果全局暂停，则跳过此帧，不更新UI
+                    if (_traceViewModel?.MainViewModel?.IsPausedAll == true)
+                    {
+                        return;
+                    }
+
                     // 如果是第一帧，设置基准时间
                     if (!_hasSetBaseTime)
                     {

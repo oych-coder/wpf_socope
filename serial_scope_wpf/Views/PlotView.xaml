@@ -211,18 +211,11 @@
             <!-- Plot 工具栏（按 signal-plot Skill 定义的 13 个按钮） -->
             <Border Grid.Row="0" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Margin="0,6,6,0">
                 <WrapPanel Margin="4,2">
-                    <!-- 数据源模式切换 -->
-                    <TextBlock Text="数据源:" VerticalAlignment="Center" Margin="4,0" FontSize="11" />
-                    <RadioButton Content="串口" IsChecked="{Binding MainViewModel.DataSourceMode, Converter={StaticResource EnumToBoolConverter}, ConverterParameter=Serial}" Command="{Binding SwitchToSerialModeCommand}" GroupName="PlotDataSourceMode" Margin="4,0" FontSize="11" VerticalAlignment="Center" />
-                    <RadioButton Content="回放" IsChecked="{Binding MainViewModel.DataSourceMode, Converter={StaticResource EnumToBoolConverter}, ConverterParameter=Playback}" Command="{Binding SwitchToPlaybackModeCommand}" GroupName="PlotDataSourceMode" Margin="4,0" FontSize="11" VerticalAlignment="Center" />
-                    <Separator Margin="4,2" />
-                    <!-- #3 更新/暂停 Toggle -->
-                    <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsUpdating}" Content="&#xE769;" ToolTip="暂停/恢复曲线更新 (Space)" />
+                    
+                    <!-- 本地更新/暂停控件已移除，使用主工具栏的全局暂停/恢复控制 -->
                     <!-- #4 Y轴模式切换 Toggle -->
                     <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding IsListMode}" Content="&#xE8FD;" ToolTip="列表模式/单Y轴模式 (M)" />
-
-                    <Separator Margin="4,2" />
-
+                    <Separator />
                     <!-- #5 滚动到起始 -->
                     <Button Style="{StaticResource ToolIconButton}" Content="&#xE892;" ToolTip="跳到起始位置 (Home)" Command="{Binding ScrollToStartCommand}" />
                     <!-- #6 向左一步 -->
