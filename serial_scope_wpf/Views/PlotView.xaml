@@ -16,15 +16,7 @@
         <!-- ═══ 信号列表面板（左侧） ═══ -->
         <Border Grid.Column="0" Background="{StaticResource BrushPanelBackground}" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,1,0">
             <DockPanel>
-                <Grid DockPanel.Dock="Top">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0" Text="信号列表" FontWeight="SemiBold" Margin="10,5" VerticalAlignment="Center" />
-                    <Button Grid.Column="1" Content="添加信号" ToolTip="添加信号 (Ctrl+A)" Command="{Binding AddSignalCommand}" FontSize="11" Margin="10,2" VerticalAlignment="Center" />
-                </Grid>
-
+                <TextBlock DockPanel.Dock="Top" Text="信号列表" FontWeight="SemiBold" Margin="10,8" />
                 <ListView x:Name="SignalListView" Margin="6" ItemsSource="{Binding Signals}" BorderThickness="0" SelectionMode="Single" FontSize="11">
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem">

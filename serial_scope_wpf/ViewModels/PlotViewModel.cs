@@ -226,8 +226,6 @@ namespace serial_scope_wpf.ViewModels
 
         /// <summary>放大/还原（#1）</summary>
         public RelayCommand ToggleMaximizeCommand { get; }
-        /// <summary>添加信号（#2）</summary>
-        public RelayCommand AddSignalCommand { get; }
         /// <summary>更新/暂停（#3）</summary>
         public RelayCommand ToggleUpdateCommand { get; }
         /// <summary>Y轴模式切换（#4）</summary>
@@ -305,7 +303,6 @@ namespace serial_scope_wpf.ViewModels
             ToggleSignalListCommand = new RelayCommand(_ => ToggleSignalList());
 
             ToggleMaximizeCommand = new RelayCommand(_ => ToggleMaximizeAction?.Invoke());
-            AddSignalCommand = new RelayCommand(_ => { /* 阶段5实现：弹出信号选择对话框 */ });
             // 由主控统一控制更新/暂停（不再保留本地回退）
             ToggleUpdateCommand = new RelayCommand(_ =>
             {
