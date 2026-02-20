@@ -23,6 +23,7 @@ namespace serial_scope_wpf.Services
 
         private readonly IDbcParser _dbcParser;
         private readonly IProtocolParser _protocolParser;
+        private SignalMappingService? _signalMappingService;
         
         // 已加载的数据
         private Dictionary<string, FrameDefinition>? _loadedFrames;
@@ -35,6 +36,14 @@ namespace serial_scope_wpf.Services
         }
 
         /// <summary>
+        /// 绑定信号映射服务，用于在配置重载时同步刷新映射数据
+        /// </summary>
+        public void SetSignalMappingService(SignalMappingService signalMappingService)
+        {
+            _signalMappingService = signalMappingService;
+        }
+
+        /// <summary>
         /// 初始化文件路径
         /// </summary>
         private void InitializeFilePaths()
@@ -42,7 +51,7 @@ namespace serial_scope_wpf.Services
             // 如果没有设置配置目录，使用默认路径
             if (string.IsNullOrEmpty(_configDirectory))
             {
-                var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                var baseDir = ResolveProjectRootDirectory();
                 _configDirectory = Path.Combine(baseDir, "External");
             }
 
@@ -110,11 +119,18 @@ namespace serial_scope_wpf.Services
         /// </summary>
         private void FallbackToDefaultPaths()
         {
-            var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            var baseDir = ResolveProjectRootDirectory();
             _dbcFilePath = Path.Combine(baseDir, "External", "protocol.dbc");
             _protocolFilePath = Path.Combine(baseDir, "External", "protocol.yaml");
             _signalMappingFilePath = Path.Combine(baseDir, "External", "signal_mappings.json");
             _logDirectory = Path.Combine(baseDir, "External", "Logs");
+        }
+
+        private static string ResolveProjectRootDirectory()
+        {
+            var baseDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\', '/');
+            var candidate = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(baseDir)));
+            return string.IsNullOrEmpty(candidate) ? AppDomain.CurrentDomain.BaseDirectory : candidate;
         }
 
         /// <summary>
@@ -271,8 +287,19 @@ namespace serial_scope_wpf.Services
 
                 AppLogger.Info($"Loading signal mapping file: {_signalMappingFilePath}");
 
-                // TODO: 实现信号映射文件的加载逻辑
-                // 这里可以调用信号映射服务来加载JSON文件
+                if (_signalMappingService != null)
+                {
+                    var loaded = _signalMappingService.Reload(_signalMappingFilePath);
+                    if (!loaded)
+                    {
+                        AppLogger.Warn($"Signal mapping service failed to reload: {_signalMappingFilePath}");
+                        return false;
+                    }
+                }
+                else
+                {
+                    AppLogger.Warn("SignalMappingService is not bound, only path validation executed.");
+                }
 
                 AppLogger.Info("Successfully loaded signal mapping file");
                 await Task.CompletedTask; // 保持异步签名，消除警告

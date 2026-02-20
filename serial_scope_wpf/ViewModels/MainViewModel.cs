@@ -195,12 +195,13 @@ namespace serial_scope_wpf.ViewModels
             // 初始化服务
             _serialService = new SerialService();
             _protocolParser = new ProtocolParser();
-            _mappingService = new SignalMappingService();
             _dbcSender = new DbcSender(_serialService);
             _logFileService = new LogFileService();
 
             // 初始化外部文件管理器
             _externalFileManager = new ExternalFileManager(new DbcParser(), _protocolParser);
+            _mappingService = new SignalMappingService();
+            _externalFileManager.SetSignalMappingService(_mappingService);
 
             // 初始化串口列表
             RefreshAvailablePorts();
@@ -208,8 +209,11 @@ namespace serial_scope_wpf.ViewModels
             // 加载应用配置
             LoadAppSettings();
 
+            EnsureConfigFilePath();
+
             // 加载外部文件
             Task.Run(async () => await _externalFileManager.LoadAllFilesAsync()).Wait();
+            ReloadSignalMappingsAndSignals();
             _serialService.ConnectionStatusChanged += OnConnectionStatusChanged;
             // 注意：DataReceived和DataSent事件在连接成功时注册，断开时取消注册
             ConnectCommand = new AsyncRelayCommand(async _ => await ToggleConnectionAsync());
@@ -224,7 +228,6 @@ namespace serial_scope_wpf.ViewModels
             SwitchToPlaybackModeCommand = new RelayCommand(_ => DataSourceMode = DataSourceMode.Playback);
             SaveTraceLogCommand = new AsyncRelayCommand(async _ => await SaveTraceLogAsync());
 
-            LoadSignals();
             LoadTraceEntries();
             LoadReplayFiles();
 
@@ -265,7 +268,7 @@ namespace serial_scope_wpf.ViewModels
             Signals.CollectionChanged += (s, e) => ClearCommand.RaiseCanExecuteChanged();
             
             // 将 PlotViewModel 一并传入 ReplayViewModel，使回放帧可以驱动 Plot 数据
-            var replayViewModel = new ReplayViewModel(ReplayFiles, TraceViewModel, PlotViewModel);
+            var replayViewModel = new ReplayViewModel(ReplayFiles, TraceViewModel, PlotViewModel, _mappingService);
             var dbcSendViewModel = new DbcSendViewModel(_serialService, _dbcSender, _externalFileManager);
             var rawSendViewModel = new RawSendViewModel(_serialService);
             SendReplayViewModel = new SendReplayViewModel(dbcSendViewModel, rawSendViewModel, replayViewModel);
@@ -530,6 +533,8 @@ namespace serial_scope_wpf.ViewModels
                             if (success)
                             {
                                 SendReplayViewModel.ReloadDbcMessages();
+                                ReloadSignalMappingsAndSignals();
+                                ApplySignalPalette();
                                 StatusMessage = "DBC配置已恢复";
                             }
                             else
@@ -539,6 +544,8 @@ namespace serial_scope_wpf.ViewModels
                         });
                     });
                 }
+
+                EnsureConfigFilePath();
 
                 AppLogger.Info("应用配置已加载");
             }
@@ -907,6 +914,30 @@ namespace serial_scope_wpf.ViewModels
             }
         }
 
+        private void ReloadSignalMappingsAndSignals()
+        {
+            var mappingPath = _externalFileManager.GetSignalMappingFilePath();
+            if (!_mappingService.Reload(mappingPath))
+            {
+                AppLogger.Warn($"Signal mapping reload failed: {mappingPath}");
+            }
+
+            Signals.Clear();
+            LoadSignals();
+        }
+
+        private void EnsureConfigFilePath()
+        {
+            if (string.IsNullOrWhiteSpace(ConfigFilePath) || ConfigFilePath == "未选择配置文件")
+            {
+                var currentDirectory = _externalFileManager.GetCurrentConfigDirectory();
+                if (!string.IsNullOrWhiteSpace(currentDirectory))
+                {
+                    ConfigFilePath = currentDirectory;
+                }
+            }
+        }
+
         private void LoadTraceEntries()
         {
             // 删除预设的Trace数据，让Trace页面从空的开始
@@ -1039,6 +1070,8 @@ namespace serial_scope_wpf.ViewModels
 
                             // 通知相关ViewModel重新加载数据
                             SendReplayViewModel.ReloadDbcMessages();
+                            ReloadSignalMappingsAndSignals();
+                            ApplySignalPalette();
                             AppLogger.Info("已通知ViewModel重新加载数据");
 
                             // 保存配置

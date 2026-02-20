@@ -9,50 +9,68 @@ namespace serial_scope_wpf.Services
 {
     /// <summary>
     /// 读取并管理 signal mapping 配置（JSON 格式），并提供字段解码方法
-    /// 配置位置：External/signal_mappings.json
     /// </summary>
     public sealed class SignalMappingService
     {
         private readonly SignalMappingRoot _root = new SignalMappingRoot();
+        private string _currentConfigPath = string.Empty;
 
         public SignalMappingService()
         {
+            // 彻底收敛：不在服务内部推导默认路径，由 ExternalFileManager 提供唯一配置路径来源
+        }
+
+        public string CurrentConfigPath => _currentConfigPath;
+
+        /// <summary>
+        /// 使用指定路径重新加载映射配置
+        /// </summary>
+        public bool Reload(string? cfgPath)
+        {
             try
             {
-                // 从项目根目录加载配置，而不是从bin目录
-                var baseDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\', '/');
-                // 向上两级：从 bin\Debug\net8.0-windows 到项目根目录
-                baseDir = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(baseDir)));
-                if (baseDir == null)
+                if (string.IsNullOrWhiteSpace(cfgPath))
                 {
-                    baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                    Console.WriteLine("[SignalMappingService] Config path is empty, skip reload");
+                    return false;
                 }
-                var cfgPath = Path.Combine(baseDir, "External", "signal_mappings.json");
+
                 Console.WriteLine($"[SignalMappingService] Loading config from: {cfgPath}");
-                if (File.Exists(cfgPath))
-                {
-                    var text = File.ReadAllText(cfgPath);
-                    var opts = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-                    var parsed = JsonSerializer.Deserialize<SignalMappingRoot>(text, opts);
-                    if (parsed != null) 
-                    {
-                        _root = parsed;
-                        Console.WriteLine($"[SignalMappingService] Loaded {parsed.Mappings.Count} mappings");
-                        foreach (var mapping in parsed.Mappings)
-                        {
-                            Console.WriteLine($"[SignalMappingService] CMD 0x{mapping.Cmd:X2} has {mapping.Fields.Count} fields");
-                        }
-                    }
-                }
-                else
+                if (!File.Exists(cfgPath))
                 {
                     Console.WriteLine($"[SignalMappingService] Config file not found: {cfgPath}");
+                    return false;
                 }
+
+                var text = File.ReadAllText(cfgPath);
+                var opts = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+                var parsed = JsonSerializer.Deserialize<SignalMappingRoot>(text, opts);
+                if (parsed == null)
+                {
+                    Console.WriteLine($"[SignalMappingService] Failed to parse config: {cfgPath}");
+                    return false;
+                }
+
+                _root.Mappings.Clear();
+                foreach (var mapping in parsed.Mappings)
+                {
+                    _root.Mappings.Add(mapping);
+                }
+
+                _currentConfigPath = cfgPath;
+                Console.WriteLine($"[SignalMappingService] Loaded {_root.Mappings.Count} mappings");
+                foreach (var mapping in _root.Mappings)
+                {
+                    Console.WriteLine($"[SignalMappingService] CMD 0x{mapping.Cmd:X2} has {mapping.Fields.Count} fields");
+                }
+
+                return true;
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"[SignalMappingService] Error loading config: {ex.Message}");
                 // 忽略配置加载错误，保持程序可用（将使用空映射表）
+                return false;
             }
         }
 

@@ -102,7 +102,7 @@ namespace serial_scope_wpf.ViewModels
     private int _traceEntryCount = 0; // 序号计数器
     private DateTime? _startTime; // 回放开始时间
 
-        public ReplayViewModel(ObservableCollection<ReplayFileViewModel> replayFiles, TraceViewModel traceViewModel, PlotViewModel? plotViewModel = null)
+        public ReplayViewModel(ObservableCollection<ReplayFileViewModel> replayFiles, TraceViewModel traceViewModel, PlotViewModel? plotViewModel, serial_scope_wpf.Services.SignalMappingService mappingService)
         {
             ReplayFiles = replayFiles;
             _traceViewModel = traceViewModel;
@@ -113,8 +113,8 @@ namespace serial_scope_wpf.ViewModels
             _replayService.FrameReady += OnFrameReady;
             _replayService.PlaybackStopped += OnPlaybackStopped;
 
-            // 加载 signal mapping 配置
-            _mappingService = new serial_scope_wpf.Services.SignalMappingService();
+            // 复用主ViewModel的映射服务，确保回放解码与当前配置一致
+            _mappingService = mappingService ?? throw new ArgumentNullException(nameof(mappingService));
 
             AddFileCommand = new RelayCommand(_ =>
             {
