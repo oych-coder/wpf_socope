@@ -22,7 +22,7 @@ namespace serial_scope_wpf.Services
         {
             // 使用External目录下的Logs文件夹
             var baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            _logDirectory = Path.Combine(baseDir, "External", "Logs");
+            _logDirectory = Path.Combine(baseDir, "External", "replayLogs");
 
             // 确保目录存在
             if (!Directory.Exists(_logDirectory))

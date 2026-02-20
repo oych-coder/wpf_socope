@@ -946,17 +946,32 @@ namespace serial_scope_wpf.ViewModels
 
         private void LoadReplayFiles()
         {
-            // 获取项目根目录（相对于输出目录向上两级）
-            var projectRoot = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", ".."));
+            ReplayFiles.Clear();
 
-            // 解析实际的日志文件获取正确的起始和结束时间
-            var logFilePath = System.IO.Path.GetFullPath(System.IO.Path.Combine(projectRoot, "External", "Logs", "trace-20260105-17-07-46.txt"));
-            string startTime = "未知";
-            string endTime = "未知";
-
-            try
+            var configDir = _externalFileManager.GetCurrentConfigDirectory();
+            if (string.IsNullOrWhiteSpace(configDir))
             {
-                if (System.IO.File.Exists(logFilePath))
+                return;
+            }
+
+            var logsDir = System.IO.Path.Combine(configDir, "replayLogs");
+            if (!System.IO.Directory.Exists(logsDir))
+            {
+                return;
+            }
+
+            var logFiles = System.IO.Directory.GetFiles(logsDir, "*.txt");
+            if (logFiles.Length == 0)
+            {
+                return;
+            }
+
+            foreach (var logFilePath in logFiles)
+            {
+                string startTime = "未知";
+                string endTime = "未知";
+
+                try
                 {
                     var parser = new SerialLogParser();
                     var frames = parser.ParseLogFile(logFilePath);
@@ -973,21 +988,20 @@ namespace serial_scope_wpf.ViewModels
                         endTime = maxTime.ToString("yyyy-MM-dd HH:mm:ss");
                     }
                 }
-            }
-            catch (Exception ex)
-            {
-                AppLogger.Error($"Failed to parse log file timestamps: {ex.Message}");
-            }
+                catch (Exception ex)
+                {
+                    AppLogger.Error($"Failed to parse log file timestamps: {ex.Message}");
+                }
 
-            // 仅保留项目内带的测试 trace 文件，方便回放验证
-            ReplayFiles.Add(new ReplayFileViewModel(new ReplayFile
-            {
-                FileName = "trace-20260105-17-07-46.txt",
-                StartTime = startTime,
-                EndTime = endTime,
-                SendStatus = "完成",
-                FilePath = logFilePath
-            }));
+                ReplayFiles.Add(new ReplayFileViewModel(new ReplayFile
+                {
+                    FileName = System.IO.Path.GetFileName(logFilePath),
+                    StartTime = startTime,
+                    EndTime = endTime,
+                    SendStatus = "完成",
+                    FilePath = logFilePath
+                }));
+            }
         }
 
         /// <summary>

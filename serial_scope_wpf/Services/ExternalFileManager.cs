@@ -104,7 +104,7 @@ namespace serial_scope_wpf.Services
                 }
 
                 // 4. 设置日志目录
-                _logDirectory = Path.Combine(_configDirectory, "Logs");
+                _logDirectory = Path.Combine(_configDirectory, "replayLogs");
             }
             catch (Exception ex)
             {
@@ -123,12 +123,18 @@ namespace serial_scope_wpf.Services
             _dbcFilePath = Path.Combine(baseDir, "External", "protocol.dbc");
             _protocolFilePath = Path.Combine(baseDir, "External", "protocol.yaml");
             _signalMappingFilePath = Path.Combine(baseDir, "External", "signal_mappings.json");
-            _logDirectory = Path.Combine(baseDir, "External", "Logs");
+            _logDirectory = Path.Combine(baseDir, "External", "replayLogs");
         }
 
         private static string ResolveProjectRootDirectory()
         {
             var baseDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\', '/');
+            var externalAtExe = Path.Combine(baseDir, "External");
+            if (Directory.Exists(externalAtExe))
+            {
+                return baseDir;
+            }
+
             var candidate = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(baseDir)));
             return string.IsNullOrEmpty(candidate) ? AppDomain.CurrentDomain.BaseDirectory : candidate;
         }
