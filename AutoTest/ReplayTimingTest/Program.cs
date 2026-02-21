@@ -17,26 +17,26 @@ namespace ReplayTimingTest
         {
             try
             {
-                Console.WriteLine("=== Replay Timing Tests ===");
+                DebugLog.WriteLine("=== Replay Timing Tests ===");
 
                 await TestContinuousReplayAsync();
                 await TestStepReplayWithGapAsync();
                 await TestHighFrameReplayAsync();
 
-                Console.WriteLine("All replay timing tests passed.");
+                DebugLog.WriteLine("All replay timing tests passed.");
                 return 0;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Replay timing tests failed: {ex.Message}");
-                Console.WriteLine(ex.StackTrace);
+                DebugLog.WriteLine($"Replay timing tests failed: {ex.Message}");
+                DebugLog.WriteLine(ex.StackTrace);
                 return 1;
             }
         }
 
         private static async Task TestContinuousReplayAsync()
         {
-            Console.WriteLine("\n[Case1] 连续回放测试（逐帧）");
+            DebugLog.WriteLine("\n[Case1] 连续回放测试（逐帧）");
 
             string logFile = CreateTempLogFile(BuildFrames(200, DateTime.Now, 5));
 
@@ -56,12 +56,12 @@ namespace ReplayTimingTest
 
             int expected = replay.GetFrameCount();
             Assert(frameCount == expected, $"连续回放帧数不匹配: expected {expected}, got {frameCount}");
-            Console.WriteLine($"✓ 连续回放完成，帧数 {frameCount}");
+            DebugLog.WriteLine($"✓ 连续回放完成，帧数 {frameCount}");
         }
 
         private static async Task TestStepReplayWithGapAsync()
         {
-            Console.WriteLine("\n[Case2] 步进回放 + 空档快进测试");
+            DebugLog.WriteLine("\n[Case2] 步进回放 + 空档快进测试");
 
             var frames = new List<SerialFrame>();
             var start = DateTime.Now;
@@ -87,12 +87,12 @@ namespace ReplayTimingTest
 
             int expected = replay.GetFrameCount();
             Assert(frameCount == expected, $"步进回放帧数不匹配: expected {expected}, got {frameCount}");
-            Console.WriteLine($"✓ 步进回放完成，帧数 {frameCount}");
+            DebugLog.WriteLine($"✓ 步进回放完成，帧数 {frameCount}");
         }
 
         private static async Task TestHighFrameReplayAsync()
         {
-            Console.WriteLine("\n[Case3] 高帧数压力测试（2分钟时长，16倍速率）");
+            DebugLog.WriteLine("\n[Case3] 高帧数压力测试（2分钟时长，16倍速率）");
 
             const int durationSeconds = 120;
             const int intervalMs = 5;
@@ -124,7 +124,7 @@ namespace ReplayTimingTest
 
             int expected = replay.GetFrameCount();
             Assert(frameCount == expected, $"高帧数回放帧数不匹配: expected {expected}, got {frameCount}");
-            Console.WriteLine($"✓ 高帧数回放完成，帧数 {frameCount}");
+            DebugLog.WriteLine($"✓ 高帧数回放完成，帧数 {frameCount}");
         }
 
         private static async Task WaitWithTimeoutAsync(Task task, int timeoutMs, string message)

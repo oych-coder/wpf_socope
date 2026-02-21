@@ -10,7 +10,7 @@ namespace MoveUpDownTest
     {
         static void Main(string[] args)
         {
-            Console.WriteLine("MoveUp/MoveDown功能测试");
+            DebugLog.WriteLine("MoveUp/MoveDown功能测试");
 
             // 创建测试数据
             var sendFrames = new ObservableCollection<DbcSendFrameViewModel>
@@ -22,25 +22,25 @@ namespace MoveUpDownTest
                 new DbcSendFrameViewModel(new DbcSendFrame { MessageName = "Frame5", IsSelected = true })
             };
 
-            Console.WriteLine("初始顺序:");
+            DebugLog.WriteLine("初始顺序:");
             PrintFrames(sendFrames);
 
             // 直接测试MoveUp逻辑
-            Console.WriteLine("\n执行MoveUp:");
+            DebugLog.WriteLine("\n执行MoveUp:");
             MoveUp(sendFrames);
             PrintFrames(sendFrames);
 
             // 再次MoveUp
-            Console.WriteLine("\n再次执行MoveUp:");
+            DebugLog.WriteLine("\n再次执行MoveUp:");
             MoveUp(sendFrames);
             PrintFrames(sendFrames);
 
             // 测试MoveDown
-            Console.WriteLine("\n执行MoveDown:");
+            DebugLog.WriteLine("\n执行MoveDown:");
             MoveDown(sendFrames);
             PrintFrames(sendFrames);
 
-            Console.WriteLine("\n测试完成");
+            DebugLog.WriteLine("\n测试完成");
         }
 
         static void MoveUp(ObservableCollection<DbcSendFrameViewModel> frames)
@@ -73,7 +73,7 @@ namespace MoveUpDownTest
         {
             for (int i = 0; i < frames.Count; i++)
             {
-                Console.WriteLine($"{i}: {frames[i].MessageName} (Selected: {frames[i].IsSelected})");
+                DebugLog.WriteLine($"{i}: {frames[i].MessageName} (Selected: {frames[i].IsSelected})");
             }
         }
     }

@@ -120,13 +120,13 @@ var frame = parser.ParseFrame(receivedData);
 
 if (frame != null)
 {
-    Console.WriteLine($"帧: {frame.FrameName}");
+    DebugLog.WriteLine($"帧: {frame.FrameName}");
     foreach (var signal in frame.Signals)
     {
-        Console.WriteLine($"{signal.Name}: {signal.PhysicalValue:F2} {signal.Unit}");
+        DebugLog.WriteLine($"{signal.Name}: {signal.PhysicalValue:F2} {signal.Unit}");
         if (!string.IsNullOrEmpty(signal.EnumDescription))
         {
-            Console.WriteLine($"  枚举: {signal.EnumDescription}");
+            DebugLog.WriteLine($"  枚举: {signal.EnumDescription}");
         }
     }
 }

@@ -40,7 +40,7 @@ namespace SerialProtocolTest
         /// </summary>
         public static void RunTest()
         {
-            Console.WriteLine("串口协议打包测试...");
+            DebugLog.WriteLine("串口协议打包测试...");
 
             // 创建一个模拟的FrameDefinition
             var frameDef = new FrameDefinition
@@ -84,11 +84,11 @@ namespace SerialProtocolTest
 
             // 编码DBC数据
             var dbcData = EncodeDbcData(frameDef, signalValues);
-            Console.WriteLine($"DBC数据: {BitConverter.ToString(dbcData)}");
+            DebugLog.WriteLine($"DBC数据: {BitConverter.ToString(dbcData)}");
 
             // 包装成串口协议
             var serialFrame = WrapInSerialProtocol(dbcData);
-            Console.WriteLine($"串口帧: {BitConverter.ToString(serialFrame)}");
+            DebugLog.WriteLine($"串口帧: {BitConverter.ToString(serialFrame)}");
 
             // 验证帧格式
             ValidateSerialFrame(serialFrame, dbcData);
@@ -159,27 +159,27 @@ namespace SerialProtocolTest
         /// <summary>验证串口帧格式</summary>
         private static void ValidateSerialFrame(byte[] frame, byte[] expectedDbcData)
         {
-            Console.WriteLine("\n帧格式验证:");
+            DebugLog.WriteLine("\n帧格式验证:");
 
             // 检查帧头
             if (frame[0] == 0x55 && frame[1] == 0xAA)
-                Console.WriteLine("✓ 帧头正确: 55 AA");
+                DebugLog.WriteLine("✓ 帧头正确: 55 AA");
             else
-                Console.WriteLine("✗ 帧头错误");
+                DebugLog.WriteLine("✗ 帧头错误");
 
             // 检查长度字段
             int lengthL = frame[2];
             int lengthH = frame[3];
             int dataLength = lengthL | (lengthH << 8);
-            Console.WriteLine($"数据长度: {dataLength}");
+            DebugLog.WriteLine($"数据长度: {dataLength}");
 
             // 检查长度反码
             int complementL = frame[4];
             int complementH = frame[5];
             if (complementL == (byte)~lengthL && complementH == (byte)~lengthH)
-                Console.WriteLine("✓ 长度反码正确");
+                DebugLog.WriteLine("✓ 长度反码正确");
             else
-                Console.WriteLine("✗ 长度反码错误");
+                DebugLog.WriteLine("✗ 长度反码错误");
 
             // 提取DBC数据
             int dataStart = 6; // 帧头(2) + 长度字段(2) + 长度反码(2)
@@ -187,7 +187,7 @@ namespace SerialProtocolTest
             var actualDbcData = new byte[dataLength];
             Array.Copy(frame, dataStart, actualDbcData, 0, dataLength);
 
-            Console.WriteLine($"DBC数据: {BitConverter.ToString(actualDbcData)}");
+            DebugLog.WriteLine($"DBC数据: {BitConverter.ToString(actualDbcData)}");
 
             // 检查CRC16
             int crcStart = dataEnd;
@@ -195,9 +195,9 @@ namespace SerialProtocolTest
             byte[] expectedCrc = CalculateModbusCrc16(expectedDbcData);
 
             if (actualCrc[0] == expectedCrc[0] && actualCrc[1] == expectedCrc[1])
-                Console.WriteLine("✓ CRC16校验正确");
+                DebugLog.WriteLine("✓ CRC16校验正确");
             else
-                Console.WriteLine($"✗ CRC16校验错误，期望: {expectedCrc[0]:X2} {expectedCrc[1]:X2}，实际: {actualCrc[0]:X2} {actualCrc[1]:X2}");
+                DebugLog.WriteLine($"✗ CRC16校验错误，期望: {expectedCrc[0]:X2} {expectedCrc[1]:X2}，实际: {actualCrc[0]:X2} {actualCrc[1]:X2}");
         }
 
         /// <summary>将无符号值写入位域</summary>

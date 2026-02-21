@@ -13,7 +13,7 @@ namespace DbcLoopSendTest
     {
         static async Task<int> Main(string[] args)
         {
-            Console.WriteLine("DbcLoopSendTest: 测试DBC发送页面的循环发送功能");
+            DebugLog.WriteLine("DbcLoopSendTest: 测试DBC发送页面的循环发送功能");
             try
             {
                 var services = new ServiceCollection();
@@ -30,12 +30,12 @@ namespace DbcLoopSendTest
                 var externalFileManager = provider.GetRequiredService<ExternalFileManager>();
 
                 // 连接串口（假设COM15可用）
-                Console.WriteLine("尝试连接 COM15...");
+                DebugLog.WriteLine("尝试连接 COM15...");
                 bool connected = await serialService.ConnectAsync("COM15", 115200);
-                Console.WriteLine($"连接 COM15 结果: {connected}");
+                DebugLog.WriteLine($"连接 COM15 结果: {connected}");
                 if (!connected)
                 {
-                    Console.WriteLine("无法连接 COM15，测试终止。");
+                    DebugLog.WriteLine("无法连接 COM15，测试终止。");
                     return 2;
                 }
 
@@ -51,22 +51,22 @@ namespace DbcLoopSendTest
                 vm.DbcMessages.Add(new DbcMessageViewModel(testMessage));
 
                 // 检查是否有DBC消息
-                Console.WriteLine($"DBC消息数量: {vm.DbcMessages.Count}");
+                DebugLog.WriteLine($"DBC消息数量: {vm.DbcMessages.Count}");
                 if (vm.DbcMessages.Count == 0)
                 {
-                    Console.WriteLine("没有DBC消息，测试终止。");
+                    DebugLog.WriteLine("没有DBC消息，测试终止。");
                     return 3;
                 }
 
                 // 选择第一个消息并添加到发送列表
                 var firstMessage = vm.DbcMessages.First();
-                Console.WriteLine($"选择消息: {firstMessage.Name}, ID: {firstMessage.IdHex}, DLC: {firstMessage.Dlc}");
+                DebugLog.WriteLine($"选择消息: {firstMessage.Name}, ID: {firstMessage.IdHex}, DLC: {firstMessage.Dlc}");
 
                 vm.AddSendFrameCommand.Execute(firstMessage);
 
                 if (vm.SendFrames.Count == 0)
                 {
-                    Console.WriteLine("添加发送帧失败，测试终止。");
+                    DebugLog.WriteLine("添加发送帧失败，测试终止。");
                     return 4;
                 }
 
@@ -74,16 +74,16 @@ namespace DbcLoopSendTest
                 frame.IsSelected = true; // 选中帧
                 frame.PeriodMs = "200"; // 设置间隔200ms
 
-                Console.WriteLine($"添加的发送帧: {frame.MessageName}, 间隔: {frame.PeriodMs}ms, 选中: {frame.IsSelected}");
+                DebugLog.WriteLine($"添加的发送帧: {frame.MessageName}, 间隔: {frame.PeriodMs}ms, 选中: {frame.IsSelected}");
 
                 // 测试单次发送
-                Console.WriteLine("测试单次发送...");
+                DebugLog.WriteLine("测试单次发送...");
                 vm.SendOnceCommand.Execute(null);
                 await Task.Delay(500); // 等待发送完成
-                Console.WriteLine($"单次发送后状态: {frame.Status}, 已发: {frame.SentCount}");
+                DebugLog.WriteLine($"单次发送后状态: {frame.Status}, 已发: {frame.SentCount}");
 
                 // 测试循环发送 LoopCount=2
-                Console.WriteLine("测试循环发送 LoopCount=2...");
+                DebugLog.WriteLine("测试循环发送 LoopCount=2...");
                 vm.LoopCount = 2;
                 var startTime = DateTime.Now;
 
@@ -95,27 +95,27 @@ namespace DbcLoopSendTest
 
                 var endTime = DateTime.Now;
                 var duration = endTime - startTime;
-                Console.WriteLine($"循环发送耗时: {duration.TotalMilliseconds}ms");
-                Console.WriteLine($"循环发送后状态: {frame.Status}, 已发: {frame.SentCount}");
+                DebugLog.WriteLine($"循环发送耗时: {duration.TotalMilliseconds}ms");
+                DebugLog.WriteLine($"循环发送后状态: {frame.Status}, 已发: {frame.SentCount}");
 
                 // 测试停止功能
-                Console.WriteLine("测试停止功能...");
+                DebugLog.WriteLine("测试停止功能...");
                 vm.LoopCount = 5; // 设置为5次循环
                 vm.SendListLoopCommand.Execute(null);
                 await Task.Delay(300); // 等待开始
                 vm.StopListLoopCommand.Execute(null); // 停止
                 await Task.Delay(500); // 等待停止完成
-                Console.WriteLine($"停止测试后状态: {frame.Status}, 已发: {frame.SentCount}");
+                DebugLog.WriteLine($"停止测试后状态: {frame.Status}, 已发: {frame.SentCount}");
 
                 // 断开串口
                 await serialService.DisconnectAsync();
-                Console.WriteLine("已断开 COM15。");
+                DebugLog.WriteLine("已断开 COM15。");
 
                 return 0;
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"测试异常: {ex}");
+                DebugLog.WriteLine($"测试异常: {ex}");
                 return 1;
             }
         }

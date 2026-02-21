@@ -16,7 +16,8 @@ namespace serial_scope_wpf.Helpers
         [Conditional("SERIALSCOPE_DEBUG_LOG")]
         public static void WriteLine(string message)
         {
-            Console.WriteLine(message);
+            //DebugLog.WriteLine(message);
+            Debug.WriteLine(message);
         }
     }
 }

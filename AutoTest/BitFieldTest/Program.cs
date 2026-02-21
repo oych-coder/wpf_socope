@@ -7,7 +7,7 @@ namespace BitFieldTest
     {
         static void Main(string[] args)
         {
-            Console.WriteLine("位域操作测试 - 验证起始位0和起始位64的信号是否相互影响");
+            DebugLog.WriteLine("位域操作测试 - 验证起始位0和起始位64的信号是否相互影响");
 
             // 创建一个16字节的CAN FD消息（模拟）
             byte[] bytes = new byte[16];
@@ -16,65 +16,65 @@ namespace BitFieldTest
                 bytes[i] = (byte)(i + 1); // 填充测试数据 01, 02, 03, ..., 10
             }
 
-            Console.WriteLine("初始字节数据:");
+            DebugLog.WriteLine("初始字节数据:");
             PrintBytes(bytes);
 
             // 测试起始位0的信号（假设是Intel格式，长度8位）
-            Console.WriteLine("\n=== 测试起始位0的信号 ===");
+            DebugLog.WriteLine("\n=== 测试起始位0的信号 ===");
             ulong value0 = ExtractUnsignedValue(bytes, 0, 8, false); // Intel格式
-            Console.WriteLine($"起始位0，长度8，Intel格式: {value0} (0x{value0:X2})");
+            DebugLog.WriteLine($"起始位0，长度8，Intel格式: {value0} (0x{value0:X2})");
 
             // 设置起始位0的信号为0
-            Console.WriteLine("将起始位0的信号设置为0...");
+            DebugLog.WriteLine("将起始位0的信号设置为0...");
             SetUnsignedValue(bytes, 0, 8, false, 0);
-            Console.WriteLine("设置后字节数据:");
+            DebugLog.WriteLine("设置后字节数据:");
             PrintBytes(bytes);
 
             // 再次读取起始位0的值
             value0 = ExtractUnsignedValue(bytes, 0, 8, false);
-            Console.WriteLine($"起始位0，长度8，Intel格式: {value0} (0x{value0:X2})");
+            DebugLog.WriteLine($"起始位0，长度8，Intel格式: {value0} (0x{value0:X2})");
 
             // 测试起始位64的信号（假设是Intel格式，长度8位）
-            Console.WriteLine("\n=== 测试起始位64的信号 ===");
+            DebugLog.WriteLine("\n=== 测试起始位64的信号 ===");
             ulong value64 = ExtractUnsignedValue(bytes, 64, 8, false); // Intel格式
-            Console.WriteLine($"起始位64，长度8，Intel格式: {value64} (0x{value64:X2})");
+            DebugLog.WriteLine($"起始位64，长度8，Intel格式: {value64} (0x{value64:X2})");
 
             // 问题：起始位64的值是否也被影响了？
             if (value64 == 0)
             {
-                Console.WriteLine("❌ BUG发现：起始位64的信号也被设置为0了！");
+                DebugLog.WriteLine("❌ BUG发现：起始位64的信号也被设置为0了！");
             }
             else
             {
-                Console.WriteLine("✅ 正常：起始位64的信号没有被影响");
+                DebugLog.WriteLine("✅ 正常：起始位64的信号没有被影响");
             }
 
             // 测试Motorola格式
-            Console.WriteLine("\n=== 测试Motorola格式 ===");
+            DebugLog.WriteLine("\n=== 测试Motorola格式 ===");
             Array.Fill<byte>(bytes, 0xFF); // 重置为全FF
-            Console.WriteLine("重置为全FF后:");
+            DebugLog.WriteLine("重置为全FF后:");
             PrintBytes(bytes);
 
             // 测试起始位0的Motorola信号
             ulong motoValue0 = ExtractUnsignedValue(bytes, 0, 8, true); // Motorola格式
-            Console.WriteLine($"起始位0，长度8，Motorola格式: {motoValue0} (0x{motoValue0:X2})");
+            DebugLog.WriteLine($"起始位0，长度8，Motorola格式: {motoValue0} (0x{motoValue0:X2})");
 
             // 设置起始位0的Motorola信号为0
             SetUnsignedValue(bytes, 0, 8, true, 0);
-            Console.WriteLine("设置后字节数据:");
+            DebugLog.WriteLine("设置后字节数据:");
             PrintBytes(bytes);
 
             // 测试起始位64的Motorola信号
             ulong motoValue64 = ExtractUnsignedValue(bytes, 64, 8, true);
-            Console.WriteLine($"起始位64，长度8，Motorola格式: {motoValue64} (0x{motoValue64:X2})");
+            DebugLog.WriteLine($"起始位64，长度8，Motorola格式: {motoValue64} (0x{motoValue64:X2})");
 
             if (motoValue64 == 0)
             {
-                Console.WriteLine("❌ BUG发现：起始位64的Motorola信号也被设置为0了！");
+                DebugLog.WriteLine("❌ BUG发现：起始位64的Motorola信号也被设置为0了！");
             }
             else
             {
-                Console.WriteLine("✅ 正常：起始位64的Motorola信号没有被影响");
+                DebugLog.WriteLine("✅ 正常：起始位64的Motorola信号没有被影响");
             }
         }
 
@@ -85,7 +85,7 @@ namespace BitFieldTest
                 Console.Write($"{bytes[i]:X2} ");
                 if ((i + 1) % 8 == 0) Console.Write("| ");
             }
-            Console.WriteLine();
+            DebugLog.WriteLine();
         }
 
         // 从DbcSendViewModel复制的位域操作函数 - 修复版本

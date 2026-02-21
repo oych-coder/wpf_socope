@@ -21,6 +21,10 @@
     <ApplicationIcon>Resources\Icons\app.ico</ApplicationIcon>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
+    <DefineConstants>$(DefineConstants);SERIALSCOPE_DEBUG_LOG</DefineConstants>
+  </PropertyGroup>
+
   <ItemGroup>
     <None Remove="Resources\cursorSingle.png" />
     <None Remove="Resources\diffCursor.png" />

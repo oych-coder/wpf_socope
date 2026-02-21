@@ -9,8 +9,8 @@ namespace ListOperationTest
     {
         static void Main(string[] args)
         {
-            Console.WriteLine("列表操作功能测试");
-            Console.WriteLine("==================");
+            DebugLog.WriteLine("列表操作功能测试");
+            DebugLog.WriteLine("==================");
 
             // 创建测试数据
             var sendItems = new ObservableCollection<SendItem>
@@ -22,30 +22,30 @@ namespace ListOperationTest
                 new SendItem { Index = 5, Data = "77 88 99", Type = SendType.HEX, IsSelected = true }
             };
 
-            Console.WriteLine("初始列表:");
+            DebugLog.WriteLine("初始列表:");
             PrintItems(sendItems);
 
             // 测试MoveUp
-            Console.WriteLine("\n执行MoveUp (选中项上移):");
+            DebugLog.WriteLine("\n执行MoveUp (选中项上移):");
             MoveUp(sendItems);
             PrintItems(sendItems);
 
             // 测试MoveDown
-            Console.WriteLine("\n执行MoveDown (选中项下移):");
+            DebugLog.WriteLine("\n执行MoveDown (选中项下移):");
             MoveDown(sendItems);
             PrintItems(sendItems);
 
             // 测试DeleteSelected
-            Console.WriteLine("\n执行DeleteSelected (删除选中项):");
+            DebugLog.WriteLine("\n执行DeleteSelected (删除选中项):");
             DeleteSelected(sendItems);
             PrintItems(sendItems);
 
             // 测试ClearList
-            Console.WriteLine("\n执行ClearList (清空列表):");
+            DebugLog.WriteLine("\n执行ClearList (清空列表):");
             ClearList(sendItems);
             PrintItems(sendItems);
 
-            Console.WriteLine("\n测试完成");
+            DebugLog.WriteLine("\n测试完成");
         }
 
         static void MoveUp(ObservableCollection<SendItem> items)
@@ -103,14 +103,14 @@ namespace ListOperationTest
         {
             if (items.Count == 0)
             {
-                Console.WriteLine("  (空列表)");
+                DebugLog.WriteLine("  (空列表)");
                 return;
             }
 
             foreach (var item in items)
             {
                 string selectedMark = item.IsSelected ? " ✓" : "  ";
-                Console.WriteLine($"  {item.Index}.{selectedMark} {item.Data} ({item.TypeText})");
+                DebugLog.WriteLine($"  {item.Index}.{selectedMark} {item.Data} ({item.TypeText})");
             }
         }
     }

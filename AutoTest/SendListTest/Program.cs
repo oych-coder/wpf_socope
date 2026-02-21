@@ -13,8 +13,8 @@ namespace SendListTest
     {
         static async Task Main(string[] args)
         {
-            Console.WriteLine("发送列表功能完善测试");
-            Console.WriteLine("====================");
+            DebugLog.WriteLine("发送列表功能完善测试");
+            DebugLog.WriteLine("====================");
 
             try
             {
@@ -29,7 +29,7 @@ namespace SendListTest
                 // 创建RawSendViewModel实例
                 var rawSendViewModel = new RawSendViewModel(serialService);
 
-                Console.WriteLine("1. 测试序号自动重新编号");
+                DebugLog.WriteLine("1. 测试序号自动重新编号");
 
                 // 添加3个项目
                 rawSendViewModel.DataContent = "11 22";
@@ -50,23 +50,23 @@ namespace SendListTest
                 rawSendViewModel.SendInterval = 50;
                 rawSendViewModel.AddToListCommand.Execute(null);
 
-                Console.WriteLine("添加3个项目后的序号:");
+                DebugLog.WriteLine("添加3个项目后的序号:");
                 foreach (var item in rawSendViewModel.SendItems)
                 {
-                    Console.WriteLine($"  项目 {item.Index}: {item.Data}");
+                    DebugLog.WriteLine($"  项目 {item.Index}: {item.Data}");
                 }
 
                 // 选中第2个项目并删除
                 rawSendViewModel.SendItems[1].IsSelected = true;
                 rawSendViewModel.DeleteSelectedCommand.Execute(null);
 
-                Console.WriteLine("删除第2个项目后的序号:");
+                DebugLog.WriteLine("删除第2个项目后的序号:");
                 foreach (var item in rawSendViewModel.SendItems)
                 {
-                    Console.WriteLine($"  项目 {item.Index}: {item.Data}");
+                    DebugLog.WriteLine($"  项目 {item.Index}: {item.Data}");
                 }
 
-                Console.WriteLine("\n2. 测试列表发送（串口未连接）");
+                DebugLog.WriteLine("\n2. 测试列表发送（串口未连接）");
 
                 // 重置项目状态
                 foreach (var item in rawSendViewModel.SendItems)
@@ -77,19 +77,19 @@ namespace SendListTest
                 // 确保串口未连接
                 await serialService.DisconnectAsync();
 
-                Console.WriteLine("开始列表发送测试...");
+                DebugLog.WriteLine("开始列表发送测试...");
                 var startTime = DateTime.Now;
 
                 // 执行发送
                 await rawSendViewModel.TestSendListAsync();
 
                 var elapsed = DateTime.Now - startTime;
-                Console.WriteLine($"列表发送完成，耗时: {elapsed.TotalMilliseconds:F0}ms");
+                DebugLog.WriteLine($"列表发送完成，耗时: {elapsed.TotalMilliseconds:F0}ms");
 
-                Console.WriteLine("\n列表发送结果:");
+                DebugLog.WriteLine("\n列表发送结果:");
                 foreach (var item in rawSendViewModel.SendItems)
                 {
-                    Console.WriteLine($"  项目 {item.Index}: {item.Status}");
+                    DebugLog.WriteLine($"  项目 {item.Index}: {item.Status}");
                 }
 
                 // 验证结果
@@ -98,21 +98,21 @@ namespace SendListTest
 
                 if (allCompleted)
                 {
-                    Console.WriteLine("\n✅ 测试通过：列表发送功能正常");
+                    DebugLog.WriteLine("\n✅ 测试通过：列表发送功能正常");
                 }
                 else
                 {
-                    Console.WriteLine("\n❌ 测试失败：有些项目未完成处理");
+                    DebugLog.WriteLine("\n❌ 测试失败：有些项目未完成处理");
                 }
 
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"❌ 测试出错: {ex.Message}");
-                Console.WriteLine(ex.StackTrace);
+                DebugLog.WriteLine($"❌ 测试出错: {ex.Message}");
+                DebugLog.WriteLine(ex.StackTrace);
             }
 
-            Console.WriteLine("\n按任意键退出...");
+            DebugLog.WriteLine("\n按任意键退出...");
             Console.ReadKey();
         }
     }

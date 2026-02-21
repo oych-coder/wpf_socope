@@ -1,3 +1,4 @@
+using serial_scope_wpf.Helpers;
 using serial_scope_wpf.Models;
 using System.IO;
 
@@ -67,7 +68,7 @@ namespace serial_scope_wpf.Services
             catch (Exception ex)
             {
                 // 记录错误但不中断
-                Console.WriteLine($"DBC解析错误: {ex.Message}");
+                DebugLog.WriteLine($"DBC解析错误: {ex.Message}");
             }
 
             return frames;

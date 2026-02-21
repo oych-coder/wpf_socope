@@ -10,7 +10,7 @@ namespace DbcSendTest
     {
         static async Task Main(string[] args)
         {
-            Console.WriteLine("DBC发送功能测试");
+            DebugLog.WriteLine("DBC发送功能测试");
 
             // 创建服务
             var serialService = new SerialService();
@@ -59,22 +59,22 @@ namespace DbcSendTest
                 ["Signal2"] = 8.5   // 85 * 0.1 = 8.5
             };
 
-            Console.WriteLine("测试单次发送...");
+            DebugLog.WriteLine("测试单次发送...");
             var success = await dbcSender.SendFrameAsync(frameDef, signalValues);
-            Console.WriteLine($"单次发送结果: {success}");
+            DebugLog.WriteLine($"单次发送结果: {success}");
 
-            Console.WriteLine("测试周期发送...");
+            DebugLog.WriteLine("测试周期发送...");
             success = await dbcSender.StartPeriodicSendAsync(frameDef, signalValues, 1000);
-            Console.WriteLine($"启动周期发送结果: {success}");
+            DebugLog.WriteLine($"启动周期发送结果: {success}");
 
             // 等待5秒
             await Task.Delay(5000);
 
-            Console.WriteLine("停止周期发送...");
+            DebugLog.WriteLine("停止周期发送...");
             success = await dbcSender.StopPeriodicSendAsync(frameDef);
-            Console.WriteLine($"停止周期发送结果: {success}");
+            DebugLog.WriteLine($"停止周期发送结果: {success}");
 
-            Console.WriteLine("测试完成");
+            DebugLog.WriteLine("测试完成");
         }
     }
 }

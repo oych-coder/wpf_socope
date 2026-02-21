@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text.Json;
+using serial_scope_wpf.Helpers;
 
 namespace serial_scope_wpf.Infrastructure.Config
 {
@@ -46,7 +47,7 @@ namespace serial_scope_wpf.Infrastructure.Config
             catch (Exception ex)
             {
                 // 记录错误但不抛出异常，避免影响应用运行
-                Console.WriteLine($"保存配置文件失败: {ex.Message}");
+                DebugLog.WriteLine($"保存配置文件失败: {ex.Message}");
             }
         }
     }
