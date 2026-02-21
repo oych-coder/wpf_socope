@@ -141,7 +141,8 @@ namespace serial_scope_wpf.ViewModels
                     }
                     else
                     {
-                        // 关闭时不需要特殊处理
+                        // 关闭时清空光标读数
+                        ClearCursorReadings();
                     }
                 }
             }
@@ -164,6 +165,11 @@ namespace serial_scope_wpf.ViewModels
                         
                         // 激活时居中差分光标
                         CenterDiffCursorsAction?.Invoke();
+                    }
+                    else
+                    {
+                        // 关闭时清空差分光标读数
+                        ClearDiffCursorReadings();
                     }
                 }
             }
@@ -195,8 +201,11 @@ namespace serial_scope_wpf.ViewModels
             {
                 if (SetProperty(ref _cursorPosition, value))
                 {
-                    UpdateCursorValues();
-                    CursorTime = FormatTime(_cursorPosition);
+                    if (IsCursorActive)
+                    {
+                        UpdateCursorValues();
+                        CursorTime = FormatTime(_cursorPosition);
+                    }
                 }
             }
         }
@@ -210,7 +219,10 @@ namespace serial_scope_wpf.ViewModels
             {
                 if (SetProperty(ref _cursorAPosition, value))
                 {
-                    UpdateDiffCursorValues();
+                    if (IsDiffCursorActive)
+                    {
+                        UpdateDiffCursorValues();
+                    }
                 }
             }
         }
@@ -224,7 +236,10 @@ namespace serial_scope_wpf.ViewModels
             {
                 if (SetProperty(ref _cursorBPosition, value))
                 {
-                    UpdateDiffCursorValues();
+                    if (IsDiffCursorActive)
+                    {
+                        UpdateDiffCursorValues();
+                    }
                 }
             }
         }
@@ -349,6 +364,26 @@ namespace serial_scope_wpf.ViewModels
                 // 由于 ToggleButton 的 IsChecked 绑定会自动处理状态切换，
                 // 这里不需要额外操作
             });
+        }
+
+        private void ClearCursorReadings()
+        {
+            CursorTime = "--";
+            foreach (var signal in Signals)
+            {
+                signal.CursorValue = "--";
+            }
+        }
+
+        private void ClearDiffCursorReadings()
+        {
+            DeltaTime = "--";
+            foreach (var signal in Signals)
+            {
+                signal.CursorAValue = "--";
+                signal.CursorBValue = "--";
+                signal.DeltaValue = "--";
+            }
         }
 
         /// <summary>

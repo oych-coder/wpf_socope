@@ -81,6 +81,16 @@ namespace serial_scope_wpf.Views
         {
             if (DataContext is PlotViewModel vm && vm.Signals != null)
             {
+                if (!vm.IsCursorActive)
+                {
+                    for (int i = 0; i < vm.Signals.Count; i++)
+                    {
+                        vm.Signals[i].CursorValue = "--";
+                    }
+                    vm.CursorTime = "--";
+                    return;
+                }
+
                 var values = PlotControl.GetSignalValuesAtTime(time);
                 for (int i = 0; i < vm.Signals.Count && i < values.Count; i++)
                 {
@@ -101,6 +111,18 @@ namespace serial_scope_wpf.Views
         {
             if (DataContext is PlotViewModel vm && vm.Signals != null)
             {
+                if (!vm.IsDiffCursorActive)
+                {
+                    for (int i = 0; i < vm.Signals.Count; i++)
+                    {
+                        vm.Signals[i].CursorAValue = "--";
+                        vm.Signals[i].CursorBValue = "--";
+                        vm.Signals[i].DeltaValue = "--";
+                    }
+                    vm.DeltaTime = "--";
+                    return;
+                }
+
                 var valuesA = PlotControl.GetSignalValuesAtTime(timeA);
                 var valuesB = PlotControl.GetSignalValuesAtTime(timeB);
 
