@@ -679,7 +679,11 @@ namespace serial_scope_wpf.ViewModels
                 var frame = ParseSerialFrame(data);
                 if (frame == null) return;
 
-                // 更新Plot时间为当前相对时间
+                // 更新Plot时间为当前相对时间（同时提供绝对基准以显示真实时间刻度）
+                if (!PlotViewModel.AbsoluteTimeBase.HasValue)
+                {
+                    PlotViewModel.AbsoluteTimeBase = _baseTime;
+                }
                 PlotViewModel.CurrentTime = (DateTime.Now - _baseTime).TotalSeconds;
 
                 // 创建Trace条目

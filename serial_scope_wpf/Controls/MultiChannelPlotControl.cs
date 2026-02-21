@@ -1612,6 +1612,37 @@ namespace serial_scope_wpf.Controls
         /// </summary>
         private string FormatXValue(double time, string format, string unitLabel)
         {
+            if (AbsoluteTimeBase.HasValue)
+            {
+                DateTime currentTime = AbsoluteTimeBase.Value.AddSeconds(time);
+                if (unitLabel == "s")
+                {
+                    return currentTime.Second.ToString(format);
+                }
+                else if (unitLabel == "min:s")
+                {
+                    int minutes = currentTime.Minute;
+                    double seconds = currentTime.Second + currentTime.Millisecond / 1000.0;
+                    if (seconds >= 59.995)
+                    {
+                        minutes = (minutes + 1) % 60;
+                        seconds = 0;
+                    }
+                    return $"{minutes}:{seconds.ToString(format)}";
+                }
+                else if (unitLabel == "h:min")
+                {
+                    int hours = currentTime.Hour;
+                    int minutes = currentTime.Minute;
+                    if (minutes >= 60)
+                    {
+                        hours = (hours + 1) % 24;
+                        minutes = 0;
+                    }
+                    return $"{hours}:{minutes.ToString(format)}";
+                }
+            }
+
             if (unitLabel == "s")
             {
                 // 秒级显示：只显示秒数(0-59)，跨分钟回绕
