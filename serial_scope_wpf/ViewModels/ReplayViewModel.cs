@@ -38,12 +38,14 @@ namespace serial_scope_wpf.ViewModels
         private bool _fixedUiFpsEnabled = true;
         private int _fixedUiFps = 60;
         private TimeSpan _fixedUiFrameInterval = TimeSpan.FromMilliseconds(16);
-        private const int MaxUiFramesPerBatch = 200;
-        private const int UiStrideThreshold1 = 100;
-        private const int UiStrideThreshold2 = 200;
-        private const int UiStrideThreshold3 = 400;
-        private const int UiDropThreshold = 600;
-        private const int UiDropKeep = 200;
+    // 回放不丢帧模式：提高批处理上限，关闭采样与丢弃
+    private const int MaxUiFramesPerBatch = 2000;
+    private const int UiStrideThreshold1 = int.MaxValue;
+    private const int UiStrideThreshold2 = int.MaxValue;
+    private const int UiStrideThreshold3 = int.MaxValue;
+    private const int UiDropThreshold = int.MaxValue;
+    private const int UiDropKeep = 0;
+    private readonly bool _forceNoDrop = true;
         private double _speedMultiplier = 1.0;
         private int _stepMilliseconds = 0;
         private ReplaySpeedOption? _selectedSpeedOption;
@@ -190,8 +192,8 @@ namespace serial_scope_wpf.ViewModels
 
             ApplyReplaySettings();
 
-            // 固定 UI 帧率（默认启用 60fps）
-            FixedUiFpsEnabled = true;
+            // 回放不丢帧模式：关闭固定帧率限制，允许更高刷新吞吐
+            FixedUiFpsEnabled = false;
             FixedUiFps = 60;
 
             // 速度档位（可根据测试调整为最流畅的档位）
@@ -649,9 +651,9 @@ namespace serial_scope_wpf.ViewModels
             var workWatch = Stopwatch.StartNew();
             long pendingCount = Interlocked.Read(ref _uiPendingCount);
             UpdateUiDrainParameters(pendingCount);
-            int stride = GetUiFrameStride(pendingCount);
+            int stride = _forceNoDrop ? 1 : GetUiFrameStride(pendingCount);
 
-            if (pendingCount > UiDropThreshold)
+            if (!_forceNoDrop && pendingCount > UiDropThreshold)
             {
                 long dropTarget = pendingCount - UiDropKeep;
                 long dropped = 0;
@@ -730,6 +732,20 @@ namespace serial_scope_wpf.ViewModels
             TimeSpan newInterval;
             int newBudget;
             bool disableSampling = SpeedMultiplier <= 4;
+
+            if (_forceNoDrop)
+            {
+                newInterval = TimeSpan.FromMilliseconds(4);
+                newBudget = 20;
+                _uiDrainBudgetMs = newBudget;
+                _lastUiFrameStride = 1;
+                if (newInterval != _uiDrainInterval)
+                {
+                    _uiDrainInterval = newInterval;
+                    _uiDrainTimer.Interval = _uiDrainInterval;
+                }
+                return;
+            }
 
             if (FixedUiFpsEnabled)
             {
@@ -886,49 +902,16 @@ namespace serial_scope_wpf.ViewModels
                 {
                     if (!_plotViewModel.AbsoluteTimeBase.HasValue)
                     {
-                        _plotViewModel.AbsoluteTimeBase = lastFrame.Timestamp;
-                        Console.WriteLine($"[ReplayViewModel] Set AbsoluteTimeBase to {lastFrame.Timestamp}\n");
+                        _plotViewModel.AbsoluteTimeBase = frames[0].Timestamp;
+                        Console.WriteLine($"[ReplayViewModel] Set AbsoluteTimeBase to {_plotViewModel.AbsoluteTimeBase}\n");
                     }
-                    var baseTime = _plotViewModel.AbsoluteTimeBase ?? lastFrame.Timestamp;
-                    double seconds = (lastFrame.Timestamp - baseTime).TotalSeconds;
-                    _plotViewModel.CurrentTime = seconds;
-                    Console.WriteLine($"[ReplayViewModel] Frame timestamp: {lastFrame.Timestamp}, baseTime: {baseTime}, seconds: {seconds}\n");
 
-                    if (lastFrame.Data != null)
+                    var baseTime = _plotViewModel.AbsoluteTimeBase ?? frames[0].Timestamp;
+                    var signalLookup = BuildSignalLookup(_plotViewModel.Signals);
+
+                    foreach (var frame in frames)
                     {
-                        var fields = _mappingService.GetFieldsForCmd(lastFrame.Cmd);
-                        foreach (var f in fields)
-                        {
-                            var decoded = serial_scope_wpf.Services.SignalMappingService.DecodeField(lastFrame.Data, f);
-
-                            if (decoded != null)
-                            {
-                                foreach (var s in _plotViewModel.Signals)
-                                {
-                                    if (s.Name == f.Signal)
-                                    {
-                                        Console.WriteLine($"[ReplayViewModel] Setting signal '{s.Name}' from '{s.Value}' to '{decoded}' at time {seconds:F3}\n");
-                                        s.Value = decoded;
-                                        if (!string.IsNullOrEmpty(f.Unit)) s.Unit = f.Unit;
-                                    }
-                                }
-                            }
-                        }
-
-                        if (!isSampled)
-                        {
-                            foreach (var f in fields)
-                            {
-                                foreach (var s in _plotViewModel.Signals)
-                                {
-                                    if (s.Name == f.Signal)
-                                    {
-                                        s.ConfirmValue();
-                                        Console.WriteLine($"[ReplayViewModel] Confirmed signal '{s.Name}' at time {seconds:F3}\n");
-                                    }
-                                }
-                            }
-                        }
+                        UpdatePlotForFrame(frame, baseTime, signalLookup, isSampled);
                     }
                 }
 
@@ -936,6 +919,74 @@ namespace serial_scope_wpf.ViewModels
             catch (Exception ex)
             {
                 Console.WriteLine($"[ReplayViewModel.ProcessFramesOnUi] UI update error: {ex}");
+            }
+        }
+
+        /// <summary>
+        /// 构建信号名称到ViewModel的快速索引，减少逐帧遍历开销
+        /// </summary>
+        private Dictionary<string, SignalItemViewModel> BuildSignalLookup(ObservableCollection<SignalItemViewModel> signals)
+        {
+            var lookup = new Dictionary<string, SignalItemViewModel>(StringComparer.Ordinal);
+            foreach (var signal in signals)
+            {
+                if (string.IsNullOrWhiteSpace(signal.Name))
+                {
+                    continue;
+                }
+
+                if (!lookup.ContainsKey(signal.Name))
+                {
+                    lookup[signal.Name] = signal;
+                }
+            }
+
+            return lookup;
+        }
+
+        /// <summary>
+        /// 回放逐帧更新Plot：先推进CurrentTime，再按帧解码信号写入
+        /// </summary>
+        private void UpdatePlotForFrame(serial_scope_wpf.Services.SerialFrame frame,
+            DateTime baseTime,
+            Dictionary<string, SignalItemViewModel> signalLookup,
+            bool isSampled)
+        {
+            if (_plotViewModel == null)
+            {
+                return;
+            }
+
+            double seconds = (frame.Timestamp - baseTime).TotalSeconds;
+            _plotViewModel.CurrentTime = seconds;
+
+            if (frame.Data == null)
+            {
+                return;
+            }
+
+            var fields = _mappingService.GetFieldsForCmd(frame.Cmd);
+            foreach (var f in fields)
+            {
+                var decoded = serial_scope_wpf.Services.SignalMappingService.DecodeField(frame.Data, f);
+                if (decoded == null)
+                {
+                    continue;
+                }
+
+                if (signalLookup.TryGetValue(f.Signal, out var signalVm))
+                {
+                    signalVm.Value = decoded;
+                    if (!string.IsNullOrEmpty(f.Unit))
+                    {
+                        signalVm.Unit = f.Unit;
+                    }
+
+                    if (!isSampled)
+                    {
+                        signalVm.ConfirmValue();
+                    }
+                }
             }
         }
 
