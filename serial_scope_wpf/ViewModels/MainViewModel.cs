@@ -640,7 +640,7 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>
         /// 串口数据接收处理
         /// </summary>
-        private void OnDataReceived(object? sender, byte[] data)
+        private void OnDataReceived(object? sender, SerialFrame frame)
         {
             try
             {
@@ -657,65 +657,94 @@ namespace serial_scope_wpf.ViewModels
                     return;
                 }
 
-                AppLogger.Info($"MainViewModel.OnDataReceived: Processing {data.Length} bytes: {BitConverter.ToString(data)}");
+                AppLogger.Info($"MainViewModel.OnDataReceived: Processing {frame.RawData.Length} bytes: {BitConverter.ToString(frame.RawData)}");
 
-                // 在UI线程上更新所有UI相关属性
-                System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                var dispatcher = System.Windows.Application.Current?.Dispatcher;
+                if (dispatcher != null)
                 {
-                    // 接收指示器闪烁
-                    RxIndicator = Brushes.Green;
-                    Task.Delay(100).ContinueWith(_ =>
+                    // 合并UI更新为单次Dispatcher调用，减少跨线程切换
+                    dispatcher.BeginInvoke(() =>
                     {
-                        System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                            RxIndicator = Brushes.Gray);
+                        // 接收指示器闪烁
+                        RxIndicator = Brushes.Green;
+                        Task.Delay(100).ContinueWith(_ =>
+                        {
+                            dispatcher.BeginInvoke(() => RxIndicator = Brushes.Gray);
+                        });
+
+                        RxCount += frame.RawData.Length;
+
+                        // 更新RawSend显示区域（显示所有接收到的数据）
+                        AppLogger.Info($"MainViewModel.OnDataReceived: SendReplayViewModel.RawSendViewModel is null: {SendReplayViewModel.RawSendViewModel == null}");
+                        if (SendReplayViewModel.RawSendViewModel != null)
+                        {
+                            AppLogger.Info($"MainViewModel.OnDataReceived: Calling SendReplayViewModel.RawSendViewModel.AddReceivedData");
+                            SendReplayViewModel.RawSendViewModel.AddReceivedData(frame.RawData);
+                            AppLogger.Info($"MainViewModel.OnDataReceived: SendReplayViewModel.RawSendViewModel.AddReceivedData completed");
+                        }
+                        else
+                        {
+                            AppLogger.Error($"MainViewModel.OnDataReceived: SendReplayViewModel.RawSendViewModel is null!");
+                        }
+
+                        // 更新Plot时间为当前相对时间（同时提供绝对基准以显示真实时间刻度）
+                        if (!PlotViewModel.AbsoluteTimeBase.HasValue)
+                        {
+                            PlotViewModel.AbsoluteTimeBase = _baseTime;
+                        }
+                        PlotViewModel.CurrentTime = (DateTime.Now - _baseTime).TotalSeconds;
+
+                        // 创建Trace条目
+                        var traceEntry = new TraceEntry
+                        {
+                            RealTimeStamp = DateTime.Now.ToString("HH:mm:ss:fff"),
+                            TimeStamp = $"{(DateTime.Now - _baseTime).TotalSeconds:F3}",
+                            FrameId = $"0x{frame.Cmd:X2}",
+                            FrameName = GetFrameNameById(frame.Cmd), // 使用DBC消息名称
+                            Direction = "Rx",
+                            Length = frame.Length.ToString(),
+                            Data = BitConverter.ToString(frame.Data).Replace("-", " "),
+                            CheckStatus = "OK",
+                            RawData = frame.Data
+                        };
+
+                        var traceEntryVm = TraceViewModel.CreateTraceEntryViewModel(traceEntry);
+                        TraceViewModel.AddTraceEntry(traceEntryVm);
+
+                        // 解码信号并更新Plot
+                        DecodeAndUpdateSignals(frame);
                     });
-
-                    RxCount += data.Length;
-
-                    // 更新RawSend显示区域（显示所有接收到的数据）
-                    AppLogger.Info($"MainViewModel.OnDataReceived: SendReplayViewModel.RawSendViewModel is null: {SendReplayViewModel.RawSendViewModel == null}");
-                    if (SendReplayViewModel.RawSendViewModel != null)
-                    {
-                        AppLogger.Info($"MainViewModel.OnDataReceived: Calling SendReplayViewModel.RawSendViewModel.AddReceivedData");
-                        SendReplayViewModel.RawSendViewModel.AddReceivedData(data);
-                        AppLogger.Info($"MainViewModel.OnDataReceived: SendReplayViewModel.RawSendViewModel.AddReceivedData completed");
-                    }
-                    else
-                    {
-                        AppLogger.Error($"MainViewModel.OnDataReceived: SendReplayViewModel.RawSendViewModel is null!");
-                    }
-                });
-
-                // 解析数据为 SerialFrame（类似 SerialLogParser 的逻辑）
-                var frame = ParseSerialFrame(data);
-                if (frame == null) return;
-
-                // 更新Plot时间为当前相对时间（同时提供绝对基准以显示真实时间刻度）
-                if (!PlotViewModel.AbsoluteTimeBase.HasValue)
-                {
-                    PlotViewModel.AbsoluteTimeBase = _baseTime;
                 }
-                PlotViewModel.CurrentTime = (DateTime.Now - _baseTime).TotalSeconds;
-
-                // 创建Trace条目
-                var traceEntry = new TraceEntry
+                else
                 {
-                    RealTimeStamp = DateTime.Now.ToString("HH:mm:ss:fff"),
-                    TimeStamp = $"{(DateTime.Now - _baseTime).TotalSeconds:F3}",
-                    FrameId = $"0x{frame.Cmd:X2}",
-                    FrameName = GetFrameNameById(frame.Cmd), // 使用DBC消息名称
-                    Direction = "Rx",
-                    Length = frame.Length.ToString(),
-                    Data = BitConverter.ToString(frame.Data).Replace("-", " "),
-                    CheckStatus = "OK",
-                    RawData = frame.Data
-                };
+                    // 无Dispatcher时直接更新（用于非UI线程场景）
+                    RxIndicator = Brushes.Green;
+                    RxCount += frame.RawData.Length;
+                    SendReplayViewModel.RawSendViewModel?.AddReceivedData(frame.RawData);
 
-                var traceEntryVm = TraceViewModel.CreateTraceEntryViewModel(traceEntry);
-                TraceViewModel.AddTraceEntry(traceEntryVm);
+                    if (!PlotViewModel.AbsoluteTimeBase.HasValue)
+                    {
+                        PlotViewModel.AbsoluteTimeBase = _baseTime;
+                    }
+                    PlotViewModel.CurrentTime = (DateTime.Now - _baseTime).TotalSeconds;
 
-                // 解码信号并更新Plot
-                DecodeAndUpdateSignals(frame);
+                    var traceEntry = new TraceEntry
+                    {
+                        RealTimeStamp = DateTime.Now.ToString("HH:mm:ss:fff"),
+                        TimeStamp = $"{(DateTime.Now - _baseTime).TotalSeconds:F3}",
+                        FrameId = $"0x{frame.Cmd:X2}",
+                        FrameName = GetFrameNameById(frame.Cmd),
+                        Direction = "Rx",
+                        Length = frame.Length.ToString(),
+                        Data = BitConverter.ToString(frame.Data).Replace("-", " "),
+                        CheckStatus = "OK",
+                        RawData = frame.Data
+                    };
+
+                    var traceEntryVm = TraceViewModel.CreateTraceEntryViewModel(traceEntry);
+                    TraceViewModel.AddTraceEntry(traceEntryVm);
+                    DecodeAndUpdateSignals(frame);
+                }
             }
             catch (Exception ex)
             {
@@ -726,7 +755,7 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>
         /// 串口数据发送处理
         /// </summary>
-        private void OnDataSent(object? sender, byte[] data)
+        private void OnDataSent(object? sender, SerialFrame frame)
         {
             // 在UI线程上更新所有UI相关属性
             System.Windows.Application.Current.Dispatcher.Invoke(() =>
@@ -739,46 +768,14 @@ namespace serial_scope_wpf.ViewModels
                         TxIndicator = Brushes.Gray);
                 });
 
-                TxCount += data.Length;
+                TxCount += frame.RawData.Length;
 
                 // 更新RawSend显示区域（显示所有发送的数据）
                 AppLogger.Info($"MainViewModel.OnDataSent: Calling SendReplayViewModel.RawSendViewModel.AddSentData");
-                SendReplayViewModel.RawSendViewModel?.AddSentData(data);
+                SendReplayViewModel.RawSendViewModel?.AddSentData(frame.RawData);
             });
         }
 
-        /// <summary>
-        /// 解析串口数据为 SerialFrame
-        /// </summary>
-        private SerialFrame? ParseSerialFrame(byte[] data)
-        {
-            if (data.Length < 8) return null; // 最小帧长度（2字节头 + 2字节长度 + 2字节补码 + 0字节数据 + 2字节CRC）
-            if (data[0] != 0x55 || data[1] != 0xAA) return null; // 无效帧头
-
-            var length = (ushort)((data[3] << 8) | data[2]);
-            byte complementL = data[4];
-            byte complementH = data[5];
-            if (complementL != (byte)~data[2] || complementH != (byte)~data[3]) return null; // 长度补码校验失败
-
-            var dataStart = 6;
-            var crcStart = dataStart + length;
-            var expectedTotalLength = crcStart + 2;
-            if (data.Length != expectedTotalLength) return null; // CRC校验失败
-
-            var frameData = new byte[length];
-            Array.Copy(data, dataStart, frameData, 0, length);
-
-            return new SerialFrame
-            {
-                Timestamp = DateTime.Now,
-                Direction = "Rx",
-                RawData = data,
-                Data = frameData,
-                Cmd = frameData.Length > 0 ? frameData[0] : (byte)0,
-                Length = length,
-                Crc = (ushort)((data[crcStart + 1] << 8) | data[crcStart])
-            };
-        }
 
         /// <summary>
         /// 解码信号并更新Plot

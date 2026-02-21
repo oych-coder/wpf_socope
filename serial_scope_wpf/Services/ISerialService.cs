@@ -41,12 +41,12 @@ namespace serial_scope_wpf.Services
         /// <summary>
         /// 数据接收事件
         /// </summary>
-        event EventHandler<byte[]>? DataReceived;
+    event EventHandler<SerialFrame>? DataReceived;
 
         /// <summary>
         /// 数据发送事件
         /// </summary>
-        event EventHandler<byte[]>? DataSent;
+    event EventHandler<SerialFrame>? DataSent;
 
         /// <summary>
         /// 连接状态改变事件
