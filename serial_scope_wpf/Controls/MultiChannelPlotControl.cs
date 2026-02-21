@@ -494,19 +494,19 @@ namespace serial_scope_wpf.Controls
             // 测量光标（红色）
             var cursorBrush = new SolidColorBrush(Color.FromRgb(0xE8, 0x11, 0x23));
             cursorBrush.Freeze();
-            _cursorPen = new Pen(cursorBrush, 2);
+            _cursorPen = new Pen(cursorBrush, 1) { DashStyle = DashStyles.Dash };
             _cursorPen.Freeze();
 
             // 差分光标A（蓝色）
             var cursorABrush = new SolidColorBrush(Color.FromRgb(0x00, 0x78, 0xD4));
             cursorABrush.Freeze();
-            _cursorAPen = new Pen(cursorABrush, 2);
+            _cursorAPen = new Pen(cursorABrush, 1) { DashStyle = DashStyles.Dash };
             _cursorAPen.Freeze();
 
             // 差分光标B（绿色）
             var cursorBBrush = new SolidColorBrush(Color.FromRgb(0x10, 0x7C, 0x10));
             cursorBBrush.Freeze();
-            _cursorBPen = new Pen(cursorBBrush, 2);
+            _cursorBPen = new Pen(cursorBBrush, 1) { DashStyle = DashStyles.Dash };
             _cursorBPen.Freeze();
 
             // 刻度标签颜色
