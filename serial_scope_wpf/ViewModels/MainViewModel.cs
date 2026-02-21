@@ -309,6 +309,7 @@ namespace serial_scope_wpf.ViewModels
                 var traceRecords = TraceEntries.Select(vm => new TraceEntry
                 {
                     Index = vm.Index,
+                    RealTimeStamp = vm.RealTimeStamp,
                     TimeStamp = vm.TimeStamp,
                     FrameId = vm.FrameId,
                     FrameName = "", // 可以后续扩展
@@ -684,6 +685,7 @@ namespace serial_scope_wpf.ViewModels
                 // 创建Trace条目
                 var traceEntry = new TraceEntry
                 {
+                    RealTimeStamp = DateTime.Now.ToString("HH:mm:ss:fff"),
                     TimeStamp = $"{(DateTime.Now - _baseTime).TotalSeconds:F3}",
                     FrameId = $"0x{frame.Cmd:X2}",
                     FrameName = GetFrameNameById(frame.Cmd), // 使用DBC消息名称
@@ -835,7 +837,10 @@ namespace serial_scope_wpf.ViewModels
                 {
                     // 切换到串口模式：停止回放，启动串口监听
                     Console.WriteLine( $"[MainViewModel.OnDataSourceModeChanged] Switching to Serial mode, stopping replay\n");
-                    SendReplayViewModel.ReplayViewModel?.StopCommand?.Execute(null);
+                    if (SendReplayViewModel.ReplayViewModel?.IsPlaying == true)
+                    {
+                        SendReplayViewModel.ReplayViewModel.TogglePlayStopCommand.Execute(null);
+                    }
                     if (SendReplayViewModel.ReplayViewModel != null)
                     {
                         SendReplayViewModel.ReplayViewModel.IsPlaybackMode = false;

@@ -161,6 +161,35 @@ namespace serial_scope_wpf.ViewModels
             }
         }
 
+        /// <summary>批量添加Trace条目，减少滚动/裁剪频率</summary>
+        public void AddTraceEntries(IReadOnlyList<TraceEntryViewModel> entries)
+        {
+            if (IsPaused || entries == null || entries.Count == 0) return;
+
+            foreach (var entry in entries)
+            {
+                if (entry.RawData != null && !string.IsNullOrEmpty(entry.FrameId))
+                {
+                    if (_lastFrameData.TryGetValue(entry.FrameId, out byte[]? lastData))
+                    {
+                        entry.UpdateHighlight(entry.RawData);
+                    }
+
+                    _lastFrameData[entry.FrameId] = (byte[])entry.RawData.Clone();
+                }
+
+                entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
+                TraceEntries.Add(entry);
+            }
+
+            TrimTraceEntries();
+
+            if (IsAutoScroll && !UserHasScrolled)
+            {
+                ScrollToEndAction?.Invoke();
+            }
+        }
+
         private void TrimTraceEntries()
         {
             if (TraceEntries.Count <= MaxTraceEntries) return;

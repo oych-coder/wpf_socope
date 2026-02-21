@@ -186,7 +186,7 @@ namespace serial_scope_wpf.Services
                         var remainingStep = (_nextStepOffset + step) - played;
                         int waitMs = (int)Math.Max(1, remainingStep.TotalMilliseconds / Math.Max(1.0, _speed));
                         if (waitMs > 50) waitMs = 50;
-                        Task.Delay(waitMs, token).Wait(token);
+                        WaitWithPrecision(waitMs, token);
                         continue;
                     }
 
@@ -215,7 +215,7 @@ namespace serial_scope_wpf.Services
                     }
                     int waitMsLegacy = (int)Math.Max(1, remaining.TotalMilliseconds / Math.Max(1.0, _speed));
                     if (waitMsLegacy > 50) waitMsLegacy = 50;
-                    Task.Delay(waitMsLegacy, token).Wait(token);
+                    WaitWithPrecision(waitMsLegacy, token);
                 }
             }
             catch (OperationCanceledException) { }
@@ -236,6 +236,27 @@ namespace serial_scope_wpf.Services
                 _cts = null;
                 PlaybackStopped?.Invoke();
             }
+        }
+
+        private static void WaitWithPrecision(int waitMs, CancellationToken token)
+        {
+            // 低毫秒级使用自旋等待，降低系统定时器分辨率导致的抖动
+            if (waitMs <= 3)
+            {
+                long start = Stopwatch.GetTimestamp();
+                long target = start + (long)(waitMs / 1000.0 * Stopwatch.Frequency);
+                while (Stopwatch.GetTimestamp() < target)
+                {
+                    if (token.IsCancellationRequested)
+                    {
+                        token.ThrowIfCancellationRequested();
+                    }
+                    Thread.SpinWait(50);
+                }
+                return;
+            }
+
+            Task.Delay(waitMs, token).Wait(token);
         }
 
         private void LogDiagnostic(string message)

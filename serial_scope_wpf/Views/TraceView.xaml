@@ -72,7 +72,8 @@
                 <ListView.View>
                     <GridView AllowsColumnReorder="False">
                         <GridViewColumn Header="序号" Width="60" DisplayMemberBinding="{Binding Index}" />
-                        <GridViewColumn Header="时间标识" Width="110" DisplayMemberBinding="{Binding TimeStamp}" />
+                        <GridViewColumn Header="实时" Width="110" DisplayMemberBinding="{Binding RealTimeStamp}" />
+                        <GridViewColumn Header="回放日志时间" Width="130" DisplayMemberBinding="{Binding TimeStamp}" />
                         <GridViewColumn Header="帧ID" Width="70" DisplayMemberBinding="{Binding FrameId}" />
                         <GridViewColumn Header="帧名称" Width="110" DisplayMemberBinding="{Binding FrameName}" />
                         <GridViewColumn Header="方向" Width="50" DisplayMemberBinding="{Binding Direction}" />

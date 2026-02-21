@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Windows;
@@ -15,45 +17,36 @@ namespace serial_scope_wpf.ViewModels
     /// </summary>
     public sealed class ReplayViewModel : ObservableObject
     {
-    // ── UI 监控与 Watchdog ──
-    private const int WatchdogThreshold = 3;
-    private static readonly long WatchdogCooldownTicks = TimeSpan.FromSeconds(30).Ticks;
-    private readonly DispatcherTimer _monitorTimer;
-    private readonly Timer _backgroundWatchdog;
-    private readonly string _monitorLogPath;
-    private string _replayMonitorText = "回放监控: 未启动";
-    private string _replayWatchdogStatus = "正常";
-    private double _replayMemoryMb;
-    private int _replayUiStallCounter;
-    private long _lastReplayFrameCount;
-    private long _lastReplayUiCount;
-    private double _lastGapFastForwardSeconds;
-    private DateTime _lastGapFastForwardAt = DateTime.MinValue;
-    private long _watchdogNextNotifyTicks;
-    private int _bgStallCounter;
-    private long _bgLastFrameCount;
-    private long _bgLastUiCount;
-    private static readonly long UiStallTicks = TimeSpan.FromSeconds(5).Ticks;
-    private static readonly long FrameStallTicks = TimeSpan.FromSeconds(5).Ticks;
-        // ── 回放监控计数（用于 UI Watchdog） ──
-        private long _frameReadyCount;
-        private long _uiUpdateCount;
-        private long _lastFrameArrivedTicks;
-        private long _lastUiUpdateTicks;
-
-        /// <summary>回放线程收到帧的累计次数</summary>
-        public long FrameReadyCount => Interlocked.Read(ref _frameReadyCount);
-
-        /// <summary>UI 线程完成更新的累计次数</summary>
-        public long UiUpdateCount => Interlocked.Read(ref _uiUpdateCount);
-
-        /// <summary>最后一次收到帧的时间（UTC ticks）</summary>
-        public long LastFrameArrivedTicks => Interlocked.Read(ref _lastFrameArrivedTicks);
-
-        /// <summary>最后一次完成 UI 更新的时间（UTC ticks）</summary>
-        public long LastUiUpdateTicks => Interlocked.Read(ref _lastUiUpdateTicks);
+        private long _uiPendingCount;
+        private long _uiLatencySumMs;
+        private long _uiLatencySamples;
+        private long _uiWorkSumMs;
+        private long _uiWorkSamples;
+        private long _uiWorkMaxMs;
+        private const int UiWorkWarnMs = 50;
+        private const int UiLatencyWarnMs = 200;
+        private readonly ConcurrentQueue<serial_scope_wpf.Services.SerialFrame> _pendingFrames = new();
+        private int _drainScheduled;
+        private long _lastDrainScheduleTicks;
+        private int _uiFrameCounter;
+        private int _lastUiFrameStride = 1;
+        private volatile bool _isStopping;
+        private volatile bool _forceStopRequested;
+        private readonly DispatcherTimer _uiDrainTimer;
+        private int _uiDrainBudgetMs = 8;
+        private TimeSpan _uiDrainInterval = TimeSpan.FromMilliseconds(16);
+        private bool _fixedUiFpsEnabled = true;
+        private int _fixedUiFps = 60;
+        private TimeSpan _fixedUiFrameInterval = TimeSpan.FromMilliseconds(16);
+        private const int MaxUiFramesPerBatch = 200;
+        private const int UiStrideThreshold1 = 100;
+        private const int UiStrideThreshold2 = 200;
+        private const int UiStrideThreshold3 = 400;
+        private const int UiDropThreshold = 600;
+        private const int UiDropKeep = 200;
         private double _speedMultiplier = 1.0;
-    private int _stepMilliseconds = 0;
+        private int _stepMilliseconds = 0;
+        private ReplaySpeedOption? _selectedSpeedOption;
         private double _progress;
         private string _currentTime = "00:00:00";
         private string _totalTime = "00:00:00";
@@ -62,7 +55,8 @@ namespace serial_scope_wpf.ViewModels
         private bool _isPlaybackMode;
         private int _totalFrames;
 
-        public ObservableCollection<ReplayFileViewModel> ReplayFiles { get; }
+    public ObservableCollection<ReplayFileViewModel> ReplayFiles { get; }
+
 
         /// <summary>是否处于回放模式</summary>
         public bool IsPlaybackMode
@@ -85,18 +79,21 @@ namespace serial_scope_wpf.ViewModels
         public double SpeedMultiplier
         {
             get => _speedMultiplier;
-            set => SetProperty(ref _speedMultiplier, value);
+            private set => SetProperty(ref _speedMultiplier, value);
         }
 
-        /// <summary>回放步长（毫秒），用于批量推进播放</summary>
-        public int StepMilliseconds
+        /// <summary>回放速度档位列表（倍率 + 步长）</summary>
+        public ObservableCollection<ReplaySpeedOption> SpeedOptions { get; }
+
+        /// <summary>当前选中的回放速度档位</summary>
+        public ReplaySpeedOption? SelectedSpeedOption
         {
-            get => _stepMilliseconds;
+            get => _selectedSpeedOption;
             set
             {
-                if (SetProperty(ref _stepMilliseconds, value))
+                if (SetProperty(ref _selectedSpeedOption, value))
                 {
-                    _replayService?.SetStepMilliseconds(_stepMilliseconds);
+                    ApplySpeedOption(_selectedSpeedOption);
                 }
             }
         }
@@ -129,6 +126,32 @@ namespace serial_scope_wpf.ViewModels
             set => SetProperty(ref _isPlaying, value);
         }
 
+        /// <summary>是否启用固定 UI 帧率渲染</summary>
+        public bool FixedUiFpsEnabled
+        {
+            get => _fixedUiFpsEnabled;
+            set
+            {
+                if (SetProperty(ref _fixedUiFpsEnabled, value))
+                {
+                    ApplyFixedUiFpsSettings();
+                }
+            }
+        }
+
+        /// <summary>固定 UI 帧率（FPS）</summary>
+        public int FixedUiFps
+        {
+            get => _fixedUiFps;
+            set
+            {
+                if (SetProperty(ref _fixedUiFps, value))
+                {
+                    ApplyFixedUiFpsSettings();
+                }
+            }
+        }
+
         /// <summary>是否暂停</summary>
         public bool IsPaused
         {
@@ -142,10 +165,8 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand MoveUpCommand { get; }
         public RelayCommand MoveDownCommand { get; }
         public RelayCommand ClearAllCommand { get; }
-        public RelayCommand PlayCommand { get; }
+    public RelayCommand TogglePlayStopCommand { get; }
         public RelayCommand PauseCommand { get; }
-        public RelayCommand StopCommand { get; }
-        public RelayCommand SetSpeedCommand { get; }
 
     private readonly serial_scope_wpf.Services.IReplayService _replayService;
     private readonly TraceViewModel _traceViewModel;
@@ -166,20 +187,35 @@ namespace serial_scope_wpf.ViewModels
             _replayService = new serial_scope_wpf.Services.ReplayService();
             _replayService.FrameReady += OnFrameReady;
             _replayService.PlaybackStopped += OnPlaybackStopped;
-            _replayService.DiagnosticLog += OnReplayDiagnosticLog;
-            _replayService.GapFastForwarded += OnGapFastForwarded;
 
             ApplyReplaySettings();
+
+            // 固定 UI 帧率（默认启用 60fps）
+            FixedUiFpsEnabled = true;
+            FixedUiFps = 60;
+
+            // 速度档位（可根据测试调整为最流畅的档位）
+            SpeedOptions = new ObservableCollection<ReplaySpeedOption>
+            {
+                new ReplaySpeedOption("0.5x", 0.5, 0),
+                new ReplaySpeedOption("1x", 1, 0),
+                new ReplaySpeedOption("2x", 2, 0),
+                new ReplaySpeedOption("4x", 4, 0),
+                new ReplaySpeedOption("8x", 8, 100),
+                new ReplaySpeedOption("16x", 16, 200)
+            };
+            SelectedSpeedOption = SpeedOptions.Count > 1 ? SpeedOptions[1] : null;
 
             // 复用主ViewModel的映射服务，确保回放解码与当前配置一致
             _mappingService = mappingService ?? throw new ArgumentNullException(nameof(mappingService));
 
-            _monitorLogPath = BuildMonitorLogPath();
-            _monitorTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-            _monitorTimer.Tick += (_, _) => UpdateReplayMonitor();
-            _monitorTimer.Start();
+            _uiDrainTimer = new DispatcherTimer(System.Windows.Threading.DispatcherPriority.Render)
+            {
+                Interval = _uiDrainInterval
+            };
+            _uiDrainTimer.Tick += (_, _) => DrainPendingFrames();
 
-            _backgroundWatchdog = new Timer(_ => RunBackgroundWatchdog(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+            ApplyFixedUiFpsSettings();
 
             AddFileCommand = new RelayCommand(_ =>
             {
@@ -243,73 +279,15 @@ namespace serial_scope_wpf.ViewModels
             MoveUpCommand = new RelayCommand(_ => { /* 阶段5f实现 */ });
             MoveDownCommand = new RelayCommand(_ => { /* 阶段5f实现 */ });
             ClearAllCommand = new RelayCommand(_ => ReplayFiles.Clear());
-            PlayCommand = new RelayCommand(async _ =>
+            TogglePlayStopCommand = new RelayCommand(async _ =>
             {
-                Console.WriteLine( $"[ReplayViewModel.PlayCommand] Play button clicked, IsPlaybackMode: {IsPlaybackMode}\n");
-
-                // 重置计数器和状态
-                ResetMonitorCounters();
-                _traceEntryCount = 0;
-                _startTime = null;
-                _hasSetBaseTime = false;
-                Progress = 0;
-                CurrentTime = "00:00:00";
-
-                Console.WriteLine( $"[ReplayViewModel.PlayCommand] Reset counters, ReplayFiles.Count: {ReplayFiles.Count}\n");
-
-                // 开始回放前清除时间基准，让它使用文件中的时间戳
-                if (_plotViewModel != null)
+                if (IsPlaying)
                 {
-                    _plotViewModel.AbsoluteTimeBase = null;
-                    _plotViewModel.IsUpdating = true; // 确保plot自动滚动被启用
-                    Console.WriteLine( $"[ReplayViewModel] Cleared AbsoluteTimeBase and enabled auto-scroll for replay\n");
+                    StopPlayback();
+                    return;
                 }
 
-                // 简单策略：如果没有加载文件，尝试加载第一个回放文件（示范用途）
-                if (_replayService != null && ReplayFiles.Count > 0)
-                {
-                    var file = ReplayFiles[0];
-                    Console.WriteLine( $"[ReplayViewModel.PlayCommand] Selected file: {file.FileName}, Status: {file.SendStatus}, Path: {file.FilePath}\n");
-                    // 检查发送状态，只有状态为"就绪"或"完成"时才允许回放
-                    if (file.SendStatus == "就绪" || file.SendStatus == "完成")
-                    {
-                        Console.WriteLine( $"[ReplayViewModel.PlayCommand] File status is ready, starting load...\n");
-
-                        try
-                        {
-                            await _replayService.LoadAsync(file.FilePath);
-                            Console.WriteLine( $"[ReplayViewModel.PlayCommand] File loaded successfully\n");
-
-                            // 设置总帧数用于进度计算
-                            TotalFrames = _replayService.GetFrameCount();
-                            Console.WriteLine( $"[ReplayViewModel.PlayCommand] TotalFrames: {TotalFrames}, SpeedMultiplier: {SpeedMultiplier}\n");
-
-                            _replayService.SetSpeed(SpeedMultiplier);
-                            _replayService.SetStepMilliseconds(StepMilliseconds);
-                            _replayService.Start();
-                            IsPlaying = true; IsPaused = false;
-
-                            // 更新文件状态为播放中
-                            _currentPlayingFile = file;
-                            file.SendStatus = "播放中";
-
-                            Console.WriteLine( $"[ReplayViewModel.PlayCommand] Playback started successfully\n");
-                        }
-                        catch (Exception ex)
-                        {
-                            // 记录错误但不崩溃程序
-                            Console.WriteLine( $"[ReplayViewModel.PlayCommand] Failed to start replay: {ex.Message}\n{ex.StackTrace}\n");
-                        }
-                    }
-                    else
-                    {
-                        Console.WriteLine( $"[ReplayViewModel.PlayCommand] File status '{file.SendStatus}' is not '就绪' or '完成', cannot start replay\n");
-                    }
-                }
-                else
-                {
-                    Console.WriteLine( $"[ReplayViewModel.PlayCommand] No replay service or no files available. Service: {_replayService != null}, Files: {ReplayFiles.Count}\n");
-                }
+                await StartPlaybackAsync();
             });
             PauseCommand = new RelayCommand(_ =>
             {
@@ -321,58 +299,193 @@ namespace serial_scope_wpf.ViewModels
                     _currentPlayingFile.SendStatus = "暂停";
                 }
             });
-            StopCommand = new RelayCommand(_ =>
+        }
+
+        private async System.Threading.Tasks.Task StartPlaybackAsync()
+        {
+            Console.WriteLine( $"[ReplayViewModel.PlayCommand] Play button clicked, IsPlaybackMode: {IsPlaybackMode}\n");
+
+            // 重置计数器和状态
+            ClearPendingFrames();
+            _traceEntryCount = 0;
+            _startTime = null;
+            _hasSetBaseTime = false;
+            Progress = 0;
+            CurrentTime = "00:00:00";
+
+            // 清空 Trace 和 Plot，确保回放从初始状态输出
+            _traceViewModel.Clear();
+            _plotViewModel?.Clear();
+
+            Console.WriteLine( $"[ReplayViewModel.PlayCommand] Reset counters, ReplayFiles.Count: {ReplayFiles.Count}\n");
+
+            // 开始回放前清除时间基准，让它使用文件中的时间戳
+            if (_plotViewModel != null)
             {
-                _replayService?.Stop();
-                IsPlaying = false; IsPaused = false; Progress = 0;
-                CurrentTime = "00:00:00";
-                _traceEntryCount = 0; // 重置序号计数器
-                _startTime = null; // 重置开始时间
-                _hasSetBaseTime = false; // 重置基准时间标志
-                TotalFrames = 0; // 重置总帧数
-                // 更新文件状态为完成
-                if (_currentPlayingFile != null)
-                {
-                    _currentPlayingFile.SendStatus = "完成";
-                    _currentPlayingFile = null;
-                }
-            });
-            SetSpeedCommand = new RelayCommand(p =>
+                _plotViewModel.AbsoluteTimeBase = null;
+                _plotViewModel.IsUpdating = true; // 确保plot自动滚动被启用
+                Console.WriteLine( $"[ReplayViewModel] Cleared AbsoluteTimeBase and enabled auto-scroll for replay\n");
+            }
+
+            // 简单策略：如果没有加载文件，尝试加载第一个回放文件（示范用途）
+            if (_replayService != null && ReplayFiles.Count > 0)
             {
-                if (p is string s && double.TryParse(s, out var speed))
+                var file = ReplayFiles[0];
+                Console.WriteLine( $"[ReplayViewModel.PlayCommand] Selected file: {file.FileName}, Status: {file.SendStatus}, Path: {file.FilePath}\n");
+                // 检查发送状态，只有状态为"就绪"或"完成"时才允许回放
+                if (file.SendStatus == "就绪" || file.SendStatus == "完成")
                 {
-                    SpeedMultiplier = speed;
-                    _replayService?.SetSpeed(speed);
+                    Console.WriteLine( $"[ReplayViewModel.PlayCommand] File status is ready, starting load...\n");
+
+                    try
+                    {
+                        await _replayService.LoadAsync(file.FilePath);
+                        Console.WriteLine( $"[ReplayViewModel.PlayCommand] File loaded successfully\n");
+
+                        // 设置总帧数用于进度计算
+                        TotalFrames = _replayService.GetFrameCount();
+                        Console.WriteLine( $"[ReplayViewModel.PlayCommand] TotalFrames: {TotalFrames}, SpeedMultiplier: {SpeedMultiplier}\n");
+
+                        _replayService.SetSpeed(SpeedMultiplier);
+                        _replayService.SetStepMilliseconds(_stepMilliseconds);
+                        _replayService.Start();
+                        IsPlaying = true; IsPaused = false;
+
+                        // 更新文件状态为播放中
+                        _currentPlayingFile = file;
+                        file.SendStatus = "播放中";
+
+                        Console.WriteLine( $"[ReplayViewModel.PlayCommand] Playback started successfully\n");
+                    }
+                    catch (Exception ex)
+                    {
+                        // 记录错误但不崩溃程序
+                        Console.WriteLine( $"[ReplayViewModel.PlayCommand] Failed to start replay: {ex.Message}\n{ex.StackTrace}\n");
+                    }
                 }
-            });
+                else
+                {
+                    Console.WriteLine( $"[ReplayViewModel.PlayCommand] File status '{file.SendStatus}' is not '就绪' or '完成', cannot start replay\n");
+                }
+            }
+            else
+            {
+                Console.WriteLine( $"[ReplayViewModel.PlayCommand] No replay service or no files available. Service: {_replayService != null}, Files: {ReplayFiles.Count}\n");
+            }
         }
 
-        /// <summary>回放监控文本</summary>
-        public string ReplayMonitorText
+        private void StopPlayback()
         {
-            get => _replayMonitorText;
-            private set => SetProperty(ref _replayMonitorText, value);
+            _forceStopRequested = true;
+            _isStopping = true;
+            ClearPendingFrames();
+            _drainScheduled = 0;
+            _replayService?.Stop();
+            IsPlaying = false; IsPaused = false; Progress = 0;
+            CurrentTime = "00:00:00";
+            _traceEntryCount = 0; // 重置序号计数器
+            _startTime = null; // 重置开始时间
+            _hasSetBaseTime = false; // 重置基准时间标志
+            TotalFrames = 0; // 重置总帧数
+            _uiFrameCounter = 0;
+            _lastUiFrameStride = 1;
+            _forceStopRequested = false;
+            // 更新文件状态为完成
+            if (_currentPlayingFile != null)
+            {
+                _currentPlayingFile.SendStatus = "完成";
+                _currentPlayingFile = null;
+            }
+            _isStopping = false;
         }
 
-        /// <summary>回放 Watchdog 状态</summary>
-        public string ReplayWatchdogStatus
+        private void ApplySpeedOption(ReplaySpeedOption? option)
         {
-            get => _replayWatchdogStatus;
-            private set => SetProperty(ref _replayWatchdogStatus, value);
+            if (option == null)
+            {
+                return;
+            }
+
+            // 合并设置速度倍率与回放步长
+            SpeedMultiplier = option.SpeedMultiplier;
+            _stepMilliseconds = option.StepMilliseconds;
+            if (_replayService != null)
+            {
+                // 避免在 UI 线程执行同步日志写入导致下拉卡顿
+                ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    _replayService.SetSpeed(option.SpeedMultiplier);
+                    _replayService.SetStepMilliseconds(option.StepMilliseconds);
+                });
+            }
         }
 
-        /// <summary>当前内存占用（MB）</summary>
-        public double ReplayMemoryMb
+        private void ApplyFixedUiFpsSettings()
         {
-            get => _replayMemoryMb;
-            private set => SetProperty(ref _replayMemoryMb, value);
+            // 固定帧率参数修正
+            if (_fixedUiFps < 30)
+            {
+                _fixedUiFps = 30;
+            }
+            else if (_fixedUiFps > 120)
+            {
+                _fixedUiFps = 120;
+            }
+
+            _fixedUiFrameInterval = TimeSpan.FromMilliseconds(1000.0 / _fixedUiFps);
+
+            // 刷新调速 + 回放同步（以 60fps 为 1x 基准）
+            double newSpeed = Math.Round(_fixedUiFps / 60.0, 2);
+            if (newSpeed <= 0)
+            {
+                newSpeed = 1.0;
+            }
+
+            SpeedMultiplier = newSpeed;
+            _replayService?.SetSpeed(newSpeed);
+
+            if (_uiDrainTimer == null)
+            {
+                return;
+            }
+
+            if (FixedUiFpsEnabled)
+            {
+                _uiDrainInterval = _fixedUiFrameInterval;
+                _uiDrainTimer.Interval = _uiDrainInterval;
+                if (IsPlaying && !_uiDrainTimer.IsEnabled)
+                {
+                    _uiDrainTimer.Start();
+                }
+            }
+        }
+
+        /// <summary>回放速度档位模型</summary>
+        public sealed class ReplaySpeedOption
+        {
+            public ReplaySpeedOption(string displayText, double speedMultiplier, int stepMilliseconds)
+            {
+                DisplayText = displayText;
+                SpeedMultiplier = speedMultiplier;
+                StepMilliseconds = stepMilliseconds;
+            }
+
+            /// <summary>下拉显示文本</summary>
+            public string DisplayText { get; set; }
+
+            /// <summary>速度倍率</summary>
+            public double SpeedMultiplier { get; set; }
+
+            /// <summary>步长（毫秒）</summary>
+            public int StepMilliseconds { get; set; }
         }
 
         private void OnFrameReady(serial_scope_wpf.Services.SerialFrame frame)
         {
-            // 记录回放帧到达（非 UI 线程）
-            Interlocked.Increment(ref _frameReadyCount);
-            Interlocked.Exchange(ref _lastFrameArrivedTicks, DateTime.UtcNow.Ticks);
+            if (_isStopping || !IsPlaying)
+            {
+                return;
+            }
 
             Console.WriteLine( $"[ReplayViewModel.OnFrameReady] Frame received, IsPlaybackMode: {IsPlaybackMode}, CMD: 0x{frame.Cmd:X2}, Data.Length: {frame.Data?.Length ?? 0}\n");
 
@@ -394,6 +507,7 @@ namespace serial_scope_wpf.ViewModels
             var traceModel = new Models.TraceEntry
             {
                 Index = _traceEntryCount, // 使用递增的序号
+                RealTimeStamp = DateTime.Now.ToString("HH:mm:ss:fff"),
                 TimeStamp = "0.000", // 初始设置为0，稍后会由TraceViewModel更新为正确的相对时间
                 FrameId = $"0x{frame.Cmd:X2}",
                 FrameName = GetFrameNameCallback?.Invoke(frame.Cmd) ?? $"CMD_{frame.Cmd:X2}", // 使用DBC消息名称
@@ -406,119 +520,423 @@ namespace serial_scope_wpf.ViewModels
 
             var vm = new TraceEntryViewModel(traceModel);
 
-            // 将所有 UI 更新（Trace 列表、Plot signals 和 CurrentTime）在 UI 线程执行，避免跨线程问题
-            App.Current.Dispatcher.BeginInvoke(new Action(() =>
+            // 低速直通：队列为空时直接同步渲染，减少轻载抖动
+            if (TryDirectRenderFrame(frame))
             {
-                try
+                return;
+            }
+
+            // 将所有 UI 更新（Trace 列表、Plot signals 和 CurrentTime）在 UI 线程执行，避免跨线程问题
+            _pendingFrames.Enqueue(frame);
+            Interlocked.Increment(ref _uiPendingCount);
+            ScheduleUiDrain();
+        }
+
+        private bool TryDirectRenderFrame(serial_scope_wpf.Services.SerialFrame frame)
+        {
+            if (FixedUiFpsEnabled || SpeedMultiplier > 1.5 || _isStopping || !IsPlaying)
+            {
+                return false;
+            }
+
+            if (Interlocked.Read(ref _uiPendingCount) > 0)
+            {
+                return false;
+            }
+
+            if (Interlocked.CompareExchange(ref _drainScheduled, 1, 0) != 0)
+            {
+                return false;
+            }
+
+            try
+            {
+                _lastDrainScheduleTicks = DateTime.UtcNow.Ticks;
+                _uiFrameCounter++;
+                var dispatcher = _uiDrainTimer.Dispatcher;
+                if (dispatcher == null)
                 {
-                    // 若 TraceViewModel 尚未初始化，直接跳过避免空引用
-                    var traceViewModel = _traceViewModel;
-                    if (traceViewModel == null)
+                    return false;
+                }
+
+                dispatcher.Invoke(DispatcherPriority.Input, new Action(() =>
+                {
+                    ProcessFramesOnUi(new List<serial_scope_wpf.Services.SerialFrame> { frame }, false);
+                }));
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                _drainScheduled = 0;
+            }
+        }
+
+        private void ScheduleUiDrain()
+        {
+            if (_isStopping || !IsPlaying)
+            {
+                return;
+            }
+
+            long pendingCount = Interlocked.Read(ref _uiPendingCount);
+            if (FixedUiFpsEnabled)
+            {
+                _lastDrainScheduleTicks = DateTime.UtcNow.Ticks;
+                if (!_uiDrainTimer.IsEnabled)
+                {
+                    _uiDrainTimer.Start();
+                }
+                return;
+            }
+            if (SpeedMultiplier <= 1.5 && pendingCount <= 10)
+            {
+                _lastDrainScheduleTicks = DateTime.UtcNow.Ticks;
+                if (_uiDrainTimer.IsEnabled)
+                {
+                    _uiDrainTimer.Stop();
+                }
+                _uiDrainTimer.Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(DrainPendingFrames));
+                return;
+            }
+
+            if (SpeedMultiplier <= 4 && pendingCount <= 50)
+            {
+                _lastDrainScheduleTicks = DateTime.UtcNow.Ticks;
+                _uiDrainTimer.Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(DrainPendingFrames));
+                return;
+            }
+
+            if (!_uiDrainTimer.IsEnabled)
+            {
+                _lastDrainScheduleTicks = DateTime.UtcNow.Ticks;
+                _uiDrainTimer.Start();
+            }
+        }
+
+        private void DrainPendingFrames()
+        {
+            if (Interlocked.CompareExchange(ref _drainScheduled, 1, 0) != 0)
+            {
+                return;
+            }
+
+            if (_forceStopRequested)
+            {
+                ClearPendingFrames();
+                _drainScheduled = 0;
+                _uiDrainTimer.Stop();
+                return;
+            }
+
+            if (_isStopping || !IsPlaying)
+            {
+                ClearPendingFrames();
+                _drainScheduled = 0;
+                if (_uiDrainTimer.IsEnabled)
+                {
+                    _uiDrainTimer.Stop();
+                }
+                return;
+            }
+
+            int processed = 0;
+            long startTicks = DateTime.UtcNow.Ticks;
+            double latencyMs = (startTicks - _lastDrainScheduleTicks) / (double)TimeSpan.TicksPerMillisecond;
+            var workWatch = Stopwatch.StartNew();
+            long pendingCount = Interlocked.Read(ref _uiPendingCount);
+            UpdateUiDrainParameters(pendingCount);
+            int stride = GetUiFrameStride(pendingCount);
+
+            if (pendingCount > UiDropThreshold)
+            {
+                long dropTarget = pendingCount - UiDropKeep;
+                long dropped = 0;
+                while (dropped < dropTarget && _pendingFrames.TryDequeue(out _))
+                {
+                    dropped++;
+                }
+
+                if (dropped > 0)
+                {
+                    Interlocked.Add(ref _uiPendingCount, -dropped);
+                }
+            }
+
+            try
+            {
+                var batchFrames = new List<serial_scope_wpf.Services.SerialFrame>(MaxUiFramesPerBatch);
+                while (processed < MaxUiFramesPerBatch && _pendingFrames.TryDequeue(out var frame))
+                {
+                    _uiFrameCounter++;
+                    bool shouldProcess = stride <= 1 || (_uiFrameCounter % stride == 0);
+                    if (shouldProcess)
                     {
-                        return;
+                        batchFrames.Add(frame);
                     }
+                    processed++;
+                    Interlocked.Decrement(ref _uiPendingCount);
 
-                    // 如果全局暂停，则跳过此帧，不更新UI
-                    if (traceViewModel.MainViewModel?.IsPausedAll == true)
+                    if (workWatch.ElapsedMilliseconds >= _uiDrainBudgetMs)
                     {
-                        return;
+                        break;
                     }
+                }
 
-                    // 如果是第一帧，设置基准时间
-                    if (!_hasSetBaseTime)
+                if (batchFrames.Count > 0)
+                {
+                    ProcessFramesOnUi(batchFrames, stride > 1);
+                }
+            }
+            finally
+            {
+                workWatch.Stop();
+                _drainScheduled = 0;
+
+                if (processed > 0)
+                {
+                    long workMs = (long)Math.Round(workWatch.Elapsed.TotalMilliseconds);
+                    double perFrameWork = workMs / Math.Max(1.0, processed);
+                    Interlocked.Add(ref _uiLatencySumMs, (long)Math.Round(latencyMs * processed));
+                    Interlocked.Add(ref _uiLatencySamples, processed);
+                    Interlocked.Add(ref _uiWorkSumMs, (long)Math.Round(perFrameWork * processed));
+                    Interlocked.Add(ref _uiWorkSamples, processed);
+                    UpdateMaxUiWork((long)Math.Round(perFrameWork));
+
+                    if (stride != _lastUiFrameStride)
                     {
-                        traceViewModel.UpdateBaseTime(frame.Timestamp);
-                        _hasSetBaseTime = true;
-                        _startTime = frame.Timestamp; // 记录回放开始时间
+                        _lastUiFrameStride = stride;
                     }
+                }
+            }
 
-                    traceViewModel.AddTraceEntry(vm);
+            if (!_pendingFrames.IsEmpty)
+            {
+                ScheduleUiDrain();
+            }
+            else if (_uiDrainTimer.IsEnabled)
+            {
+                _uiDrainTimer.Stop();
+            }
 
-                    // 设置正确的相对时间
+            _drainScheduled = 0;
+        }
+
+        private void UpdateUiDrainParameters(long pendingCount)
+        {
+            TimeSpan newInterval;
+            int newBudget;
+            bool disableSampling = SpeedMultiplier <= 4;
+
+            if (FixedUiFpsEnabled)
+            {
+                // 固定帧率模式下仅调整预算，不改变节拍
+                if (pendingCount >= 400)
+                {
+                    newBudget = 14;
+                }
+                else if (pendingCount >= 200)
+                {
+                    newBudget = 12;
+                }
+                else
+                {
+                    newBudget = 10;
+                }
+
+                _uiDrainBudgetMs = newBudget;
+                if (_uiDrainInterval != _fixedUiFrameInterval)
+                {
+                    _uiDrainInterval = _fixedUiFrameInterval;
+                    _uiDrainTimer.Interval = _uiDrainInterval;
+                }
+                return;
+            }
+
+            if (pendingCount >= 800)
+            {
+                newInterval = TimeSpan.FromMilliseconds(8);
+                newBudget = 14;
+            }
+            else if (pendingCount >= 400)
+            {
+                newInterval = TimeSpan.FromMilliseconds(12);
+                newBudget = 12;
+            }
+            else if (pendingCount >= 200)
+            {
+                newInterval = TimeSpan.FromMilliseconds(16);
+                newBudget = 10;
+            }
+            else
+            {
+                if (SpeedMultiplier <= 1.5)
+                {
+                    newInterval = TimeSpan.FromMilliseconds(8);
+                    newBudget = 12;
+                }
+                else
+                {
+                    newInterval = SpeedMultiplier <= 4 ? TimeSpan.FromMilliseconds(16) : TimeSpan.FromMilliseconds(33);
+                    newBudget = SpeedMultiplier <= 4 ? 10 : 8;
+                }
+            }
+
+            _uiDrainBudgetMs = newBudget;
+
+            if (disableSampling)
+            {
+                _lastUiFrameStride = 1;
+            }
+
+            if (newInterval != _uiDrainInterval)
+            {
+                _uiDrainInterval = newInterval;
+                _uiDrainTimer.Interval = _uiDrainInterval;
+            }
+        }
+
+        private void ClearPendingFrames()
+        {
+            long dropped = 0;
+            while (_pendingFrames.TryDequeue(out _))
+            {
+                dropped++;
+            }
+
+            if (dropped > 0)
+            {
+                Interlocked.Add(ref _uiPendingCount, -dropped);
+            }
+        }
+
+        private void ProcessFramesOnUi(List<serial_scope_wpf.Services.SerialFrame> frames, bool isSampled)
+        {
+            try
+            {
+                var traceViewModel = _traceViewModel;
+                if (traceViewModel == null || frames == null || frames.Count == 0)
+                {
+                    return;
+                }
+
+                if (traceViewModel.MainViewModel?.IsPausedAll == true)
+                {
+                    return;
+                }
+
+                if (!_hasSetBaseTime)
+                {
+                    traceViewModel.UpdateBaseTime(frames[0].Timestamp);
+                    _hasSetBaseTime = true;
+                    _startTime = frames[0].Timestamp;
+                }
+
+                var traceBatch = new List<TraceEntryViewModel>(frames.Count);
+                foreach (var frame in frames)
+                {
+                    _traceEntryCount++;
+                    var dataBytes = frame.Data ?? Array.Empty<byte>();
+                    var dataString = BitConverter.ToString(dataBytes).Replace("-", " ");
+                    var traceModel = new Models.TraceEntry
+                    {
+                        Index = _traceEntryCount,
+                        RealTimeStamp = DateTime.Now.ToString("HH:mm:ss:fff"),
+                        TimeStamp = "0.000",
+                        FrameId = $"0x{frame.Cmd:X2}",
+                        FrameName = GetFrameNameCallback?.Invoke(frame.Cmd) ?? $"CMD_{frame.Cmd:X2}",
+                        Direction = frame.Direction,
+                        Length = frame.Length.ToString(),
+                        Data = dataString,
+                        CheckStatus = "OK",
+                        RawData = dataBytes
+                    };
+
+                    var vm = new TraceEntryViewModel(traceModel);
+
                     if (_startTime.HasValue)
                     {
                         double relativeSeconds = (frame.Timestamp - _startTime.Value).TotalSeconds;
                         vm.UpdateRelativeTime(relativeSeconds);
-                        // 确保时间显示也被更新（特别是绝对时间格式）
                         vm.UpdateTimeDisplay(traceViewModel.TimeDisplayFormat, _startTime.Value);
                     }
 
-                    // 更新回放进度和时间显示
-                    if (_startTime.HasValue)
+                    traceBatch.Add(vm);
+                }
+
+                traceViewModel.AddTraceEntries(traceBatch);
+
+                var lastFrame = frames[^1];
+
+                if (_startTime.HasValue)
+                {
+                    var currentTime = lastFrame.Timestamp - _startTime.Value;
+                    CurrentTime = currentTime.ToString(@"hh\:mm\:ss\.fff");
+
+                    if (TotalFrames > 0)
                     {
-                        var currentTime = frame.Timestamp - _startTime.Value;
-                        CurrentTime = currentTime.ToString(@"hh\:mm\:ss\.fff");
-                        
-                        // 计算进度（基于帧数）
-                        if (TotalFrames > 0)
-                        {
-                            Progress = Math.Min((_traceEntryCount / (double)TotalFrames) * 100, 100);
-                        }
+                        Progress = Math.Min((_traceEntryCount / (double)TotalFrames) * 100, 100);
                     }
+                }
 
-                    // 额外：将回放帧的信号值更新到 Plot/Signals
-                    // 注意：目前更新所有信号，阶段5完成后将只更新已添加到Plot的信号
-                    if (_plotViewModel != null && _plotViewModel.Signals != null)
+                if (_plotViewModel != null && _plotViewModel.Signals != null)
+                {
+                    if (!_plotViewModel.AbsoluteTimeBase.HasValue)
                     {
-                        // 如果还没有设置 AbsoluteTimeBase，则以第一帧时间作为基准
-                        if (!_plotViewModel.AbsoluteTimeBase.HasValue)
-                        {
-                            _plotViewModel.AbsoluteTimeBase = frame.Timestamp;
-                            Console.WriteLine( $"[ReplayViewModel] Set AbsoluteTimeBase to {frame.Timestamp}\n");
-                        }
-                        var baseTime = _plotViewModel.AbsoluteTimeBase ?? frame.Timestamp;
-                        double seconds = (frame.Timestamp - baseTime).TotalSeconds;
-                        _plotViewModel.CurrentTime = seconds;
-                        Console.WriteLine( $"[ReplayViewModel] Frame timestamp: {frame.Timestamp}, baseTime: {baseTime}, seconds: {seconds}\n");
+                        _plotViewModel.AbsoluteTimeBase = lastFrame.Timestamp;
+                        Console.WriteLine($"[ReplayViewModel] Set AbsoluteTimeBase to {lastFrame.Timestamp}\n");
+                    }
+                    var baseTime = _plotViewModel.AbsoluteTimeBase ?? lastFrame.Timestamp;
+                    double seconds = (lastFrame.Timestamp - baseTime).TotalSeconds;
+                    _plotViewModel.CurrentTime = seconds;
+                    Console.WriteLine($"[ReplayViewModel] Frame timestamp: {lastFrame.Timestamp}, baseTime: {baseTime}, seconds: {seconds}\n");
 
-                            // 使用配置化的映射解析任意命令的字段
-                            if (frame.Data != null)
+                    if (lastFrame.Data != null)
+                    {
+                        var fields = _mappingService.GetFieldsForCmd(lastFrame.Cmd);
+                        foreach (var f in fields)
+                        {
+                            var decoded = serial_scope_wpf.Services.SignalMappingService.DecodeField(lastFrame.Data, f);
+
+                            if (decoded != null)
                             {
-                                var fields = _mappingService.GetFieldsForCmd(frame.Cmd);
-                                foreach (var f in fields)
+                                foreach (var s in _plotViewModel.Signals)
                                 {
-                                    var decoded = serial_scope_wpf.Services.SignalMappingService.DecodeField(frame.Data, f);
-                                    
-                                    if (decoded != null)
+                                    if (s.Name == f.Signal)
                                     {
-                                        foreach (var s in _plotViewModel.Signals)
-                                        {
-                                            if (s.Name == f.Signal)
-                                            {
-                                                Console.WriteLine( $"[ReplayViewModel] Setting signal '{s.Name}' from '{s.Value}' to '{decoded}' at time {seconds:F3}\n");
-                                                s.Value = decoded;
-                                                if (!string.IsNullOrEmpty(f.Unit)) s.Unit = f.Unit;
-                                            }
-                                        }
-                                    }
-                                }
-                                
-                                // 在同一数据帧下，为所有映射的信号强制确认值，确保在同一时间戳上都有数据点
-                                // 即使信号值没有变化，也要添加数据点表示信号被确认接收
-                                foreach (var f in fields)
-                                {
-                                    foreach (var s in _plotViewModel.Signals)
-                                    {
-                                        if (s.Name == f.Signal)
-                                        {
-                                            s.ConfirmValue();
-                                            Console.WriteLine( $"[ReplayViewModel] Confirmed signal '{s.Name}' at time {seconds:F3}\n");
-                                        }
+                                        Console.WriteLine($"[ReplayViewModel] Setting signal '{s.Name}' from '{s.Value}' to '{decoded}' at time {seconds:F3}\n");
+                                        s.Value = decoded;
+                                        if (!string.IsNullOrEmpty(f.Unit)) s.Unit = f.Unit;
                                     }
                                 }
                             }
-                    }
+                        }
 
-                    // UI 更新完成记录
-                    Interlocked.Increment(ref _uiUpdateCount);
-                    Interlocked.Exchange(ref _lastUiUpdateTicks, DateTime.UtcNow.Ticks);
+                        if (!isSampled)
+                        {
+                            foreach (var f in fields)
+                            {
+                                foreach (var s in _plotViewModel.Signals)
+                                {
+                                    if (s.Name == f.Signal)
+                                    {
+                                        s.ConfirmValue();
+                                        Console.WriteLine($"[ReplayViewModel] Confirmed signal '{s.Name}' at time {seconds:F3}\n");
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
-                catch (Exception ex)
-                {
-                    // 保持稳定性：记录错误但不中断回放
-                    Console.WriteLine($"[ReplayViewModel.OnFrameReady] UI update error: {ex}");
-                }
-            }));
+
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[ReplayViewModel.ProcessFramesOnUi] UI update error: {ex}");
+            }
         }
 
         /// <summary>
@@ -538,149 +956,47 @@ namespace serial_scope_wpf.ViewModels
                     _currentPlayingFile.SendStatus = "完成";
                     _currentPlayingFile = null;
                 }
-                Console.WriteLine( $"[ReplayViewModel] Playback stopped, total frames: {_traceEntryCount}\n");
+                Console.WriteLine($"[ReplayViewModel] Playback stopped, total frames: {_traceEntryCount}\n");
             }));
         }
 
-        private void ResetMonitorCounters()
+
+        private int GetUiFrameStride(long pendingCount)
         {
-            Interlocked.Exchange(ref _frameReadyCount, 0);
-            Interlocked.Exchange(ref _uiUpdateCount, 0);
-            Interlocked.Exchange(ref _lastFrameArrivedTicks, 0);
-            Interlocked.Exchange(ref _lastUiUpdateTicks, 0);
-            _replayUiStallCounter = 0;
-            _lastReplayFrameCount = 0;
-            _lastReplayUiCount = 0;
-            _watchdogNextNotifyTicks = 0;
-            _bgStallCounter = 0;
-            _bgLastFrameCount = 0;
-            _bgLastUiCount = 0;
-            _lastGapFastForwardSeconds = 0;
-            _lastGapFastForwardAt = DateTime.MinValue;
-        }
-
-        private void UpdateReplayMonitor()
-        {
-            long frameCount = FrameReadyCount;
-            long uiCount = UiUpdateCount;
-            bool plotUpdating = _plotViewModel?.IsUpdating ?? false;
-            bool tracePaused = _traceViewModel?.IsPaused ?? false;
-
-            ReplayMemoryMb = Math.Round(GC.GetTotalMemory(false) / 1024.0 / 1024.0, 1);
-
-            if (IsPlaying)
+            if (SpeedMultiplier <= 4)
             {
-                bool frameGrowing = frameCount > _lastReplayFrameCount;
-                bool uiGrowing = uiCount > _lastReplayUiCount;
-
-                if (frameGrowing && !uiGrowing)
-                {
-                    _replayUiStallCounter++;
-                }
-                else if (frameGrowing || uiGrowing)
-                {
-                    _replayUiStallCounter = 0;
-                    _watchdogNextNotifyTicks = 0;
-                }
-
-                bool stalled = _replayUiStallCounter >= WatchdogThreshold;
-                ReplayWatchdogStatus = stalled ? "疑似卡住" : "正常";
-
-                if (stalled)
-                {
-                    NotifyWatchdog("回放检测到疑似卡住：帧停止或 UI 长时间未更新。请查看日志。");
-                }
-            }
-            else
-            {
-                _replayUiStallCounter = 0;
-                _watchdogNextNotifyTicks = 0;
-                ReplayWatchdogStatus = "正常";
+                return 1;
             }
 
-            long lastFrameTicks = LastFrameArrivedTicks;
-            double frameAgeSec = lastFrameTicks > 0 ? Math.Max(0, (DateTime.UtcNow.Ticks - lastFrameTicks) / (double)TimeSpan.TicksPerSecond) : 0;
-            string gapText = _lastGapFastForwardSeconds > 0
-                ? $"{_lastGapFastForwardSeconds:F1}s"
-                : "无";
-            ReplayMonitorText = $"回放帧:{frameCount} UI:{uiCount} 进度:{Progress:F1}% Plot:{(plotUpdating ? "运行" : "暂停")} Trace:{(tracePaused ? "暂停" : "运行")} 内存:{ReplayMemoryMb:F1}MB 帧间隔:{frameAgeSec:F1}s 空档快进:{gapText} WD:{ReplayWatchdogStatus}";
-            AppendMonitorLog("INFO", ReplayMonitorText);
+            if (pendingCount >= UiStrideThreshold3)
+            {
+                return 10;
+            }
 
-            _lastReplayFrameCount = frameCount;
-            _lastReplayUiCount = uiCount;
+            if (pendingCount >= UiStrideThreshold2)
+            {
+                return 5;
+            }
+
+            if (pendingCount >= UiStrideThreshold1)
+            {
+                return 2;
+            }
+
+            return 1;
         }
 
-        private void RunBackgroundWatchdog()
+        private void UpdateMaxUiWork(long workMs)
         {
-            try
+            long initialValue;
+            do
             {
-                if (!IsPlaying)
+                initialValue = Interlocked.Read(ref _uiWorkMaxMs);
+                if (workMs <= initialValue)
                 {
-                    _bgStallCounter = 0;
-                    _bgLastFrameCount = FrameReadyCount;
-                    _bgLastUiCount = UiUpdateCount;
                     return;
                 }
-
-                long frameCount = FrameReadyCount;
-                long uiCount = UiUpdateCount;
-
-                bool frameGrowing = frameCount > _bgLastFrameCount;
-                bool uiGrowing = uiCount > _bgLastUiCount;
-
-                if (frameGrowing && !uiGrowing)
-                {
-                    _bgStallCounter++;
-                }
-                else if (frameGrowing || uiGrowing)
-                {
-                    _bgStallCounter = 0;
-                    _watchdogNextNotifyTicks = 0;
-                }
-
-                long lastUiTicks = LastUiUpdateTicks;
-                long lastFrameTicks = LastFrameArrivedTicks;
-                bool uiStalled = lastUiTicks > 0 && (DateTime.UtcNow.Ticks - lastUiTicks) > UiStallTicks;
-                bool frameStalled = lastFrameTicks > 0 && (DateTime.UtcNow.Ticks - lastFrameTicks) > FrameStallTicks;
-                bool stalled = (_bgStallCounter >= WatchdogThreshold && uiStalled) || frameStalled;
-
-                if (stalled)
-                {
-                    NotifyWatchdog("回放检测到疑似卡住（后台监控）：帧停止或 UI 长时间未更新。请查看日志。");
-                }
-
-                _bgLastFrameCount = frameCount;
-                _bgLastUiCount = uiCount;
-            }
-            catch (Exception ex)
-            {
-                AppendMonitorLog("ERROR", $"后台Watchdog异常: {ex.Message}");
-            }
-        }
-
-        private void AppendMonitorLog(string level, string message)
-        {
-            try
-            {
-                string line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{level}] {message}{Environment.NewLine}";
-                File.AppendAllText(_monitorLogPath, line);
-            }
-            catch
-            {
-                // 忽略日志写入失败
-            }
-        }
-
-        private void OnReplayDiagnosticLog(string message)
-        {
-            AppendMonitorLog("DEBUG", message);
-        }
-
-        private void OnGapFastForwarded(double gapSeconds)
-        {
-            _lastGapFastForwardSeconds = gapSeconds;
-            _lastGapFastForwardAt = DateTime.Now;
-            AppendMonitorLog("WARN", $"空档快进 {gapSeconds:F1}s");
+            } while (Interlocked.CompareExchange(ref _uiWorkMaxMs, workMs, initialValue) != initialValue);
         }
 
         private void ApplyReplaySettings()
@@ -702,46 +1018,5 @@ namespace serial_scope_wpf.ViewModels
             }
         }
 
-        private void NotifyWatchdog(string message)
-        {
-            long nowTicks = DateTime.UtcNow.Ticks;
-            if (nowTicks < _watchdogNextNotifyTicks)
-            {
-                return;
-            }
-
-            _watchdogNextNotifyTicks = nowTicks + WatchdogCooldownTicks;
-
-            AppendMonitorLog("ERROR", message);
-
-            Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
-            {
-                if (IsPlaying)
-                {
-                    try
-                    {
-                        _replayService?.Pause();
-                        IsPaused = true;
-                        if (_currentPlayingFile != null)
-                        {
-                            _currentPlayingFile.SendStatus = "暂停";
-                        }
-                    }
-                    catch
-                    {
-                        // 忽略自动暂停异常
-                    }
-                }
-            }));
-        }
-
-        private static string BuildMonitorLogPath()
-        {
-            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            string logDir = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "External", "Logs"));
-            Directory.CreateDirectory(logDir);
-            string fileName = $"replay_monitor_{DateTime.Now:yyyyMMdd}.log";
-            return Path.Combine(logDir, fileName);
-        }
     }
 }

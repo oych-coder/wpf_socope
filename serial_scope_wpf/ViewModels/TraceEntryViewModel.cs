@@ -30,6 +30,7 @@ namespace serial_scope_wpf.ViewModels
 
         // ── 基础属性 ──
         public int Index => _model.Index;
+        public string RealTimeStamp => _model.RealTimeStamp;
         public string TimeStamp => _displayTime;
         public string FrameId => _model.FrameId;
         public string FrameName => _model.FrameName;
