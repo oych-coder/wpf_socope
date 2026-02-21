@@ -7,6 +7,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using serial_scope_wpf.Helpers;
 using serial_scope_wpf.ViewModels.Base;
 
 namespace serial_scope_wpf.ViewModels
@@ -305,7 +306,7 @@ namespace serial_scope_wpf.ViewModels
 
         private async System.Threading.Tasks.Task StartPlaybackAsync()
         {
-            Console.WriteLine( $"[ReplayViewModel.PlayCommand] Play button clicked, IsPlaybackMode: {IsPlaybackMode}\n");
+            DebugLog.WriteLine($"[ReplayViewModel.PlayCommand] Play button clicked, IsPlaybackMode: {IsPlaybackMode}\n");
 
             // 重置计数器和状态
             ClearPendingFrames();
@@ -319,34 +320,34 @@ namespace serial_scope_wpf.ViewModels
             _traceViewModel.Clear();
             _plotViewModel?.Clear();
 
-            Console.WriteLine( $"[ReplayViewModel.PlayCommand] Reset counters, ReplayFiles.Count: {ReplayFiles.Count}\n");
+            DebugLog.WriteLine($"[ReplayViewModel.PlayCommand] Reset counters, ReplayFiles.Count: {ReplayFiles.Count}\n");
 
             // 开始回放前清除时间基准，让它使用文件中的时间戳
             if (_plotViewModel != null)
             {
                 _plotViewModel.AbsoluteTimeBase = null;
                 _plotViewModel.IsUpdating = true; // 确保plot自动滚动被启用
-                Console.WriteLine( $"[ReplayViewModel] Cleared AbsoluteTimeBase and enabled auto-scroll for replay\n");
+                DebugLog.WriteLine($"[ReplayViewModel] Cleared AbsoluteTimeBase and enabled auto-scroll for replay\n");
             }
 
             // 简单策略：如果没有加载文件，尝试加载第一个回放文件（示范用途）
             if (_replayService != null && ReplayFiles.Count > 0)
             {
                 var file = ReplayFiles[0];
-                Console.WriteLine( $"[ReplayViewModel.PlayCommand] Selected file: {file.FileName}, Status: {file.SendStatus}, Path: {file.FilePath}\n");
+                DebugLog.WriteLine($"[ReplayViewModel.PlayCommand] Selected file: {file.FileName}, Status: {file.SendStatus}, Path: {file.FilePath}\n");
                 // 检查发送状态，只有状态为"就绪"或"完成"时才允许回放
                 if (file.SendStatus == "就绪" || file.SendStatus == "完成")
                 {
-                    Console.WriteLine( $"[ReplayViewModel.PlayCommand] File status is ready, starting load...\n");
+                    DebugLog.WriteLine($"[ReplayViewModel.PlayCommand] File status is ready, starting load...\n");
 
                     try
                     {
                         await _replayService.LoadAsync(file.FilePath);
-                        Console.WriteLine( $"[ReplayViewModel.PlayCommand] File loaded successfully\n");
+                        DebugLog.WriteLine($"[ReplayViewModel.PlayCommand] File loaded successfully\n");
 
                         // 设置总帧数用于进度计算
                         TotalFrames = _replayService.GetFrameCount();
-                        Console.WriteLine( $"[ReplayViewModel.PlayCommand] TotalFrames: {TotalFrames}, SpeedMultiplier: {SpeedMultiplier}\n");
+                        DebugLog.WriteLine($"[ReplayViewModel.PlayCommand] TotalFrames: {TotalFrames}, SpeedMultiplier: {SpeedMultiplier}\n");
 
                         _replayService.SetSpeed(SpeedMultiplier);
                         _replayService.SetStepMilliseconds(_stepMilliseconds);
@@ -357,22 +358,22 @@ namespace serial_scope_wpf.ViewModels
                         _currentPlayingFile = file;
                         file.SendStatus = "播放中";
 
-                        Console.WriteLine( $"[ReplayViewModel.PlayCommand] Playback started successfully\n");
+                        DebugLog.WriteLine($"[ReplayViewModel.PlayCommand] Playback started successfully\n");
                     }
                     catch (Exception ex)
                     {
                         // 记录错误但不崩溃程序
-                        Console.WriteLine( $"[ReplayViewModel.PlayCommand] Failed to start replay: {ex.Message}\n{ex.StackTrace}\n");
+                        DebugLog.WriteLine($"[ReplayViewModel.PlayCommand] Failed to start replay: {ex.Message}\n{ex.StackTrace}\n");
                     }
                 }
                 else
                 {
-                    Console.WriteLine( $"[ReplayViewModel.PlayCommand] File status '{file.SendStatus}' is not '就绪' or '完成', cannot start replay\n");
+                    DebugLog.WriteLine($"[ReplayViewModel.PlayCommand] File status '{file.SendStatus}' is not '就绪' or '完成', cannot start replay\n");
                 }
             }
             else
             {
-                Console.WriteLine( $"[ReplayViewModel.PlayCommand] No replay service or no files available. Service: {_replayService != null}, Files: {ReplayFiles.Count}\n");
+                DebugLog.WriteLine($"[ReplayViewModel.PlayCommand] No replay service or no files available. Service: {_replayService != null}, Files: {ReplayFiles.Count}\n");
             }
         }
 
@@ -489,16 +490,16 @@ namespace serial_scope_wpf.ViewModels
                 return;
             }
 
-            Console.WriteLine( $"[ReplayViewModel.OnFrameReady] Frame received, IsPlaybackMode: {IsPlaybackMode}, CMD: 0x{frame.Cmd:X2}, Data.Length: {frame.Data?.Length ?? 0}\n");
+            DebugLog.WriteLine($"[ReplayViewModel.OnFrameReady] Frame received, IsPlaybackMode: {IsPlaybackMode}, CMD: 0x{frame.Cmd:X2}, Data.Length: {frame.Data?.Length ?? 0}\n");
 
             // 只有在回放模式下才处理回放数据
             if (!IsPlaybackMode)
             {
-                Console.WriteLine( $"[ReplayViewModel.OnFrameReady] Ignoring frame because not in playback mode\n");
+                DebugLog.WriteLine($"[ReplayViewModel.OnFrameReady] Ignoring frame because not in playback mode\n");
                 return;
             }
 
-            Console.WriteLine( $"[ReplayViewModel.OnFrameReady] Processing frame in playback mode\n");
+            DebugLog.WriteLine($"[ReplayViewModel.OnFrameReady] Processing frame in playback mode\n");
 
             // 递增序号计数器
             _traceEntryCount++;
@@ -903,7 +904,7 @@ namespace serial_scope_wpf.ViewModels
                     if (!_plotViewModel.AbsoluteTimeBase.HasValue)
                     {
                         _plotViewModel.AbsoluteTimeBase = frames[0].Timestamp;
-                        Console.WriteLine($"[ReplayViewModel] Set AbsoluteTimeBase to {_plotViewModel.AbsoluteTimeBase}\n");
+                        DebugLog.WriteLine($"[ReplayViewModel] Set AbsoluteTimeBase to {_plotViewModel.AbsoluteTimeBase}\n");
                     }
 
                     var baseTime = _plotViewModel.AbsoluteTimeBase ?? frames[0].Timestamp;
@@ -918,7 +919,7 @@ namespace serial_scope_wpf.ViewModels
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[ReplayViewModel.ProcessFramesOnUi] UI update error: {ex}");
+                DebugLog.WriteLine($"[ReplayViewModel.ProcessFramesOnUi] UI update error: {ex}");
             }
         }
 
@@ -1007,7 +1008,7 @@ namespace serial_scope_wpf.ViewModels
                     _currentPlayingFile.SendStatus = "完成";
                     _currentPlayingFile = null;
                 }
-                Console.WriteLine($"[ReplayViewModel] Playback stopped, total frames: {_traceEntryCount}\n");
+                DebugLog.WriteLine($"[ReplayViewModel] Playback stopped, total frames: {_traceEntryCount}\n");
             }));
         }
 

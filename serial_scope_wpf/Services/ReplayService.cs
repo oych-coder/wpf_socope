@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
+using serial_scope_wpf.Helpers;
 
 namespace serial_scope_wpf.Services
 {
@@ -262,7 +263,7 @@ namespace serial_scope_wpf.Services
         private void LogDiagnostic(string message)
         {
             DiagnosticLog?.Invoke($"[ReplayService] {message}");
-            Debug.WriteLine($"[ReplayService] {message}");
+            DebugLog.WriteLine($"[ReplayService] {message}");
         }
 
         public void Dispose()
