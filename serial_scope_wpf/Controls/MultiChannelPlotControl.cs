@@ -200,17 +200,34 @@ namespace serial_scope_wpf.Controls
         public static readonly DependencyProperty CursorPositionProperty =
             DependencyProperty.Register(nameof(CursorPosition), typeof(double),
                 typeof(MultiChannelPlotControl),
-                new FrameworkPropertyMetadata(5.0, FrameworkPropertyMetadataOptions.AffectsRender));
+                new FrameworkPropertyMetadata(5.0, FrameworkPropertyMetadataOptions.AffectsRender,
+                    null, CoerceCursorPosition));
 
         public static readonly DependencyProperty CursorAPositionProperty =
             DependencyProperty.Register(nameof(CursorAPosition), typeof(double),
                 typeof(MultiChannelPlotControl),
-                new FrameworkPropertyMetadata(4.5, FrameworkPropertyMetadataOptions.AffectsRender));
+                new FrameworkPropertyMetadata(4.5, FrameworkPropertyMetadataOptions.AffectsRender,
+                    null, CoerceCursorPosition));
 
         public static readonly DependencyProperty CursorBPositionProperty =
             DependencyProperty.Register(nameof(CursorBPosition), typeof(double),
                 typeof(MultiChannelPlotControl),
-                new FrameworkPropertyMetadata(5.5, FrameworkPropertyMetadataOptions.AffectsRender));
+                new FrameworkPropertyMetadata(5.5, FrameworkPropertyMetadataOptions.AffectsRender,
+                    null, CoerceCursorPosition));
+
+        private static object CoerceCursorPosition(DependencyObject d, object baseValue)
+        {
+            if (d is not MultiChannelPlotControl c || baseValue is not double value)
+                return baseValue;
+
+            if (double.IsNaN(value) || double.IsInfinity(value))
+                return c._viewXMin;
+
+            if (c._viewXMax <= c._viewXMin)
+                return value;
+
+            return Math.Max(c._viewXMin, Math.Min(c._viewXMax, value));
+        }
 
         /// <summary>绝对时间基准时间</summary>
         public static readonly DependencyProperty AbsoluteTimeBaseProperty =
@@ -343,6 +360,11 @@ namespace serial_scope_wpf.Controls
                     {
                         c.CursorBPosition = Math.Max(minAllowed, Math.Min(maxAllowed, c.CursorBPosition));
                     }
+
+                    // 视图改变后强制夹紧光标值，确保不越界
+                    c.CoerceValue(CursorPositionProperty);
+                    c.CoerceValue(CursorAPositionProperty);
+                    c.CoerceValue(CursorBPositionProperty);
                     
                     c.InvalidateVisual();
                 }
@@ -494,19 +516,19 @@ namespace serial_scope_wpf.Controls
             // 测量光标（红色）
             var cursorBrush = new SolidColorBrush(Color.FromRgb(0xE8, 0x11, 0x23));
             cursorBrush.Freeze();
-            _cursorPen = new Pen(cursorBrush, 1) { DashStyle = DashStyles.Dash };
+            _cursorPen = new Pen(cursorBrush, 2) { DashStyle = DashStyles.Dash };
             _cursorPen.Freeze();
 
             // 差分光标A（蓝色）
             var cursorABrush = new SolidColorBrush(Color.FromRgb(0x00, 0x78, 0xD4));
             cursorABrush.Freeze();
-            _cursorAPen = new Pen(cursorABrush, 1) { DashStyle = DashStyles.Dash };
+            _cursorAPen = new Pen(cursorABrush, 2) { DashStyle = DashStyles.Dash };
             _cursorAPen.Freeze();
 
             // 差分光标B（绿色）
             var cursorBBrush = new SolidColorBrush(Color.FromRgb(0x10, 0x7C, 0x10));
             cursorBBrush.Freeze();
-            _cursorBPen = new Pen(cursorBBrush, 1) { DashStyle = DashStyles.Dash };
+            _cursorBPen = new Pen(cursorBBrush, 2) { DashStyle = DashStyles.Dash };
             _cursorBPen.Freeze();
 
             // 刻度标签颜色
@@ -1655,9 +1677,10 @@ namespace serial_scope_wpf.Controls
         private void DrawCursors(DrawingContext dc, double left, double top, double right, double bottom)
         {
             // 测量光标（单光标）
-            if (IsCursorActive && CursorPosition >= _viewXMin && CursorPosition <= _viewXMax)
+            if (IsCursorActive)
             {
-                double x = MapX(CursorPosition, left, right);
+                double clamped = Math.Max(_viewXMin, Math.Min(_viewXMax, CursorPosition));
+                double x = MapX(clamped, left, right);
                 dc.DrawLine(_cursorPen, new Point(x, top), new Point(x, bottom));
             }
 
@@ -1665,16 +1688,18 @@ namespace serial_scope_wpf.Controls
             if (IsDiffCursorActive)
             {
                 // 光标A
-                if (CursorAPosition >= _viewXMin && CursorAPosition <= _viewXMax)
+                if (IsDiffCursorActive)
                 {
-                    double xA = MapX(CursorAPosition, left, right);
+                    double clampedA = Math.Max(_viewXMin, Math.Min(_viewXMax, CursorAPosition));
+                    double xA = MapX(clampedA, left, right);
                     dc.DrawLine(_cursorAPen, new Point(xA, top), new Point(xA, bottom));
                 }
 
                 // 光标B
-                if (CursorBPosition >= _viewXMin && CursorBPosition <= _viewXMax)
+                if (IsDiffCursorActive)
                 {
-                    double xB = MapX(CursorBPosition, left, right);
+                    double clampedB = Math.Max(_viewXMin, Math.Min(_viewXMax, CursorBPosition));
+                    double xB = MapX(clampedB, left, right);
                     dc.DrawLine(_cursorBPen, new Point(xB, top), new Point(xB, bottom));
                 }
             }
