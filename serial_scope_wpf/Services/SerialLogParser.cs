@@ -30,6 +30,15 @@ namespace serial_scope_wpf.Services
             return frames;
         }
 
+        /// <summary>
+        /// 解析单行日志（用于分段回放）
+        /// </summary>
+        public bool TryParseLine(string line, out SerialFrame? frame)
+        {
+            frame = ParseLine(line);
+            return frame != null;
+        }
+
         private SerialFrame? ParseLine(string line)
         {
             var match = _frameRegex.Match(line);

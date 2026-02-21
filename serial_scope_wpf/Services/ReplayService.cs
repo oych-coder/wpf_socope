@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using serial_scope_wpf.Helpers;
@@ -12,10 +13,16 @@ namespace serial_scope_wpf.Services
     /// </summary>
     public class ReplayService : IReplayService, IDisposable
     {
-        private List<SerialFrame> _frames = new List<SerialFrame>();
+    private readonly Queue<SerialFrame> _frameBuffer = new Queue<SerialFrame>();
+    private readonly SerialLogParser _parser = new SerialLogParser();
+    private IEnumerator<string>? _lineEnumerator;
+    private string _filePath = string.Empty;
+    private int _frameCount;
+    private bool _reachedEnd;
+    private const int StreamBufferFrames = 5000; // 分段缓冲窗口大小
         private double _speed = 1.0;
     private int _stepMilliseconds = 0; // 步长（毫秒），<=0 表示逐帧
-        private int _index = 0;
+    private int _index = 0;
         private CancellationTokenSource? _cts;
         private ManualResetEventSlim _pauseEvent = new ManualResetEventSlim(true);
         private DateTime _baseTimestamp;
@@ -35,17 +42,43 @@ namespace serial_scope_wpf.Services
 
         public async Task LoadAsync(string filePath)
         {
-            var parser = new SerialLogParser();
-            var frames = await Task.Run(() => parser.ParseLogFile(filePath));
-            _frames = frames ?? new List<SerialFrame>();
-            if (_frames.Count > 0) _baseTimestamp = _frames[0].Timestamp;
+            _filePath = filePath;
+            _frameCount = 0;
+            _frameBuffer.Clear();
+            _reachedEnd = false;
             _index = 0;
-            LogDiagnostic($"Load: file={filePath}, frames={_frames.Count}.");
+            _baseTimestamp = default;
+
+            if (!File.Exists(filePath))
+            {
+                LogDiagnostic($"Load: file not found: {filePath}.");
+                return;
+            }
+
+            await Task.Run(() =>
+            {
+                foreach (var line in File.ReadLines(filePath))
+                {
+                    if (_parser.TryParseLine(line, out _))
+                    {
+                        _frameCount++;
+                    }
+                }
+            });
+
+            _lineEnumerator = File.ReadLines(filePath).GetEnumerator();
+            FillBuffer(StreamBufferFrames);
+            if (_frameBuffer.Count > 0)
+            {
+                _baseTimestamp = _frameBuffer.Peek().Timestamp;
+            }
+
+            LogDiagnostic($"Load: file={filePath}, frames={_frameCount}.");
         }
 
         public void Start()
         {
-            if (_frames == null || _frames.Count == 0) return;
+            if (_frameCount <= 0) return;
             if (_cts != null) return;
             _cts = new CancellationTokenSource();
             _pauseEvent.Set();
@@ -53,7 +86,7 @@ namespace serial_scope_wpf.Services
             _nextStepOffset = _playbackOffset;
             _lastEmitTicks = DateTime.UtcNow.Ticks;
             _lastStallLogTicks = 0;
-            LogDiagnostic($"Start: index={_index}, speed={_speed:F2}, stepMs={_stepMilliseconds}, total={_frames.Count}.");
+            LogDiagnostic($"Start: index={_index}, speed={_speed:F2}, stepMs={_stepMilliseconds}, total={_frameCount}.");
             Task.Run(() => PlaybackLoop(_cts.Token));
         }
 
@@ -84,6 +117,9 @@ namespace serial_scope_wpf.Services
             _playbackOffset = TimeSpan.Zero;
             _nextStepOffset = TimeSpan.Zero;
             _playbackClock.Reset();
+            _frameBuffer.Clear();
+            _lineEnumerator = null;
+            _reachedEnd = false;
             LogDiagnostic("Stop: reset playback state.");
             PlaybackStopped?.Invoke();
         }
@@ -110,7 +146,51 @@ namespace serial_scope_wpf.Services
 
         public int GetFrameCount()
         {
-            return _frames.Count;
+            return _frameCount;
+        }
+
+        private void FillBuffer(int targetCount)
+        {
+            if (_reachedEnd || _lineEnumerator == null) return;
+
+            while (_frameBuffer.Count < targetCount)
+            {
+                if (!_lineEnumerator.MoveNext())
+                {
+                    _reachedEnd = true;
+                    break;
+                }
+
+                var line = _lineEnumerator.Current;
+                if (_parser.TryParseLine(line, out var frame) && frame != null)
+                {
+                    _frameBuffer.Enqueue(frame);
+                }
+            }
+        }
+
+        private bool TryPeekFrame(out SerialFrame? frame)
+        {
+            FillBuffer(StreamBufferFrames);
+            if (_frameBuffer.Count == 0)
+            {
+                frame = null;
+                return false;
+            }
+
+            frame = _frameBuffer.Peek();
+            return true;
+        }
+
+        private SerialFrame? DequeueFrame()
+        {
+            FillBuffer(StreamBufferFrames);
+            if (_frameBuffer.Count == 0)
+            {
+                return null;
+            }
+
+            return _frameBuffer.Dequeue();
         }
 
         private void PlaybackLoop(CancellationToken token)
@@ -118,10 +198,14 @@ namespace serial_scope_wpf.Services
             LogDiagnostic("PlaybackLoop: started.");
             try
             {
-                while (!token.IsCancellationRequested && _index < _frames.Count)
+                while (!token.IsCancellationRequested)
                 {
                     _pauseEvent.Wait(token);
-                    var targetOffset = _frames[_index].Timestamp - _baseTimestamp;
+                    if (!TryPeekFrame(out var nextFrame) || nextFrame == null)
+                    {
+                        break;
+                    }
+                    var targetOffset = nextFrame.Timestamp - _baseTimestamp;
                     var elapsed = TimeSpan.FromMilliseconds(_playbackClock.ElapsedMilliseconds);
                     var played = _playbackOffset + TimeSpan.FromMilliseconds(elapsed.TotalMilliseconds * _speed);
 
@@ -145,15 +229,23 @@ namespace serial_scope_wpf.Services
 
                             // 统计本次窗口内实际发送的帧数，用于判断是否进入空档
                             int emittedCount = 0;
-                            while (_index < _frames.Count)
+                            while (true)
                             {
-                                var frameOffset = _frames[_index].Timestamp - _baseTimestamp;
+                                if (!TryPeekFrame(out var peekFrame) || peekFrame == null)
+                                {
+                                    break;
+                                }
+                                var frameOffset = peekFrame.Timestamp - _baseTimestamp;
                                 if (frameOffset > _nextStepOffset)
                                 {
                                     LogDiagnostic($"StepWindow: break at index={_index}, frameOffset={frameOffset.TotalMilliseconds:F0}ms, nextStep={_nextStepOffset.TotalMilliseconds:F0}ms.");
                                     break;
                                 }
-                                var frame = _frames[_index];
+                                var frame = DequeueFrame();
+                                if (frame == null)
+                                {
+                                    break;
+                                }
                                 try { FrameReady?.Invoke(frame); }
                                 catch (Exception ex)
                                 {
@@ -168,9 +260,9 @@ namespace serial_scope_wpf.Services
 
                             // 如果当前窗口内没有任何帧，说明进入长时间空档
                             // 此时直接快进到下一帧时间，避免进度条长时间停滞
-                            if (emittedCount == 0 && _index < _frames.Count)
+                            if (emittedCount == 0 && TryPeekFrame(out var nextFrameOffsetFrame) && nextFrameOffsetFrame != null)
                             {
-                                var nextFrameOffset = _frames[_index].Timestamp - _baseTimestamp;
+                                var nextFrameOffset = nextFrameOffsetFrame.Timestamp - _baseTimestamp;
                                 if (nextFrameOffset > _nextStepOffset)
                                 {
                                     var gapSeconds = (nextFrameOffset - _nextStepOffset).TotalSeconds;
@@ -193,7 +285,11 @@ namespace serial_scope_wpf.Services
 
                     if (played >= targetOffset)
                     {
-                        var frame = _frames[_index];
+                        var frame = DequeueFrame();
+                        if (frame == null)
+                        {
+                            break;
+                        }
                         try { FrameReady?.Invoke(frame); }
                         catch (Exception ex)
                         {
@@ -230,7 +326,7 @@ namespace serial_scope_wpf.Services
                 {
                     LogDiagnostic($"PlaybackLoop: canceled at index={_index}.");
                 }
-                else if (_index >= _frames.Count)
+                else if (_reachedEnd && _frameBuffer.Count == 0)
                 {
                     LogDiagnostic("PlaybackLoop: reached end of frames.");
                 }
