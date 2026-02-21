@@ -5,6 +5,18 @@ description: 处理 Trace 实时数据显示功能。当用户涉及 Trace 表�
 
 # 技能：Trace 实时显示（类 CANoe Trace）
 
+## 当前完成情况
+- ✅ Trace 高亮褪色效果
+- ✅ 相对/绝对时间显示切换
+- ✅ 自动滚动与手动暂停联动
+- ✅ DataGrid 虚拟化 + Trace 列表上限裁剪
+
+## 功能实现逻辑
+- TraceEntryViewModel 管理单行显示数据，更新由 Dispatcher 触发
+- 高亮褪色通过定时器逐步降低透明度
+- 时间格式切换后批量刷新现有记录
+- 超过上限时批量移除旧记录，避免内存持续增长
+
 ## Trace 表格列定义
 
 | 列 | 宽度 | 说明 |
