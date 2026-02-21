@@ -491,8 +491,8 @@ ViewModel → Control 桥接模式：
 
 PlotChannel (数据模型)
 ├── Name, Unit, Color, IsVisible
-├── TimeData: RingBuffer<double>     ← 时间戳
-├── ValueData: RingBuffer<double>    ← 信号值
+├── TimeData: RingBuffer<float>      ← 时间戳（内存优化）
+├── ValueData: RingBuffer<float>     ← 信号值（内存优化）
 ├── YMin / YMax                      ← Y轴范围
 ├── IsDigital                        ← 数字量标记
 ├── HighLabel / LowLabel             ← 数字量标签
