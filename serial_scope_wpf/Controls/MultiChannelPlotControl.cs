@@ -102,6 +102,21 @@ namespace serial_scope_wpf.Controls
         private int _cachedVisibleCount;
         private List<PlotChannel>? _cachedVisibleChannels;
 
+        // 可视范围数据片段缓存（按通道）
+        private readonly Dictionary<PlotChannel, VisibleSegmentCache> _visibleSegmentCache = new();
+    private const double ViewCacheMarginRatio = 0.25;
+
+        private sealed class VisibleSegmentCache
+        {
+            public RingBuffer<double>? TimeData { get; set; }
+            public RingBuffer<double>? ValueData { get; set; }
+            public double CacheMin { get; set; }
+            public double CacheMax { get; set; }
+            public int Count { get; set; }
+            public int StartIndex { get; set; }
+            public int EndIndex { get; set; }
+        }
+
         // ═══════════════════════════════════════════════════
         //  Mock 数据生成
         // ═══════════════════════════════════════════════════
@@ -1047,13 +1062,20 @@ namespace serial_scope_wpf.Controls
             double yMax = yMaxOverride ?? channel.YMax;
 
             // 确定可视范围内数据的起止索引
-            int startIdx = FindTimeIndex(channel, _viewXMin);
-            int endIdx = FindTimeIndex(channel, _viewXMax);
+            int rawStartIdx = FindTimeIndex(channel, _viewXMin);
+            int rawEndIdx = FindTimeIndex(channel, _viewXMax);
+            if (rawStartIdx >= rawEndIdx) return;
+
+            // 根据缩放范围选择 LOD 缓存
+            var (timeData, valueData) = SelectLodBuffers(channel, rawStartIdx, rawEndIdx);
+            if (timeData.Count < 2) return;
+
+            var (startIdx, endIdx) = GetVisibleSegment(channel, timeData, valueData);
             if (startIdx >= endIdx) return;
 
             // 多取一个点确保曲线边缘完整
             if (startIdx > 0) startIdx--;
-            if (endIdx < channel.TimeData.Count - 1) endIdx++;
+            if (endIdx < timeData.Count - 1) endIdx++;
 
             int pointCount = endIdx - startIdx + 1;
 
@@ -1074,54 +1096,60 @@ namespace serial_scope_wpf.Controls
             var signalPen = new Pen(signalBrush, thickness);
             signalPen.Freeze();
 
-            // 构建曲线几何
-            var geometry = new StreamGeometry();
-            using (var ctx = geometry.Open())
+            // 仅绘制可视范围内的内容，减少无效绘制
+            dc.PushClip(new RectangleGeometry(trackRect));
+            try
             {
-                bool started = false;
-                int step = Math.Max(1, pointCount / MaxDrawPointsPerChannel); // 简单降采样
-
-                for (int i = startIdx; i <= endIdx; i += step)
+                // 构建曲线几何
+                var geometry = new StreamGeometry();
+                using (var ctx = geometry.Open())
                 {
-                    double t = channel.TimeData[i];
-                    double v = channel.ValueData[i];
+                    bool started = false;
+                    int step = Math.Max(1, pointCount / MaxDrawPointsPerChannel); // 简单降采样
 
-                    double x = MapX(t, trackRect.Left, trackRect.Right);
-                    double y = MapY(v, yMin, yMax, drawTop, drawBottom);
+                    for (int i = startIdx; i <= endIdx; i += step)
+                    {
+                        double t = timeData[i];
+                        double v = valueData[i];
 
-                    if (!started)
-                    {
-                        ctx.BeginFigure(new Point(x, y), false, false);
-                        started = true;
-                    }
-                    else
-                    {
-                        // 统一按模拟量连续折线绘制
-                        ctx.LineTo(new Point(x, y), true, false);
+                        double x = MapX(t, trackRect.Left, trackRect.Right);
+                        double y = MapY(v, yMin, yMax, drawTop, drawBottom);
+
+                        if (!started)
+                        {
+                            ctx.BeginFigure(new Point(x, y), false, false);
+                            started = true;
+                        }
+                        else
+                        {
+                            // 统一按模拟量连续折线绘制
+                            ctx.LineTo(new Point(x, y), true, false);
+                        }
                     }
                 }
-            }
-            geometry.Freeze();
-            dc.DrawGeometry(null, signalPen, geometry);
+                geometry.Freeze();
+                dc.DrawGeometry(null, signalPen, geometry);
 
-            // ── 数据点圆圈（#11 点线切换） ──
-            if (ShowDataPoints)
-            {
-                const double pointRadius = 2.5;
-                int step = Math.Max(1, pointCount / MaxDrawPointsPerChannel);
-                for (int i = startIdx; i <= endIdx; i += step)
+                // ── 数据点圆圈（#11 点线切换） ──
+                if (ShowDataPoints)
                 {
-                    double t = channel.TimeData[i];
-                    double v = channel.ValueData[i];
-                    double px = MapX(t, trackRect.Left, trackRect.Right);
-                    double py = MapY(v, yMin, yMax, drawTop, drawBottom);
-
-                    // 只绘制可视区域内的点
-                    if (px >= trackRect.Left && px <= trackRect.Right)
+                    const double pointRadius = 2.5;
+                    int step = Math.Max(1, pointCount / MaxDrawPointsPerChannel);
+                    for (int i = startIdx; i <= endIdx; i += step)
                     {
+                        double t = timeData[i];
+                        double v = valueData[i];
+                        double px = MapX(t, trackRect.Left, trackRect.Right);
+                        double py = MapY(v, yMin, yMax, drawTop, drawBottom);
+
+                        // 只绘制可视区域内的点
                         dc.DrawEllipse(signalBrush, null, new Point(px, py), pointRadius, pointRadius);
                     }
                 }
+            }
+            finally
+            {
+                dc.Pop();
             }
         }
 
@@ -1765,16 +1793,82 @@ namespace serial_scope_wpf.Controls
         /// <summary>二分查找时间对应的数据索引</summary>
         private static int FindTimeIndex(PlotChannel channel, double time)
         {
-            int lo = 0, hi = channel.TimeData.Count - 1;
+            return FindTimeIndex(channel.TimeData, time);
+        }
+
+        private static int FindTimeIndex(RingBuffer<double> timeData, double time)
+        {
+            if (timeData.Count == 0) return 0;
+
+            int lo = 0, hi = timeData.Count - 1;
             while (lo <= hi)
             {
                 int mid = (lo + hi) / 2;
-                if (channel.TimeData[mid] < time)
+                if (timeData[mid] < time)
                     lo = mid + 1;
                 else
                     hi = mid - 1;
             }
-            return Math.Clamp(lo, 0, channel.TimeData.Count - 1);
+            return Math.Clamp(lo, 0, timeData.Count - 1);
+        }
+
+        private (RingBuffer<double> timeData, RingBuffer<double> valueData) SelectLodBuffers(PlotChannel channel, int rawStartIdx, int rawEndIdx)
+        {
+            int rawCount = Math.Max(0, rawEndIdx - rawStartIdx + 1);
+            if (rawCount <= 0)
+            {
+                return (channel.TimeData, channel.ValueData);
+            }
+
+            // 根据可视范围内点数选择采样级别，优先更粗的 LOD
+            if (rawCount > MaxDrawPointsPerChannel * 50 && channel.TimeDataL2.Count > 1)
+            {
+                return (channel.TimeDataL2, channel.ValueDataL2);
+            }
+
+            if (rawCount > MaxDrawPointsPerChannel * 10 && channel.TimeDataL1.Count > 1)
+            {
+                return (channel.TimeDataL1, channel.ValueDataL1);
+            }
+
+            return (channel.TimeData, channel.ValueData);
+        }
+
+        private (int startIndex, int endIndex) GetVisibleSegment(PlotChannel channel, RingBuffer<double> timeData, RingBuffer<double> valueData)
+        {
+            if (!_visibleSegmentCache.TryGetValue(channel, out var cache))
+            {
+                cache = new VisibleSegmentCache();
+                _visibleSegmentCache[channel] = cache;
+            }
+
+            bool cacheValid = cache.TimeData == timeData
+                && cache.ValueData == valueData
+                && cache.Count == timeData.Count
+                && _viewXMin >= cache.CacheMin
+                && _viewXMax <= cache.CacheMax;
+
+            if (cacheValid)
+            {
+                return (cache.StartIndex, cache.EndIndex);
+            }
+
+            double span = Math.Max(0.0001, _viewXMax - _viewXMin);
+            double cacheMin = _viewXMin - span * ViewCacheMarginRatio;
+            double cacheMax = _viewXMax + span * ViewCacheMarginRatio;
+
+            int startIdx = FindTimeIndex(timeData, cacheMin);
+            int endIdx = FindTimeIndex(timeData, cacheMax);
+
+            cache.TimeData = timeData;
+            cache.ValueData = valueData;
+            cache.CacheMin = cacheMin;
+            cache.CacheMax = cacheMax;
+            cache.Count = timeData.Count;
+            cache.StartIndex = startIdx;
+            cache.EndIndex = endIdx;
+
+            return (startIdx, endIdx);
         }
 
         // ═══════════════════════════════════════════════════

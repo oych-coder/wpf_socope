@@ -24,6 +24,9 @@ namespace serial_scope_wpf.ViewModels
     /// </summary>
     public sealed class TraceViewModel : ObservableObject, IClearable, ITimeDisplayProvider
     {
+        private const int MaxTraceEntries = 100_000;
+        private const int TraceTrimBatch = 1_000;
+
         private bool _isAutoScroll = true;
         private bool _isPaused;
         private TimeFormat _timeDisplayFormat = TimeFormat.Relative;
@@ -148,10 +151,34 @@ namespace serial_scope_wpf.ViewModels
 
             TraceEntries.Add(entry);
 
+            // 超过上限时，批量移除最旧记录，避免内存持续增长
+            TrimTraceEntries();
+
             // 智能自动滚动：只有在自动滚动启用且用户没有手动滚动过的情况下才滚动
             if (IsAutoScroll && !UserHasScrolled)
             {
                 ScrollToEndAction?.Invoke();
+            }
+        }
+
+        private void TrimTraceEntries()
+        {
+            if (TraceEntries.Count <= MaxTraceEntries) return;
+
+            int removeCount = TraceEntries.Count - MaxTraceEntries;
+            if (removeCount < TraceTrimBatch)
+            {
+                removeCount = TraceTrimBatch;
+            }
+
+            if (removeCount > TraceEntries.Count)
+            {
+                removeCount = TraceEntries.Count;
+            }
+
+            for (int i = 0; i < removeCount; i++)
+            {
+                TraceEntries.RemoveAt(0);
             }
         }
 
