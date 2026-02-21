@@ -125,7 +125,11 @@ namespace serial_scope_wpf.Services
                                     break;
                                 }
                                 var frame = _frames[_index];
-                                try { FrameReady?.Invoke(frame); } catch { }
+                                try { FrameReady?.Invoke(frame); }
+                                catch (Exception ex)
+                                {
+                                    Console.WriteLine($"[ReplayService] FrameReady error at index={_index}: {ex}");
+                                }
                                 _index++;
                                 emittedCount++;
                             }
@@ -159,7 +163,11 @@ namespace serial_scope_wpf.Services
                     if (played >= targetOffset)
                     {
                         var frame = _frames[_index];
-                        try { FrameReady?.Invoke(frame); } catch { }
+                        try { FrameReady?.Invoke(frame); }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"[ReplayService] FrameReady error at index={_index}: {ex}");
+                        }
                         _index++;
                         continue;
                     }

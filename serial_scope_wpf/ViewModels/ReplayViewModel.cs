@@ -432,9 +432,10 @@ namespace serial_scope_wpf.ViewModels
                             }
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
-                    // 保持稳定性：记录或忽略错误（这里选择忽略以免回放中断）
+                    // 保持稳定性：记录错误但不中断回放
+                    Console.WriteLine($"[ReplayViewModel.OnFrameReady] UI update error: {ex}");
                 }
             }));
         }
