@@ -7,6 +7,7 @@
 ```
 AutoTest/
 ├── DispatcherTest/          # 线程安全测试（UI集合更新）
+├── ReplayTimingTest/        # 回放时序测试（非UI）
 ├── ProtocolTest/           # 协议解析测试
 ├── RawSendTest/            # 原始发送功能测试
 ├── SendListTest/           # 发送列表功能完善测试
@@ -18,6 +19,9 @@ AutoTest/
 
 ### DispatcherTest
 测试UI线程安全问题，特别是串口连接状态变化时对ObservableCollection的更新。
+
+### ReplayTimingTest
+验证回放服务的时序稳定性（逐帧/步进/空档快进），不依赖UI。
 
 ### ProtocolTest
 测试协议解析功能，包括数据帧解析、信号解码等。

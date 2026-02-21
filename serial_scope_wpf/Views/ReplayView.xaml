@@ -9,6 +9,7 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <!-- ═══ 回放文件列表 ═══ -->
@@ -84,8 +85,15 @@
             </StackPanel>
         </Border>
 
+        <!-- ═══ 回放监控信息 ═══ -->
+        <Border Grid.Row="2" Background="#F5F7FA" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="6" Margin="0,4,0,0">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding ReplayMonitorText}" FontSize="11" Foreground="#444" />
+            </StackPanel>
+        </Border>
+
         <!-- ═══ 回放控制：进度条 + 时间 + 播放按钮 ═══ -->
-        <Border Grid.Row="2" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="6" Margin="0,4,0,0">
+        <Border Grid.Row="3" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="6" Margin="0,4,0,0">
             <DockPanel>
                 <!-- 右侧：播放控制按钮 -->
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">

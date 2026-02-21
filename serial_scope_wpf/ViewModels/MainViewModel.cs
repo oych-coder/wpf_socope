@@ -53,6 +53,7 @@ namespace serial_scope_wpf.ViewModels
         private Brush _rxIndicator = Brushes.Gray;
         private string _statusMessage = "就绪";
 
+
         // ── 数据源模式 ──
         /// <summary>当前数据源模式</summary>
         public DataSourceMode DataSourceMode
@@ -235,6 +236,7 @@ namespace serial_scope_wpf.ViewModels
             // 设置子ViewModel的MainViewModel引用，用于数据源模式切换
             TraceViewModel.MainViewModel = this;
             PlotViewModel.MainViewModel = this;
+
             // 中央命令：清空 Plot 与 Trace（将转发到子 ViewModel）
             ClearCommand = new RelayCommand(_ => ExecuteClear(), _ => CanExecuteClear());
 
@@ -293,6 +295,7 @@ namespace serial_scope_wpf.ViewModels
             _portRefreshTimer.Tick += (s, e) => RefreshAvailablePorts();
             _portRefreshTimer.Start();
         }
+
 
         /// <summary>保存Trace日志到文件</summary>
         private async Task SaveTraceLogAsync()

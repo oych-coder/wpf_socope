@@ -12,9 +12,12 @@ namespace serial_scope_wpf.Services
         void Stop();
         void SetSpeed(double speed);
     void SetStepMilliseconds(int stepMilliseconds);
+        void SetGapFastForwardThresholdMs(int thresholdMs);
         int GetFrameCount();
 
         event Action<SerialFrame>? FrameReady;
         event Action? PlaybackStopped;
+        event Action<string>? DiagnosticLog;
+        event Action<double>? GapFastForwarded;
     }
 }

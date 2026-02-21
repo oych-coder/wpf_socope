@@ -21,9 +21,14 @@ namespace serial_scope_wpf.Services
         private Stopwatch _playbackClock = new Stopwatch();
         private TimeSpan _playbackOffset = TimeSpan.Zero;
     private TimeSpan _nextStepOffset = TimeSpan.Zero;
+    private long _lastEmitTicks;
+    private long _lastStallLogTicks;
+    private int _gapFastForwardThresholdMs = 2000; // 空档快进阈值（毫秒）
 
         public event Action<SerialFrame>? FrameReady;
         public event Action? PlaybackStopped;
+        public event Action<string>? DiagnosticLog;
+    public event Action<double>? GapFastForwarded;
 
         public ReplayService() { }
 
@@ -34,6 +39,7 @@ namespace serial_scope_wpf.Services
             _frames = frames ?? new List<SerialFrame>();
             if (_frames.Count > 0) _baseTimestamp = _frames[0].Timestamp;
             _index = 0;
+            LogDiagnostic($"Load: file={filePath}, frames={_frames.Count}.");
         }
 
         public void Start()
@@ -44,6 +50,9 @@ namespace serial_scope_wpf.Services
             _pauseEvent.Set();
             _playbackClock = Stopwatch.StartNew();
             _nextStepOffset = _playbackOffset;
+            _lastEmitTicks = DateTime.UtcNow.Ticks;
+            _lastStallLogTicks = 0;
+            LogDiagnostic($"Start: index={_index}, speed={_speed:F2}, stepMs={_stepMilliseconds}, total={_frames.Count}.");
             Task.Run(() => PlaybackLoop(_cts.Token));
         }
 
@@ -53,6 +62,7 @@ namespace serial_scope_wpf.Services
             _playbackOffset += TimeSpan.FromMilliseconds(_playbackClock.ElapsedMilliseconds * _speed);
             _playbackClock.Stop();
             _pauseEvent.Reset();
+            LogDiagnostic($"Pause: index={_index}, offset={_playbackOffset.TotalMilliseconds:F0}ms.");
         }
 
         public void Resume()
@@ -60,6 +70,7 @@ namespace serial_scope_wpf.Services
             if (_cts == null) return;
             _pauseEvent.Set();
             _playbackClock = Stopwatch.StartNew();
+            LogDiagnostic($"Resume: index={_index}, offset={_playbackOffset.TotalMilliseconds:F0}ms.");
         }
 
         public void Stop()
@@ -72,6 +83,7 @@ namespace serial_scope_wpf.Services
             _playbackOffset = TimeSpan.Zero;
             _nextStepOffset = TimeSpan.Zero;
             _playbackClock.Reset();
+            LogDiagnostic("Stop: reset playback state.");
             PlaybackStopped?.Invoke();
         }
 
@@ -79,11 +91,20 @@ namespace serial_scope_wpf.Services
         {
             if (speed <= 0) return;
             _speed = speed;
+            LogDiagnostic($"SetSpeed: speed={_speed:F2}.");
         }
 
         public void SetStepMilliseconds(int stepMilliseconds)
         {
             _stepMilliseconds = stepMilliseconds;
+            LogDiagnostic($"SetStepMilliseconds: stepMs={_stepMilliseconds}.");
+        }
+
+        public void SetGapFastForwardThresholdMs(int thresholdMs)
+        {
+            if (thresholdMs < 0) return;
+            _gapFastForwardThresholdMs = thresholdMs;
+            LogDiagnostic($"SetGapFastForwardThresholdMs: thresholdMs={_gapFastForwardThresholdMs}.");
         }
 
         public int GetFrameCount()
@@ -93,6 +114,7 @@ namespace serial_scope_wpf.Services
 
         private void PlaybackLoop(CancellationToken token)
         {
+            LogDiagnostic("PlaybackLoop: started.");
             try
             {
                 while (!token.IsCancellationRequested && _index < _frames.Count)
@@ -102,7 +124,13 @@ namespace serial_scope_wpf.Services
                     var elapsed = TimeSpan.FromMilliseconds(_playbackClock.ElapsedMilliseconds);
                     var played = _playbackOffset + TimeSpan.FromMilliseconds(elapsed.TotalMilliseconds * _speed);
 
-                    Console.WriteLine($"[ReplayService] Loop: index={_index}, played={played.TotalMilliseconds:F0}ms, target={targetOffset.TotalMilliseconds:F0}ms, nextStep={_nextStepOffset.TotalMilliseconds:F0}ms, speed={_speed:F2}, stepMs={_stepMilliseconds}");
+                    long nowTicks = DateTime.UtcNow.Ticks;
+                    if (nowTicks - _lastEmitTicks > TimeSpan.FromSeconds(5).Ticks
+                        && nowTicks - _lastStallLogTicks > TimeSpan.FromSeconds(5).Ticks)
+                    {
+                        _lastStallLogTicks = nowTicks;
+                        LogDiagnostic($"StallDetect: index={_index}, played={played.TotalMilliseconds:F0}ms, target={targetOffset.TotalMilliseconds:F0}ms, nextStep={_nextStepOffset.TotalMilliseconds:F0}ms, speed={_speed:F2}, stepMs={_stepMilliseconds}, paused={!_pauseEvent.IsSet}.");
+                    }
 
                     if (_stepMilliseconds > 0)
                     {
@@ -121,20 +149,21 @@ namespace serial_scope_wpf.Services
                                 var frameOffset = _frames[_index].Timestamp - _baseTimestamp;
                                 if (frameOffset > _nextStepOffset)
                                 {
-                                    Console.WriteLine($"[ReplayService] Step window reached. frameOffset={frameOffset.TotalMilliseconds:F0}ms > nextStep={_nextStepOffset.TotalMilliseconds:F0}ms, break.");
+                                    LogDiagnostic($"StepWindow: break at index={_index}, frameOffset={frameOffset.TotalMilliseconds:F0}ms, nextStep={_nextStepOffset.TotalMilliseconds:F0}ms.");
                                     break;
                                 }
                                 var frame = _frames[_index];
                                 try { FrameReady?.Invoke(frame); }
                                 catch (Exception ex)
                                 {
-                                    Console.WriteLine($"[ReplayService] FrameReady error at index={_index}: {ex}");
+                                    LogDiagnostic($"FrameReady error at index={_index}: {ex.Message}");
                                 }
                                 _index++;
                                 emittedCount++;
+                                _lastEmitTicks = DateTime.UtcNow.Ticks;
                             }
 
-                            Console.WriteLine($"[ReplayService] Step window emitted {emittedCount} frames, index now {_index}.");
+                            LogDiagnostic($"StepWindow: emitted={emittedCount}, index={_index}.");
 
                             // 如果当前窗口内没有任何帧，说明进入长时间空档
                             // 此时直接快进到下一帧时间，避免进度条长时间停滞
@@ -143,10 +172,12 @@ namespace serial_scope_wpf.Services
                                 var nextFrameOffset = _frames[_index].Timestamp - _baseTimestamp;
                                 if (nextFrameOffset > _nextStepOffset)
                                 {
-                                    Console.WriteLine($"[ReplayService] Gap detected. Fast-forward to nextFrameOffset={nextFrameOffset.TotalMilliseconds:F0}ms.");
+                                    var gapSeconds = (nextFrameOffset - _nextStepOffset).TotalSeconds;
+                                    LogDiagnostic($"GapFastForward: nextFrameOffset={nextFrameOffset.TotalMilliseconds:F0}ms.");
                                     _nextStepOffset = nextFrameOffset;
                                     _playbackOffset = nextFrameOffset;
                                     _playbackClock.Restart();
+                                    GapFastForwarded?.Invoke(gapSeconds);
                                 }
                             }
                             continue;
@@ -155,7 +186,6 @@ namespace serial_scope_wpf.Services
                         var remainingStep = (_nextStepOffset + step) - played;
                         int waitMs = (int)Math.Max(1, remainingStep.TotalMilliseconds / Math.Max(1.0, _speed));
                         if (waitMs > 50) waitMs = 50;
-                        Console.WriteLine($"[ReplayService] Waiting for step: {waitMs}ms (remaining {remainingStep.TotalMilliseconds:F0}ms).");
                         Task.Delay(waitMs, token).Wait(token);
                         continue;
                     }
@@ -166,25 +196,52 @@ namespace serial_scope_wpf.Services
                         try { FrameReady?.Invoke(frame); }
                         catch (Exception ex)
                         {
-                            Console.WriteLine($"[ReplayService] FrameReady error at index={_index}: {ex}");
+                            LogDiagnostic($"FrameReady error at index={_index}: {ex.Message}");
                         }
                         _index++;
+                        _lastEmitTicks = DateTime.UtcNow.Ticks;
                         continue;
                     }
 
                     var remaining = targetOffset - played;
+                    // 非步进模式下遇到长时间空档，直接快进到下一帧时间，避免长时间等待
+                    if (_gapFastForwardThresholdMs > 0 && remaining.TotalMilliseconds > _gapFastForwardThresholdMs)
+                    {
+                        LogDiagnostic($"GapFastForwardLegacy: remaining={remaining.TotalMilliseconds:F0}ms, target={targetOffset.TotalMilliseconds:F0}ms.");
+                        _playbackOffset = targetOffset;
+                        _playbackClock.Restart();
+                        GapFastForwarded?.Invoke(remaining.TotalSeconds);
+                        continue;
+                    }
                     int waitMsLegacy = (int)Math.Max(1, remaining.TotalMilliseconds / Math.Max(1.0, _speed));
                     if (waitMsLegacy > 50) waitMsLegacy = 50;
-                    Console.WriteLine($"[ReplayService] Waiting for frame: {waitMsLegacy}ms (remaining {remaining.TotalMilliseconds:F0}ms).");
                     Task.Delay(waitMsLegacy, token).Wait(token);
                 }
             }
             catch (OperationCanceledException) { }
+            catch (Exception ex)
+            {
+                LogDiagnostic($"PlaybackLoop exception: {ex.Message}");
+            }
             finally
             {
+                if (token.IsCancellationRequested)
+                {
+                    LogDiagnostic($"PlaybackLoop: canceled at index={_index}.");
+                }
+                else if (_index >= _frames.Count)
+                {
+                    LogDiagnostic("PlaybackLoop: reached end of frames.");
+                }
                 _cts = null;
                 PlaybackStopped?.Invoke();
             }
+        }
+
+        private void LogDiagnostic(string message)
+        {
+            DiagnosticLog?.Invoke($"[ReplayService] {message}");
+            Debug.WriteLine($"[ReplayService] {message}");
         }
 
         public void Dispose()

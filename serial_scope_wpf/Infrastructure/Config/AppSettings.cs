@@ -25,6 +25,7 @@ namespace serial_scope_wpf.Infrastructure.Config
     {
         public string DefaultSpeed { get; set; } = "1x";
         public bool AutoStart { get; set; }
+        public int GapFastForwardThresholdMs { get; set; } = 2000;
     }
 
     public sealed class DbcConfig

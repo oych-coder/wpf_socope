@@ -1,6 +1,9 @@
 using System;
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Threading;
+using System.Windows;
+using System.Windows.Threading;
 using Microsoft.Win32;
 using serial_scope_wpf.ViewModels.Base;
 
@@ -12,6 +15,43 @@ namespace serial_scope_wpf.ViewModels
     /// </summary>
     public sealed class ReplayViewModel : ObservableObject
     {
+    // ── UI 监控与 Watchdog ──
+    private const int WatchdogThreshold = 3;
+    private static readonly long WatchdogCooldownTicks = TimeSpan.FromSeconds(30).Ticks;
+    private readonly DispatcherTimer _monitorTimer;
+    private readonly Timer _backgroundWatchdog;
+    private readonly string _monitorLogPath;
+    private string _replayMonitorText = "回放监控: 未启动";
+    private string _replayWatchdogStatus = "正常";
+    private double _replayMemoryMb;
+    private int _replayUiStallCounter;
+    private long _lastReplayFrameCount;
+    private long _lastReplayUiCount;
+    private double _lastGapFastForwardSeconds;
+    private DateTime _lastGapFastForwardAt = DateTime.MinValue;
+    private long _watchdogNextNotifyTicks;
+    private int _bgStallCounter;
+    private long _bgLastFrameCount;
+    private long _bgLastUiCount;
+    private static readonly long UiStallTicks = TimeSpan.FromSeconds(5).Ticks;
+    private static readonly long FrameStallTicks = TimeSpan.FromSeconds(5).Ticks;
+        // ── 回放监控计数（用于 UI Watchdog） ──
+        private long _frameReadyCount;
+        private long _uiUpdateCount;
+        private long _lastFrameArrivedTicks;
+        private long _lastUiUpdateTicks;
+
+        /// <summary>回放线程收到帧的累计次数</summary>
+        public long FrameReadyCount => Interlocked.Read(ref _frameReadyCount);
+
+        /// <summary>UI 线程完成更新的累计次数</summary>
+        public long UiUpdateCount => Interlocked.Read(ref _uiUpdateCount);
+
+        /// <summary>最后一次收到帧的时间（UTC ticks）</summary>
+        public long LastFrameArrivedTicks => Interlocked.Read(ref _lastFrameArrivedTicks);
+
+        /// <summary>最后一次完成 UI 更新的时间（UTC ticks）</summary>
+        public long LastUiUpdateTicks => Interlocked.Read(ref _lastUiUpdateTicks);
         private double _speedMultiplier = 1.0;
     private int _stepMilliseconds = 0;
         private double _progress;
@@ -126,9 +166,20 @@ namespace serial_scope_wpf.ViewModels
             _replayService = new serial_scope_wpf.Services.ReplayService();
             _replayService.FrameReady += OnFrameReady;
             _replayService.PlaybackStopped += OnPlaybackStopped;
+            _replayService.DiagnosticLog += OnReplayDiagnosticLog;
+            _replayService.GapFastForwarded += OnGapFastForwarded;
+
+            ApplyReplaySettings();
 
             // 复用主ViewModel的映射服务，确保回放解码与当前配置一致
             _mappingService = mappingService ?? throw new ArgumentNullException(nameof(mappingService));
+
+            _monitorLogPath = BuildMonitorLogPath();
+            _monitorTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _monitorTimer.Tick += (_, _) => UpdateReplayMonitor();
+            _monitorTimer.Start();
+
+            _backgroundWatchdog = new Timer(_ => RunBackgroundWatchdog(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
 
             AddFileCommand = new RelayCommand(_ =>
             {
@@ -197,6 +248,7 @@ namespace serial_scope_wpf.ViewModels
                 Console.WriteLine( $"[ReplayViewModel.PlayCommand] Play button clicked, IsPlaybackMode: {IsPlaybackMode}\n");
 
                 // 重置计数器和状态
+                ResetMonitorCounters();
                 _traceEntryCount = 0;
                 _startTime = null;
                 _hasSetBaseTime = false;
@@ -295,8 +347,33 @@ namespace serial_scope_wpf.ViewModels
             });
         }
 
+        /// <summary>回放监控文本</summary>
+        public string ReplayMonitorText
+        {
+            get => _replayMonitorText;
+            private set => SetProperty(ref _replayMonitorText, value);
+        }
+
+        /// <summary>回放 Watchdog 状态</summary>
+        public string ReplayWatchdogStatus
+        {
+            get => _replayWatchdogStatus;
+            private set => SetProperty(ref _replayWatchdogStatus, value);
+        }
+
+        /// <summary>当前内存占用（MB）</summary>
+        public double ReplayMemoryMb
+        {
+            get => _replayMemoryMb;
+            private set => SetProperty(ref _replayMemoryMb, value);
+        }
+
         private void OnFrameReady(serial_scope_wpf.Services.SerialFrame frame)
         {
+            // 记录回放帧到达（非 UI 线程）
+            Interlocked.Increment(ref _frameReadyCount);
+            Interlocked.Exchange(ref _lastFrameArrivedTicks, DateTime.UtcNow.Ticks);
+
             Console.WriteLine( $"[ReplayViewModel.OnFrameReady] Frame received, IsPlaybackMode: {IsPlaybackMode}, CMD: 0x{frame.Cmd:X2}, Data.Length: {frame.Data?.Length ?? 0}\n");
 
             // 只有在回放模式下才处理回放数据
@@ -431,6 +508,10 @@ namespace serial_scope_wpf.ViewModels
                                 }
                             }
                     }
+
+                    // UI 更新完成记录
+                    Interlocked.Increment(ref _uiUpdateCount);
+                    Interlocked.Exchange(ref _lastUiUpdateTicks, DateTime.UtcNow.Ticks);
                 }
                 catch (Exception ex)
                 {
@@ -459,6 +540,208 @@ namespace serial_scope_wpf.ViewModels
                 }
                 Console.WriteLine( $"[ReplayViewModel] Playback stopped, total frames: {_traceEntryCount}\n");
             }));
+        }
+
+        private void ResetMonitorCounters()
+        {
+            Interlocked.Exchange(ref _frameReadyCount, 0);
+            Interlocked.Exchange(ref _uiUpdateCount, 0);
+            Interlocked.Exchange(ref _lastFrameArrivedTicks, 0);
+            Interlocked.Exchange(ref _lastUiUpdateTicks, 0);
+            _replayUiStallCounter = 0;
+            _lastReplayFrameCount = 0;
+            _lastReplayUiCount = 0;
+            _watchdogNextNotifyTicks = 0;
+            _bgStallCounter = 0;
+            _bgLastFrameCount = 0;
+            _bgLastUiCount = 0;
+            _lastGapFastForwardSeconds = 0;
+            _lastGapFastForwardAt = DateTime.MinValue;
+        }
+
+        private void UpdateReplayMonitor()
+        {
+            long frameCount = FrameReadyCount;
+            long uiCount = UiUpdateCount;
+            bool plotUpdating = _plotViewModel?.IsUpdating ?? false;
+            bool tracePaused = _traceViewModel?.IsPaused ?? false;
+
+            ReplayMemoryMb = Math.Round(GC.GetTotalMemory(false) / 1024.0 / 1024.0, 1);
+
+            if (IsPlaying)
+            {
+                bool frameGrowing = frameCount > _lastReplayFrameCount;
+                bool uiGrowing = uiCount > _lastReplayUiCount;
+
+                if (frameGrowing && !uiGrowing)
+                {
+                    _replayUiStallCounter++;
+                }
+                else if (frameGrowing || uiGrowing)
+                {
+                    _replayUiStallCounter = 0;
+                    _watchdogNextNotifyTicks = 0;
+                }
+
+                bool stalled = _replayUiStallCounter >= WatchdogThreshold;
+                ReplayWatchdogStatus = stalled ? "疑似卡住" : "正常";
+
+                if (stalled)
+                {
+                    NotifyWatchdog("回放检测到疑似卡住：帧停止或 UI 长时间未更新。请查看日志。");
+                }
+            }
+            else
+            {
+                _replayUiStallCounter = 0;
+                _watchdogNextNotifyTicks = 0;
+                ReplayWatchdogStatus = "正常";
+            }
+
+            long lastFrameTicks = LastFrameArrivedTicks;
+            double frameAgeSec = lastFrameTicks > 0 ? Math.Max(0, (DateTime.UtcNow.Ticks - lastFrameTicks) / (double)TimeSpan.TicksPerSecond) : 0;
+            string gapText = _lastGapFastForwardSeconds > 0
+                ? $"{_lastGapFastForwardSeconds:F1}s"
+                : "无";
+            ReplayMonitorText = $"回放帧:{frameCount} UI:{uiCount} 进度:{Progress:F1}% Plot:{(plotUpdating ? "运行" : "暂停")} Trace:{(tracePaused ? "暂停" : "运行")} 内存:{ReplayMemoryMb:F1}MB 帧间隔:{frameAgeSec:F1}s 空档快进:{gapText} WD:{ReplayWatchdogStatus}";
+            AppendMonitorLog("INFO", ReplayMonitorText);
+
+            _lastReplayFrameCount = frameCount;
+            _lastReplayUiCount = uiCount;
+        }
+
+        private void RunBackgroundWatchdog()
+        {
+            try
+            {
+                if (!IsPlaying)
+                {
+                    _bgStallCounter = 0;
+                    _bgLastFrameCount = FrameReadyCount;
+                    _bgLastUiCount = UiUpdateCount;
+                    return;
+                }
+
+                long frameCount = FrameReadyCount;
+                long uiCount = UiUpdateCount;
+
+                bool frameGrowing = frameCount > _bgLastFrameCount;
+                bool uiGrowing = uiCount > _bgLastUiCount;
+
+                if (frameGrowing && !uiGrowing)
+                {
+                    _bgStallCounter++;
+                }
+                else if (frameGrowing || uiGrowing)
+                {
+                    _bgStallCounter = 0;
+                    _watchdogNextNotifyTicks = 0;
+                }
+
+                long lastUiTicks = LastUiUpdateTicks;
+                long lastFrameTicks = LastFrameArrivedTicks;
+                bool uiStalled = lastUiTicks > 0 && (DateTime.UtcNow.Ticks - lastUiTicks) > UiStallTicks;
+                bool frameStalled = lastFrameTicks > 0 && (DateTime.UtcNow.Ticks - lastFrameTicks) > FrameStallTicks;
+                bool stalled = (_bgStallCounter >= WatchdogThreshold && uiStalled) || frameStalled;
+
+                if (stalled)
+                {
+                    NotifyWatchdog("回放检测到疑似卡住（后台监控）：帧停止或 UI 长时间未更新。请查看日志。");
+                }
+
+                _bgLastFrameCount = frameCount;
+                _bgLastUiCount = uiCount;
+            }
+            catch (Exception ex)
+            {
+                AppendMonitorLog("ERROR", $"后台Watchdog异常: {ex.Message}");
+            }
+        }
+
+        private void AppendMonitorLog(string level, string message)
+        {
+            try
+            {
+                string line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{level}] {message}{Environment.NewLine}";
+                File.AppendAllText(_monitorLogPath, line);
+            }
+            catch
+            {
+                // 忽略日志写入失败
+            }
+        }
+
+        private void OnReplayDiagnosticLog(string message)
+        {
+            AppendMonitorLog("DEBUG", message);
+        }
+
+        private void OnGapFastForwarded(double gapSeconds)
+        {
+            _lastGapFastForwardSeconds = gapSeconds;
+            _lastGapFastForwardAt = DateTime.Now;
+            AppendMonitorLog("WARN", $"空档快进 {gapSeconds:F1}s");
+        }
+
+        private void ApplyReplaySettings()
+        {
+            try
+            {
+                var baseDirectory = AppDomain.CurrentDomain.BaseDirectory;
+                var settings = Infrastructure.Config.SettingsLoader.Load(baseDirectory);
+                int thresholdMs = settings.Replay.GapFastForwardThresholdMs;
+                if (thresholdMs < 0)
+                {
+                    thresholdMs = 0;
+                }
+                _replayService.SetGapFastForwardThresholdMs(thresholdMs);
+            }
+            catch
+            {
+                // 忽略配置加载失败
+            }
+        }
+
+        private void NotifyWatchdog(string message)
+        {
+            long nowTicks = DateTime.UtcNow.Ticks;
+            if (nowTicks < _watchdogNextNotifyTicks)
+            {
+                return;
+            }
+
+            _watchdogNextNotifyTicks = nowTicks + WatchdogCooldownTicks;
+
+            AppendMonitorLog("ERROR", message);
+
+            Application.Current?.Dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (IsPlaying)
+                {
+                    try
+                    {
+                        _replayService?.Pause();
+                        IsPaused = true;
+                        if (_currentPlayingFile != null)
+                        {
+                            _currentPlayingFile.SendStatus = "暂停";
+                        }
+                    }
+                    catch
+                    {
+                        // 忽略自动暂停异常
+                    }
+                }
+            }));
+        }
+
+        private static string BuildMonitorLogPath()
+        {
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            string logDir = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "External", "Logs"));
+            Directory.CreateDirectory(logDir);
+            string fileName = $"replay_monitor_{DateTime.Now:yyyyMMdd}.log";
+            return Path.Combine(logDir, fileName);
         }
     }
 }
