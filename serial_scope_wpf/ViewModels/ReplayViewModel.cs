@@ -521,7 +521,7 @@ namespace serial_scope_wpf.ViewModels
                 RawData = dataBytes
             };
 
-            var vm = new TraceEntryViewModel(traceModel);
+            var vm = _traceViewModel.CreateTraceEntryViewModel(traceModel);
 
             // 低速直通：队列为空时直接同步渲染，减少轻载抖动
             if (TryDirectRenderFrame(frame))
@@ -872,7 +872,7 @@ namespace serial_scope_wpf.ViewModels
                         RawData = dataBytes
                     };
 
-                    var vm = new TraceEntryViewModel(traceModel);
+                    var vm = traceViewModel.CreateTraceEntryViewModel(traceModel);
 
                     if (_startTime.HasValue)
                     {

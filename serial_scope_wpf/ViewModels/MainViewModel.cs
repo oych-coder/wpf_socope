@@ -710,7 +710,7 @@ namespace serial_scope_wpf.ViewModels
                     RawData = frame.Data
                 };
 
-                var traceEntryVm = new TraceEntryViewModel(traceEntry);
+                var traceEntryVm = TraceViewModel.CreateTraceEntryViewModel(traceEntry);
                 TraceViewModel.AddTraceEntry(traceEntryVm);
 
                 // 解码信号并更新Plot

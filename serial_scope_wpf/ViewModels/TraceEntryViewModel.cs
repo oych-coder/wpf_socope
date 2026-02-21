@@ -11,7 +11,7 @@ namespace serial_scope_wpf.ViewModels
     /// </summary>
     public sealed class TraceEntryViewModel : INotifyPropertyChanged
     {
-        private readonly TraceEntry _model;
+        private TraceEntry _model;
         private string _displayTime;
         private TimeFormat _currentTimeFormat = TimeFormat.Relative;
 
@@ -19,6 +19,16 @@ namespace serial_scope_wpf.ViewModels
         {
             _model = model;
             _displayTime = _model.TimeStamp; // 初始使用相对时间
+        }
+
+        /// <summary>
+        /// 重置模型（对象池复用时使用）
+        /// </summary>
+        public void Reset(TraceEntry model)
+        {
+            _model = model;
+            _displayTime = _model.TimeStamp;
+            _currentTimeFormat = TimeFormat.Relative;
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;

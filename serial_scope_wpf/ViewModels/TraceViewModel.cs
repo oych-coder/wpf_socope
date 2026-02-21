@@ -26,6 +26,7 @@ namespace serial_scope_wpf.ViewModels
     {
         private const int MaxTraceEntries = 100_000;
         private const int TraceTrimBatch = 1_000;
+        private const int MaxEntryPoolSize = 5_000;
 
         private bool _isAutoScroll = true;
         private bool _isPaused;
@@ -34,6 +35,8 @@ namespace serial_scope_wpf.ViewModels
         private readonly Dictionary<string, byte[]> _lastFrameData; // 按帧ID存储上次数据
         private DateTime _baseTime; // 系统时间基准时间
         private readonly ILogFileService _logFileService;
+    private readonly Stack<TraceEntryViewModel> _entryPool = new Stack<TraceEntryViewModel>();
+    private readonly object _entryPoolLock = new object();
 
         // ── 智能滚动状态 ──
         private bool _userHasScrolled = false;  // 用户是否手动滚动过
@@ -118,6 +121,35 @@ namespace serial_scope_wpf.ViewModels
             };
             _highlightFadeTimer.Tick += OnHighlightFadeTimerTick;
             _highlightFadeTimer.Start();
+        }
+
+        /// <summary>
+        /// 创建或复用TraceEntryViewModel（对象池）
+        /// </summary>
+        public TraceEntryViewModel CreateTraceEntryViewModel(TraceEntry model)
+        {
+            lock (_entryPoolLock)
+            {
+                if (_entryPool.Count > 0)
+                {
+                    var vm = _entryPool.Pop();
+                    vm.Reset(model);
+                    return vm;
+                }
+            }
+
+            return new TraceEntryViewModel(model);
+        }
+
+        private void ReturnEntryToPool(TraceEntryViewModel entry)
+        {
+            lock (_entryPoolLock)
+            {
+                if (_entryPool.Count < MaxEntryPoolSize)
+                {
+                    _entryPool.Push(entry);
+                }
+            }
         }
 
     // IClearable implementation
@@ -207,13 +239,19 @@ namespace serial_scope_wpf.ViewModels
 
             for (int i = 0; i < removeCount; i++)
             {
+                var removed = TraceEntries[0];
                 TraceEntries.RemoveAt(0);
+                ReturnEntryToPool(removed);
             }
         }
 
         /// <summary>清空Trace（同时清空历史数据）</summary>
         private void ClearTrace()
         {
+            foreach (var entry in TraceEntries)
+            {
+                ReturnEntryToPool(entry);
+            }
             TraceEntries.Clear();
             _lastFrameData.Clear();
         }
