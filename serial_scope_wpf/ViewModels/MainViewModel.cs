@@ -49,8 +49,6 @@ namespace serial_scope_wpf.ViewModels
         private int _rxCount;
         private int _txCount;
         private int _errorCount;
-        private double _bufferUsage;
-        private string _dataRate = "0 KB/s";
         private Brush _txIndicator = Brushes.Gray;
         private Brush _rxIndicator = Brushes.Gray;
         private string _statusMessage = "就绪";
@@ -902,16 +900,100 @@ namespace serial_scope_wpf.ViewModels
         {
             // 从信号映射配置中动态加载所有信号
             var allFields = _mappingService.GetAllFields();
+            var dbcRanges = BuildDbcSignalRanges();
             foreach (var field in allFields)
             {
+                var (minValue, maxValue) = GetSignalRange(field, dbcRanges);
                 var signalItem = new SignalItem
                 {
                     Name = field.Signal,
                     Value = "no active",
-                    Unit = field.Unit
+                    Unit = field.Unit,
+                    MinValue = minValue,
+                    MaxValue = maxValue
                 };
                 Signals.Add(new SignalItemViewModel(signalItem));
             }
+        }
+
+        /// <summary>
+        /// 获取信号范围：优先DBC定义，否则使用字段类型的理论范围
+        /// </summary>
+        private static (double? Min, double? Max) GetSignalRange(FieldMapping field, Dictionary<string, (double Min, double Max)> dbcRanges)
+        {
+            if (!string.IsNullOrWhiteSpace(field.Signal) && dbcRanges.TryGetValue(field.Signal, out var dbcRange))
+            {
+                return (dbcRange.Min, dbcRange.Max);
+            }
+
+            if (string.IsNullOrWhiteSpace(field.Type)) return (null, null);
+
+            string type = field.Type.Trim().ToLowerInvariant();
+            long rawMin;
+            long rawMax;
+
+            switch (type)
+            {
+                case "bit":
+                    rawMin = 0;
+                    rawMax = 1;
+                    break;
+                case "uint8":
+                    rawMin = 0;
+                    rawMax = byte.MaxValue;
+                    break;
+                case "int8":
+                    rawMin = sbyte.MinValue;
+                    rawMax = sbyte.MaxValue;
+                    break;
+                case "uint16":
+                    rawMin = 0;
+                    rawMax = ushort.MaxValue;
+                    break;
+                case "int16":
+                    rawMin = short.MinValue;
+                    rawMax = short.MaxValue;
+                    break;
+                case "uint32":
+                    rawMin = 0;
+                    rawMax = uint.MaxValue;
+                    break;
+                case "int32":
+                    rawMin = int.MinValue;
+                    rawMax = int.MaxValue;
+                    break;
+                default:
+                    // float32 或未知类型不强行限制
+                    return (null, null);
+            }
+
+            double factor = field.Factor == 0 ? 1.0 : field.Factor;
+            double min = rawMin * factor;
+            double max = rawMax * factor;
+            if (min > max)
+            {
+                (min, max) = (max, min);
+            }
+
+            return (min, max);
+        }
+
+        private Dictionary<string, (double Min, double Max)> BuildDbcSignalRanges()
+        {
+            var result = new Dictionary<string, (double Min, double Max)>(StringComparer.OrdinalIgnoreCase);
+            var frames = _externalFileManager.GetLoadedFrames();
+            if (frames == null || frames.Count == 0) return result;
+
+            foreach (var frame in frames.Values)
+            {
+                foreach (var signal in frame.Signals)
+                {
+                    if (string.IsNullOrWhiteSpace(signal.Name)) continue;
+                    result[signal.Name] = (signal.Min, signal.Max);
+                }
+            }
+
+            return result;
         }
 
         private void ReloadSignalMappingsAndSignals()

@@ -33,7 +33,7 @@ namespace serial_scope_wpf.ViewModels
 
         // 数据发送配置
         private SendType _sendType = SendType.HEX;
-        private int _sendCount = 1;
+    // 发送次数目前由发送列表项控制，保留字段会造成未使用警告
         private string _dataContent = "00 11 22 33 44 55 66 77";
         private int _sendInterval = 0;
 
@@ -207,7 +207,17 @@ namespace serial_scope_wpf.ViewModels
                 }
 
                 AppLogger.Info($"RawSendViewModel.SendImmediatelyAsync: Parsed data ({data.Length} bytes): {BitConverter.ToString(data)}");
-                AppLogger.Info("RawSendViewModel.SendImmediatelyAsync: Send operation completed");
+
+                // 立即发送走串口发送接口，避免假发送
+                bool success = await _serialService.SendDataAsync(data).ConfigureAwait(false);
+                if (!success)
+                {
+                    AppLogger.Warn("RawSendViewModel.SendImmediatelyAsync: Send operation failed");
+                }
+                else
+                {
+                    AppLogger.Info("RawSendViewModel.SendImmediatelyAsync: Send operation completed");
+                }
             }
             finally
             {

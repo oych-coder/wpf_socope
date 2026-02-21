@@ -135,5 +135,11 @@ namespace serial_scope_wpf.ViewModels
                 }
             }
         }
+
+        /// <summary>信号理论最小值（用于Y轴缩放限制）</summary>
+        public double? MinValue => _model.MinValue;
+
+        /// <summary>信号理论最大值（用于Y轴缩放限制）</summary>
+        public double? MaxValue => _model.MaxValue;
     }
 }

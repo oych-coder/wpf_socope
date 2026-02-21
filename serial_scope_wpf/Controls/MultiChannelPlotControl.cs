@@ -820,6 +820,22 @@ namespace serial_scope_wpf.Controls
                     YMax = signal.Name.Contains("RSSI") ? 0 : (signal.Name.Contains("Second") ? 60 : 10)
                 };
 
+                // 应用信号理论范围（用于Y轴缩放/拖拽限制）
+                if (signal.MinValue.HasValue && signal.MaxValue.HasValue)
+                {
+                    double limitMin = signal.MinValue.Value;
+                    double limitMax = signal.MaxValue.Value;
+                    if (limitMin > limitMax)
+                    {
+                        (limitMin, limitMax) = (limitMax, limitMin);
+                    }
+
+                    channel.LimitMin = limitMin;
+                    channel.LimitMax = limitMax;
+                    channel.YMin = limitMin;
+                    channel.YMax = limitMax;
+                }
+
                 _channels.Add(channel);
                 Console.WriteLine( $"[InitChannelsFromSignals] Created channel '{channel.Name}' with color {channel.Color} (IsVisible: {signal.IsVisible})\n");
             }
@@ -1789,6 +1805,38 @@ namespace serial_scope_wpf.Controls
         /// </summary>
         private (double min, double max) GetGlobalDataRange(List<PlotChannel> channels)
         {
+            // 如果存在理论范围，选择范围最大的信号作为单Y轴缩放范围
+            double bestRange = double.MinValue;
+            double bestMin = 0;
+            double bestMax = 0;
+            bool foundLimit = false;
+            for (int i = 0; i < channels.Count; i++)
+            {
+                var channel = channels[i];
+                if (!channel.LimitMin.HasValue || !channel.LimitMax.HasValue) continue;
+
+                double limitMin = channel.LimitMin.Value;
+                double limitMax = channel.LimitMax.Value;
+                if (limitMin > limitMax)
+                {
+                    (limitMin, limitMax) = (limitMax, limitMin);
+                }
+
+                double limitRange = limitMax - limitMin;
+                if (limitRange > bestRange)
+                {
+                    bestRange = limitRange;
+                    bestMin = limitMin;
+                    bestMax = limitMax;
+                    foundLimit = true;
+                }
+            }
+
+            if (foundLimit)
+            {
+                return (bestMin, bestMax);
+            }
+
             double globalMin = double.MaxValue;
             double globalMax = double.MinValue;
             for (int i = 0; i < channels.Count; i++)
@@ -1888,6 +1936,7 @@ namespace serial_scope_wpf.Controls
                 double newYMin = centerValue - newHalfRange;
                 double newYMax = centerValue + newHalfRange;
                 ClampYRangeToData(channel, ref newYMin, ref newYMax);
+                ClampYRangeToLimits(channel, ref newYMin, ref newYMax);
                 channel.YMin = newYMin;
                 channel.YMax = newYMax;
 
@@ -2116,6 +2165,7 @@ namespace serial_scope_wpf.Controls
                 double newYMin = _dragStartYMin + valueDelta;
                 double newYMax = _dragStartYMax + valueDelta;
                 ClampYRangeToData(channel, ref newYMin, ref newYMax);
+                ClampYRangeToLimits(channel, ref newYMin, ref newYMax);
                 channel.YMin = newYMin;
                 channel.YMax = newYMax;
 
@@ -2235,6 +2285,29 @@ namespace serial_scope_wpf.Controls
 
             if (yMin < minBound) yMin = minBound;
             if (yMax > maxBound) yMax = maxBound;
+
+            ClampYRangeToLimits(channel, ref yMin, ref yMax);
+        }
+
+        private static void ClampYRangeToLimits(PlotChannel channel, ref double yMin, ref double yMax)
+        {
+            if (!channel.LimitMin.HasValue || !channel.LimitMax.HasValue) return;
+
+            double limitMin = channel.LimitMin.Value;
+            double limitMax = channel.LimitMax.Value;
+            if (limitMin > limitMax)
+            {
+                (limitMin, limitMax) = (limitMax, limitMin);
+            }
+
+            if (yMin < limitMin) yMin = limitMin;
+            if (yMax > limitMax) yMax = limitMax;
+
+            if (yMax <= yMin)
+            {
+                yMin = limitMin;
+                yMax = limitMax;
+            }
         }
 
         // ── 双击处理 ──

@@ -33,6 +33,12 @@ namespace serial_scope_wpf.Models
         /// <summary>Y 轴最大值</summary>
         public double YMax { get; set; } = 100;
 
+    /// <summary>理论最小值（信号定义范围）</summary>
+    public double? LimitMin { get; set; }
+
+    /// <summary>理论最大值（信号定义范围）</summary>
+    public double? LimitMax { get; set; }
+
         public PlotChannel(int bufferCapacity = 500_000)
         {
             TimeData = new RingBuffer<double>(bufferCapacity);
@@ -64,6 +70,24 @@ namespace serial_scope_wpf.Models
             if (margin < 0.1) margin = 1.0; // 避免数据恒定时范围为0
             YMin = min - margin;
             YMax = max + margin;
+
+            // 夹紧到理论范围
+            if (LimitMin.HasValue && LimitMax.HasValue)
+            {
+                double limitMin = LimitMin.Value;
+                double limitMax = LimitMax.Value;
+                if (limitMin > limitMax)
+                {
+                    (limitMin, limitMax) = (limitMax, limitMin);
+                }
+                if (YMin < limitMin) YMin = limitMin;
+                if (YMax > limitMax) YMax = limitMax;
+                if (YMax <= YMin)
+                {
+                    YMin = limitMin;
+                    YMax = limitMax;
+                }
+            }
         }
 
         /// <summary>清空数据</summary>

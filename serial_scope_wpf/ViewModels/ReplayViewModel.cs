@@ -312,7 +312,8 @@ namespace serial_scope_wpf.ViewModels
             _traceEntryCount++;
 
             // 将 SerialFrame 转换为 TraceEntryViewModel 并加入 TraceViewModel
-            var dataString = BitConverter.ToString(frame.Data).Replace("-", " ");
+            var dataBytes = frame.Data ?? Array.Empty<byte>();
+            var dataString = BitConverter.ToString(dataBytes).Replace("-", " ");
             var traceModel = new Models.TraceEntry
             {
                 Index = _traceEntryCount, // 使用递增的序号
@@ -323,7 +324,7 @@ namespace serial_scope_wpf.ViewModels
                 Length = frame.Length.ToString(),
                 Data = dataString,
                 CheckStatus = "OK",
-                RawData = frame.Data
+                RawData = dataBytes
             };
 
             var vm = new TraceEntryViewModel(traceModel);
@@ -333,8 +334,15 @@ namespace serial_scope_wpf.ViewModels
             {
                 try
                 {
+                    // 若 TraceViewModel 尚未初始化，直接跳过避免空引用
+                    var traceViewModel = _traceViewModel;
+                    if (traceViewModel == null)
+                    {
+                        return;
+                    }
+
                     // 如果全局暂停，则跳过此帧，不更新UI
-                    if (_traceViewModel?.MainViewModel?.IsPausedAll == true)
+                    if (traceViewModel.MainViewModel?.IsPausedAll == true)
                     {
                         return;
                     }
@@ -342,12 +350,12 @@ namespace serial_scope_wpf.ViewModels
                     // 如果是第一帧，设置基准时间
                     if (!_hasSetBaseTime)
                     {
-                        _traceViewModel.UpdateBaseTime(frame.Timestamp);
+                        traceViewModel.UpdateBaseTime(frame.Timestamp);
                         _hasSetBaseTime = true;
                         _startTime = frame.Timestamp; // 记录回放开始时间
                     }
 
-                    _traceViewModel.AddTraceEntry(vm);
+                    traceViewModel.AddTraceEntry(vm);
 
                     // 设置正确的相对时间
                     if (_startTime.HasValue)
@@ -355,7 +363,7 @@ namespace serial_scope_wpf.ViewModels
                         double relativeSeconds = (frame.Timestamp - _startTime.Value).TotalSeconds;
                         vm.UpdateRelativeTime(relativeSeconds);
                         // 确保时间显示也被更新（特别是绝对时间格式）
-                        vm.UpdateTimeDisplay(_traceViewModel.TimeDisplayFormat, _startTime.Value);
+                        vm.UpdateTimeDisplay(traceViewModel.TimeDisplayFormat, _startTime.Value);
                     }
 
                     // 更新回放进度和时间显示

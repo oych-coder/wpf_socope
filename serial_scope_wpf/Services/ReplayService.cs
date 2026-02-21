@@ -102,6 +102,8 @@ namespace serial_scope_wpf.Services
                     var elapsed = TimeSpan.FromMilliseconds(_playbackClock.ElapsedMilliseconds);
                     var played = _playbackOffset + TimeSpan.FromMilliseconds(elapsed.TotalMilliseconds * _speed);
 
+                    Console.WriteLine($"[ReplayService] Loop: index={_index}, played={played.TotalMilliseconds:F0}ms, target={targetOffset.TotalMilliseconds:F0}ms, nextStep={_nextStepOffset.TotalMilliseconds:F0}ms, speed={_speed:F2}, stepMs={_stepMilliseconds}");
+
                     if (_stepMilliseconds > 0)
                     {
                         var step = TimeSpan.FromMilliseconds(_stepMilliseconds);
@@ -112,13 +114,36 @@ namespace serial_scope_wpf.Services
                                 _nextStepOffset += step;
                             }
 
+                            // 统计本次窗口内实际发送的帧数，用于判断是否进入空档
+                            int emittedCount = 0;
                             while (_index < _frames.Count)
                             {
                                 var frameOffset = _frames[_index].Timestamp - _baseTimestamp;
-                                if (frameOffset > _nextStepOffset) break;
+                                if (frameOffset > _nextStepOffset)
+                                {
+                                    Console.WriteLine($"[ReplayService] Step window reached. frameOffset={frameOffset.TotalMilliseconds:F0}ms > nextStep={_nextStepOffset.TotalMilliseconds:F0}ms, break.");
+                                    break;
+                                }
                                 var frame = _frames[_index];
                                 try { FrameReady?.Invoke(frame); } catch { }
                                 _index++;
+                                emittedCount++;
+                            }
+
+                            Console.WriteLine($"[ReplayService] Step window emitted {emittedCount} frames, index now {_index}.");
+
+                            // 如果当前窗口内没有任何帧，说明进入长时间空档
+                            // 此时直接快进到下一帧时间，避免进度条长时间停滞
+                            if (emittedCount == 0 && _index < _frames.Count)
+                            {
+                                var nextFrameOffset = _frames[_index].Timestamp - _baseTimestamp;
+                                if (nextFrameOffset > _nextStepOffset)
+                                {
+                                    Console.WriteLine($"[ReplayService] Gap detected. Fast-forward to nextFrameOffset={nextFrameOffset.TotalMilliseconds:F0}ms.");
+                                    _nextStepOffset = nextFrameOffset;
+                                    _playbackOffset = nextFrameOffset;
+                                    _playbackClock.Restart();
+                                }
                             }
                             continue;
                         }
@@ -126,6 +151,7 @@ namespace serial_scope_wpf.Services
                         var remainingStep = (_nextStepOffset + step) - played;
                         int waitMs = (int)Math.Max(1, remainingStep.TotalMilliseconds / Math.Max(1.0, _speed));
                         if (waitMs > 50) waitMs = 50;
+                        Console.WriteLine($"[ReplayService] Waiting for step: {waitMs}ms (remaining {remainingStep.TotalMilliseconds:F0}ms).");
                         Task.Delay(waitMs, token).Wait(token);
                         continue;
                     }
@@ -141,6 +167,7 @@ namespace serial_scope_wpf.Services
                     var remaining = targetOffset - played;
                     int waitMsLegacy = (int)Math.Max(1, remaining.TotalMilliseconds / Math.Max(1.0, _speed));
                     if (waitMsLegacy > 50) waitMsLegacy = 50;
+                    Console.WriteLine($"[ReplayService] Waiting for frame: {waitMsLegacy}ms (remaining {remaining.TotalMilliseconds:F0}ms).");
                     Task.Delay(waitMsLegacy, token).Wait(token);
                 }
             }
