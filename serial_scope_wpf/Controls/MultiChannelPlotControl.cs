@@ -108,7 +108,7 @@ namespace serial_scope_wpf.Controls
 
         private sealed class VisibleSegmentCache
         {
-            public RingBuffer<double>? TimeData { get; set; }
+            public RingBuffer<float>? TimeData { get; set; }
             public RingBuffer<double>? ValueData { get; set; }
             public double CacheMin { get; set; }
             public double CacheMax { get; set; }
@@ -826,7 +826,7 @@ namespace serial_scope_wpf.Controls
                     else if (signal.Name.Contains("Second")) unit = "s";
                 }
 
-                var channel = new PlotChannel
+                var channel = new PlotChannel(PlotChannel.DefaultBufferCapacity)
                 {
                     Name = signal.Name,
                     Unit = unit,
@@ -1827,7 +1827,7 @@ namespace serial_scope_wpf.Controls
             return FindTimeIndex(channel.TimeData, time);
         }
 
-        private static int FindTimeIndex(RingBuffer<double> timeData, double time)
+        private static int FindTimeIndex(RingBuffer<float> timeData, double time)
         {
             if (timeData.Count == 0) return 0;
 
@@ -1843,7 +1843,7 @@ namespace serial_scope_wpf.Controls
             return Math.Clamp(lo, 0, timeData.Count - 1);
         }
 
-        private (RingBuffer<double> timeData, RingBuffer<double> valueData) SelectLodBuffers(PlotChannel channel, int rawStartIdx, int rawEndIdx)
+        private (RingBuffer<float> timeData, RingBuffer<double> valueData) SelectLodBuffers(PlotChannel channel, int rawStartIdx, int rawEndIdx)
         {
             int rawCount = Math.Max(0, rawEndIdx - rawStartIdx + 1);
             if (rawCount <= 0)
@@ -1865,7 +1865,7 @@ namespace serial_scope_wpf.Controls
             return (channel.TimeData, channel.ValueData);
         }
 
-        private (int startIndex, int endIndex) GetVisibleSegment(PlotChannel channel, RingBuffer<double> timeData, RingBuffer<double> valueData)
+        private (int startIndex, int endIndex) GetVisibleSegment(PlotChannel channel, RingBuffer<float> timeData, RingBuffer<double> valueData)
         {
             if (!_visibleSegmentCache.TryGetValue(channel, out var cache))
             {

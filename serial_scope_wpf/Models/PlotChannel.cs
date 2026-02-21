@@ -9,6 +9,10 @@ namespace serial_scope_wpf.Models
     /// </summary>
     public sealed class PlotChannel
     {
+        /// <summary>默认缓冲区容量（可由配置覆盖）</summary>
+        public static int DefaultBufferCapacity { get; set; } = 500_000;
+        /// <summary>是否启用LOD缓存（降采样缓存）</summary>
+        public static bool EnableLodBuffers { get; set; } = true;
         private const int LodLevel1Factor = 10;
         private const int LodLevel2Factor = 100;
 
@@ -24,20 +28,20 @@ namespace serial_scope_wpf.Models
         /// <summary>是否可见</summary>
         public bool IsVisible { get; set; } = true;
 
-        /// <summary>时间戳数据缓冲区（秒）</summary>
-        public RingBuffer<double> TimeData { get; }
+    /// <summary>时间戳数据缓冲区（秒）</summary>
+    public RingBuffer<float> TimeData { get; }
 
         /// <summary>信号值数据缓冲区</summary>
         public RingBuffer<double> ValueData { get; }
 
     /// <summary>LOD 1 级时间戳数据（1:10 采样）</summary>
-    public RingBuffer<double> TimeDataL1 { get; }
+    public RingBuffer<float> TimeDataL1 { get; }
 
     /// <summary>LOD 1 级信号值（1:10 采样）</summary>
     public RingBuffer<double> ValueDataL1 { get; }
 
     /// <summary>LOD 2 级时间戳数据（1:100 采样）</summary>
-    public RingBuffer<double> TimeDataL2 { get; }
+    public RingBuffer<float> TimeDataL2 { get; }
 
     /// <summary>LOD 2 级信号值（1:100 采样）</summary>
     public RingBuffer<double> ValueDataL2 { get; }
@@ -61,29 +65,40 @@ namespace serial_scope_wpf.Models
     private double _lod1Max;
     private double _lod2Min;
     private double _lod2Max;
-    private double _lod1MinTime;
-    private double _lod1MaxTime;
-    private double _lod2MinTime;
-    private double _lod2MaxTime;
+    private float _lod1MinTime;
+    private float _lod1MaxTime;
+    private float _lod2MinTime;
+    private float _lod2MaxTime;
 
         public PlotChannel(int bufferCapacity = 500_000)
         {
-            TimeData = new RingBuffer<double>(bufferCapacity);
+            if (bufferCapacity < 10_000)
+            {
+                bufferCapacity = 10_000;
+            }
+
+            TimeData = new RingBuffer<float>(bufferCapacity);
             ValueData = new RingBuffer<double>(bufferCapacity);
 
-            int level1Capacity = Math.Max(2, bufferCapacity / LodLevel1Factor * 2);
-            int level2Capacity = Math.Max(2, bufferCapacity / LodLevel2Factor * 2);
-            TimeDataL1 = new RingBuffer<double>(level1Capacity);
+            int level1Capacity = EnableLodBuffers ? Math.Max(2, bufferCapacity / LodLevel1Factor * 2) : 2;
+            int level2Capacity = EnableLodBuffers ? Math.Max(2, bufferCapacity / LodLevel2Factor * 2) : 2;
+            TimeDataL1 = new RingBuffer<float>(level1Capacity);
             ValueDataL1 = new RingBuffer<double>(level1Capacity);
-            TimeDataL2 = new RingBuffer<double>(level2Capacity);
+            TimeDataL2 = new RingBuffer<float>(level2Capacity);
             ValueDataL2 = new RingBuffer<double>(level2Capacity);
         }
 
         /// <summary>追加一个数据点</summary>
         public void AddPoint(double time, double value)
         {
-            TimeData.Push(time);
+            float timeF = (float)time;
+            TimeData.Push(timeF);
             ValueData.Push(value);
+
+            if (!EnableLodBuffers)
+            {
+                return;
+            }
 
             _lodCounter++;
 
@@ -92,13 +107,13 @@ namespace serial_scope_wpf.Models
             {
                 _lod1Min = value;
                 _lod1Max = value;
-                _lod1MinTime = time;
-                _lod1MaxTime = time;
+                _lod1MinTime = timeF;
+                _lod1MaxTime = timeF;
             }
             else
             {
-                if (value < _lod1Min) { _lod1Min = value; _lod1MinTime = time; }
-                if (value > _lod1Max) { _lod1Max = value; _lod1MaxTime = time; }
+                if (value < _lod1Min) { _lod1Min = value; _lod1MinTime = timeF; }
+                if (value > _lod1Max) { _lod1Max = value; _lod1MaxTime = timeF; }
             }
             _lod1Count++;
             if (_lod1Count >= LodLevel1Factor)
@@ -112,13 +127,13 @@ namespace serial_scope_wpf.Models
             {
                 _lod2Min = value;
                 _lod2Max = value;
-                _lod2MinTime = time;
-                _lod2MaxTime = time;
+                _lod2MinTime = timeF;
+                _lod2MaxTime = timeF;
             }
             else
             {
-                if (value < _lod2Min) { _lod2Min = value; _lod2MinTime = time; }
-                if (value > _lod2Max) { _lod2Max = value; _lod2MaxTime = time; }
+                if (value < _lod2Min) { _lod2Min = value; _lod2MinTime = timeF; }
+                if (value > _lod2Max) { _lod2Max = value; _lod2MaxTime = timeF; }
             }
             _lod2Count++;
             if (_lod2Count >= LodLevel2Factor)
@@ -180,8 +195,8 @@ namespace serial_scope_wpf.Models
             _lod2Count = 0;
         }
 
-        private static void PushMinMax(RingBuffer<double> timeData, RingBuffer<double> valueData,
-            double minTime, double minValue, double maxTime, double maxValue)
+        private static void PushMinMax(RingBuffer<float> timeData, RingBuffer<double> valueData,
+            float minTime, double minValue, float maxTime, double maxValue)
         {
             if (minTime <= maxTime)
             {

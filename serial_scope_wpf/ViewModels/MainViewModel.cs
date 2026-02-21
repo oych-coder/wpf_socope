@@ -547,6 +547,16 @@ namespace serial_scope_wpf.ViewModels
                     });
                 }
 
+                // 应用Plot缓冲区容量配置
+                if (settings.Plot != null)
+                {
+                    if (settings.Plot.BufferCapacity > 0)
+                    {
+                        Models.PlotChannel.DefaultBufferCapacity = settings.Plot.BufferCapacity;
+                    }
+                    Models.PlotChannel.EnableLodBuffers = settings.Plot.EnableLodBuffers;
+                }
+
                 EnsureConfigFilePath();
 
                 AppLogger.Info("应用配置已加载");
