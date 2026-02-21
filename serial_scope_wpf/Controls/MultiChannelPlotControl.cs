@@ -992,10 +992,10 @@ namespace serial_scope_wpf.Controls
             // 水平网格线：按漂亮刻度绘制
             double drawHeight = Math.Max(0, trackRect.Height - TrackPaddingTop - TrackPaddingBottom);
             double labelHeight = GetTickLabelHeight();
-            var (niceMin, niceMax, _, minorStep) = CalcNiceYTicks(yMin, yMax, drawHeight, labelHeight, forceIntegerStep);
-            if (minorStep > 0)
+            var (niceMin, niceMax, majorStep, _) = CalcNiceYTicks(yMin, yMax, drawHeight, labelHeight, forceIntegerStep);
+            if (majorStep > 0)
             {
-                for (double v = niceMin; v <= niceMax + 0.0001; v += minorStep)
+                for (double v = niceMin; v <= niceMax + 0.0001; v += majorStep)
                 {
                     if (v < yMin || v > yMax) continue;
                     double y = MapY(v, yMin, yMax, trackRect.Top + TrackPaddingTop, trackRect.Bottom - TrackPaddingBottom);
@@ -1008,8 +1008,8 @@ namespace serial_scope_wpf.Controls
             var (tickStep, _, _) = CalcXTickStep(trackRect.Width);
             if (tickStep <= 0) return;
 
-            double firstTick = Math.Ceiling(_viewXMin / tickStep) * tickStep;
-            for (double t = firstTick; t <= _viewXMax; t += tickStep)
+            double firstTick = Math.Floor(_viewXMin / tickStep) * tickStep;
+            for (double t = firstTick; t <= _viewXMax + tickStep; t += tickStep)
             {
                 double x = Snap(MapX(t, trackRect.Left, trackRect.Right));
                 if (x > trackRect.Left && x < trackRect.Right)
@@ -1477,12 +1477,13 @@ namespace serial_scope_wpf.Controls
                 double pixelB = candidateB / span * pixelHeight;
                 double pixelC = candidateC / span * pixelHeight;
 
-                if (candidateA > 0 && candidateA < niceStep && pixelA >= minPixelSpacing)
-                    minorStep = candidateA;
+                // 按倍率自适应：保持主刻度的像素间距规则不变，优先选择更细但仍满足间距的次级刻度
+                if (candidateC > 0 && candidateC < niceStep && pixelC >= minPixelSpacing)
+                    minorStep = candidateC; // 1/10
+                else if (candidateA > 0 && candidateA < niceStep && pixelA >= minPixelSpacing)
+                    minorStep = candidateA; // 1/5
                 else if (candidateB > 0 && candidateB < niceStep && pixelB >= minPixelSpacing)
-                    minorStep = candidateB;
-                else if (candidateC > 0 && candidateC < niceStep && pixelC >= minPixelSpacing)
-                    minorStep = candidateC;
+                    minorStep = candidateB; // 1/2
                 else
                     minorStep = 0;
             }
