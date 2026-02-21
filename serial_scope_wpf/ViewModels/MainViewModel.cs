@@ -204,6 +204,7 @@ namespace serial_scope_wpf.ViewModels
             _sendListConfigService = new SendListConfigService();
             // 初始化串口协议帧日志文件路径
             _serialFrameLogFilePath = _logFileService.GetDefaultSerialFrameLogFilePath();
+            _logFileService.InitializeSerialFrameLogPath(_serialFrameLogFilePath);
 
             // 初始化外部文件管理器
             _externalFileManager = new ExternalFileManager(new DbcParser(), _protocolParser);
@@ -664,6 +665,13 @@ namespace serial_scope_wpf.ViewModels
                     return;
                 }
 
+                // 记录协议帧到日志文件（后台队列，按时间戳排序写入）
+                _logFileService.EnqueueSerialFrameRecord(
+                    "RX",
+                    frame.RawData,
+                    frame.Timestamp,
+                    SerialFrameLogMaxBytes);
+
                 AppLogger.Info($"MainViewModel.OnDataReceived: Processing {frame.RawData.Length} bytes: {BitConverter.ToString(frame.RawData)}");
 
                 var dispatcher = System.Windows.Application.Current?.Dispatcher;
@@ -720,18 +728,6 @@ namespace serial_scope_wpf.ViewModels
 
                         // 解码信号并更新Plot
                         DecodeAndUpdateSignals(frame);
-
-                        // 记录协议帧到日志文件（格式：yyyy-MM-dd HH:mm:ss.fff - RX ...）
-                        _ = Task.Run(async () =>
-                        {
-                            var actualPath = await _logFileService.AppendSerialFrameRecordWithRotationAsync(
-                                _serialFrameLogFilePath,
-                                "RX",
-                                frame.RawData,
-                                frame.Timestamp,
-                                SerialFrameLogMaxBytes);
-                            _serialFrameLogFilePath = actualPath;
-                        });
                     });
                 }
                 else
@@ -763,18 +759,6 @@ namespace serial_scope_wpf.ViewModels
                     var traceEntryVm = TraceViewModel.CreateTraceEntryViewModel(traceEntry);
                     TraceViewModel.AddTraceEntry(traceEntryVm);
                     DecodeAndUpdateSignals(frame);
-
-                    // 记录协议帧到日志文件（格式：yyyy-MM-dd HH:mm:ss.fff - RX ...）
-                    _ = Task.Run(async () =>
-                    {
-                        var actualPath = await _logFileService.AppendSerialFrameRecordWithRotationAsync(
-                            _serialFrameLogFilePath,
-                            "RX",
-                            frame.RawData,
-                            frame.Timestamp,
-                            SerialFrameLogMaxBytes);
-                        _serialFrameLogFilePath = actualPath;
-                    });
                 }
             }
             catch (Exception ex)
@@ -788,6 +772,13 @@ namespace serial_scope_wpf.ViewModels
         /// </summary>
         private void OnDataSent(object? sender, SerialFrame frame)
         {
+            // 记录协议帧到日志文件（后台队列，按时间戳排序写入）
+            _logFileService.EnqueueSerialFrameRecord(
+                "TX",
+                frame.RawData,
+                frame.Timestamp,
+                SerialFrameLogMaxBytes);
+
             // 在UI线程上更新所有UI相关属性
             System.Windows.Application.Current.Dispatcher.Invoke(() =>
             {
@@ -804,18 +795,6 @@ namespace serial_scope_wpf.ViewModels
                 // 更新RawSend显示区域（显示所有发送的数据）
                 AppLogger.Info($"MainViewModel.OnDataSent: Calling SendReplayViewModel.RawSendViewModel.AddSentData");
                 SendReplayViewModel.RawSendViewModel?.AddSentData(frame.RawData);
-
-                // 记录协议帧到日志文件（格式：yyyy-MM-dd HH:mm:ss.fff - TX ...）
-                _ = Task.Run(async () =>
-                {
-                    var actualPath = await _logFileService.AppendSerialFrameRecordWithRotationAsync(
-                        _serialFrameLogFilePath,
-                        "TX",
-                        frame.RawData,
-                        frame.Timestamp,
-                        SerialFrameLogMaxBytes);
-                    _serialFrameLogFilePath = actualPath;
-                });
             });
         }
 

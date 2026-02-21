@@ -3,7 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
+using System.Collections.Concurrent;
 using serial_scope_wpf.Models;
 using serial_scope_wpf.Infrastructure.Logging;
 
@@ -18,6 +20,12 @@ namespace serial_scope_wpf.Services
     {
         private const long DefaultSerialFrameMaxBytes = 100L * 1024L * 1024L;
         private readonly string _logDirectory;
+        private readonly object _serialFrameLogLock = new();
+        private readonly BlockingCollection<SerialFrameLogItem> _serialFrameLogQueue = new();
+        private readonly CancellationTokenSource _serialFrameLogCts = new();
+        private readonly Task _serialFrameLogTask;
+        private long _serialFrameLogSequence;
+        private string _serialFrameLogCurrentPath = string.Empty;
 
         public LogFileService()
         {
@@ -31,6 +39,9 @@ namespace serial_scope_wpf.Services
                 Directory.CreateDirectory(_logDirectory);
                 AppLogger.Info($"Created log directory: {_logDirectory}");
             }
+
+            // 启动协议帧日志后台写入线程
+            _serialFrameLogTask = Task.Run(ProcessSerialFrameLogQueueAsync);
         }
 
         /// <summary>保存Trace记录到文件</summary>
@@ -176,6 +187,54 @@ namespace serial_scope_wpf.Services
             }
         }
 
+        /// <summary>追加协议帧收发记录并按大小自动切换文件（同步）</summary>
+        public string AppendSerialFrameRecordWithRotationSync(string filePath, string direction, byte[] data, DateTime timestamp, long maxFileBytes)
+        {
+            lock (_serialFrameLogLock)
+            {
+                try
+                {
+                    var targetPath = RotateSerialFrameLogIfNeeded(filePath, maxFileBytes > 0 ? maxFileBytes : DefaultSerialFrameMaxBytes);
+                    var line = FormatSerialFrameRecord(direction, data, timestamp);
+                    File.AppendAllText(targetPath, line + Environment.NewLine, Encoding.UTF8);
+                    return targetPath;
+                }
+                catch (Exception ex)
+                {
+                    AppLogger.Error($"LogFileService.AppendSerialFrameRecordWithRotationSync: Failed to append serial frame record", ex);
+                    return filePath;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 初始化协议帧日志文件路径（后台写入队列使用）
+        /// </summary>
+        public void InitializeSerialFrameLogPath(string filePath)
+        {
+            if (!string.IsNullOrWhiteSpace(filePath))
+            {
+                _serialFrameLogCurrentPath = filePath;
+            }
+        }
+
+        /// <summary>
+        /// 将协议帧收发记录加入后台队列（按时间戳排序写入）
+        /// </summary>
+        public void EnqueueSerialFrameRecord(string direction, byte[] data, DateTime timestamp, long maxFileBytes)
+        {
+            var item = new SerialFrameLogItem
+            {
+                Direction = direction,
+                Data = data?.ToArray() ?? Array.Empty<byte>(),
+                Timestamp = timestamp,
+                MaxFileBytes = maxFileBytes,
+                Sequence = Interlocked.Increment(ref _serialFrameLogSequence)
+            };
+
+            _serialFrameLogQueue.Add(item);
+        }
+
         /// <summary>获取默认日志文件路径</summary>
         public string GetDefaultLogFilePath()
         {
@@ -255,6 +314,85 @@ namespace serial_scope_wpf.Services
             var dir = direction.ToUpperInvariant();
             var dataHex = BitConverter.ToString(data).Replace("-", " ");
             return $"{timeStr} - {dir} {dataHex}";
+        }
+
+        /// <summary>
+        /// 后台写入队列：按时间戳排序写入日志
+        /// </summary>
+        private async Task ProcessSerialFrameLogQueueAsync()
+        {
+            var buffer = new List<SerialFrameLogItem>();
+            var token = _serialFrameLogCts.Token;
+
+            while (!token.IsCancellationRequested)
+            {
+                try
+                {
+                    var first = _serialFrameLogQueue.Take(token);
+                    buffer.Add(first);
+
+                    // 小延迟聚合，尽量收敛同一时刻的多线程写入
+                    await Task.Delay(10, token).ConfigureAwait(false);
+
+                    while (_serialFrameLogQueue.TryTake(out var next))
+                    {
+                        buffer.Add(next);
+                    }
+
+                    buffer.Sort((a, b) =>
+                    {
+                        int cmp = a.Timestamp.CompareTo(b.Timestamp);
+                        return cmp != 0 ? cmp : a.Sequence.CompareTo(b.Sequence);
+                    });
+
+                    foreach (var item in buffer)
+                    {
+                        WriteSerialFrameRecord(item);
+                    }
+
+                    buffer.Clear();
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    AppLogger.Error("LogFileService.ProcessSerialFrameLogQueueAsync: Failed to process queue", ex);
+                }
+            }
+        }
+
+        private void WriteSerialFrameRecord(SerialFrameLogItem item)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(_serialFrameLogCurrentPath))
+                {
+                    _serialFrameLogCurrentPath = GetDefaultSerialFrameLogFilePath();
+                }
+
+                var targetPath = RotateSerialFrameLogIfNeeded(
+                    _serialFrameLogCurrentPath,
+                    item.MaxFileBytes > 0 ? item.MaxFileBytes : DefaultSerialFrameMaxBytes);
+                _serialFrameLogCurrentPath = targetPath;
+
+                var line = FormatSerialFrameRecord(item.Direction, item.Data, item.Timestamp);
+                File.AppendAllText(targetPath, line + Environment.NewLine, Encoding.UTF8);
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error("LogFileService.WriteSerialFrameRecord: Failed to write serial frame log", ex);
+            }
+        }
+
+        private sealed class SerialFrameLogItem
+        {
+            public string Direction { get; set; } = string.Empty;
+            public byte[] Data { get; set; } = Array.Empty<byte>();
+            public DateTime Timestamp { get; set; }
+            public long MaxFileBytes { get; set; }
+            public long Sequence { get; set; }
         }
     }
 }

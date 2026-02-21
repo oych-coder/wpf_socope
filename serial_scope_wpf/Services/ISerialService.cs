@@ -28,6 +28,11 @@ namespace serial_scope_wpf.Services
         /// </summary>
         Task<bool> SendDataAsync(byte[] data);
 
+    /// <summary>
+    /// 立即发送数据（同步写串口，用于快速响应）
+    /// </summary>
+    bool SendDataImmediate(byte[] data);
+
         /// <summary>
         /// 发送字符串数据
         /// </summary>

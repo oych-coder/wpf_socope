@@ -1,5 +1,8 @@
 using System.IO.Ports;
 using System.Management;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Collections.Concurrent;
 using serial_scope_wpf.Models;
 using serial_scope_wpf.Infrastructure.Logging;
 
@@ -10,8 +13,13 @@ namespace serial_scope_wpf.Services
     /// </summary>
     public sealed class SerialService : ISerialService, IDisposable
     {
+        private const int AutoResponseDelayMs = 10; // 自动响应最小延时
         private SerialPort? _serialPort;
         private readonly object _lock = new();
+        private readonly ConcurrentQueue<AutoResponseItem> _autoResponseQueue = new();
+        private readonly SemaphoreSlim _autoResponseSignal = new(0, int.MaxValue);
+        private readonly CancellationTokenSource _autoResponseCts = new();
+        private readonly Task _autoResponseTask;
         private readonly List<byte> _receiveBuffer = new();
         private const int MaxReceiveBufferBytes = 2048; // 2KB防止异常堆积
 
@@ -25,6 +33,11 @@ namespace serial_scope_wpf.Services
     public event EventHandler<SerialFrame>? DataReceived;
     public event EventHandler<SerialFrame>? DataSent;
         public event EventHandler<bool>? ConnectionStatusChanged;
+
+        public SerialService()
+        {
+            _autoResponseTask = Task.Run(ProcessAutoResponseQueueAsync);
+        }
 
         /// <summary>获取可用串口列表（包含描述信息）</summary>
         public SerialPortInfo[] GetAvailablePorts()
@@ -195,6 +208,35 @@ namespace serial_scope_wpf.Services
             }
         }
 
+        /// <summary>立即发送数据（同步写串口，用于快速响应）</summary>
+        public bool SendDataImmediate(byte[] data)
+        {
+            try
+            {
+                lock (_lock)
+                {
+                    if (_serialPort == null || !_serialPort.IsOpen)
+                    {
+                        AppLogger.Warn($"SerialService.SendDataImmediate: Serial port not connected. Port: {_serialPort?.PortName ?? "null"}, IsOpen: {_serialPort?.IsOpen ?? false}");
+                        return false;
+                    }
+
+                    _serialPort.Write(data, 0, data.Length);
+                    var sentFrame = BuildSerialFrame(data, "Tx");
+                    if (sentFrame != null)
+                    {
+                        DataSent?.Invoke(this, sentFrame);
+                    }
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error("SerialService.SendDataImmediate: Failed to send data", ex);
+                return false;
+            }
+        }
+
         /// <summary>发送字符串数据</summary>
         public async Task<bool> SendStringAsync(string data)
         {
@@ -275,6 +317,8 @@ namespace serial_scope_wpf.Services
                         var frame = BuildSerialFrame(frameBytes, "Rx");
                         if (frame != null)
                         {
+                            // 收到指定指令后立即响应（0x45/0x16）
+                            TrySendAutoResponse(frame);
                             DataReceived?.Invoke(this, frame);
                         }
                     }
@@ -315,6 +359,151 @@ namespace serial_scope_wpf.Services
                 Length = length,
                 Crc = (ushort)((data[crcStart + 1] << 8) | data[crcStart])
             };
+        }
+
+        /// <summary>
+        /// 收到指定指令后立即响应（0x45/0x16）
+        /// </summary>
+        private void TrySendAutoResponse(SerialFrame frame)
+        {
+            try
+            {
+                if (frame.Data == null || frame.Data.Length == 0)
+                {
+                    return;
+                }
+
+                if (frame.Cmd == 0x45)
+                {
+                    // 响应命令高bit7为1 => 0xC5，状态固定00，链接编号与收到的07 00一致
+                    byte linkLow = frame.Data.Length > 2 ? frame.Data[1] : (byte)0x00;
+                    byte linkHigh = frame.Data.Length > 2 ? frame.Data[2] : (byte)0x00;
+                    var data = new byte[] { 0xC5, 0x00, linkLow, linkHigh };
+                    var response = BuildProtocolFrame(data);
+                    EnqueueAutoResponse(response, frame.Timestamp);
+                }
+                else if (frame.Cmd == 0x16)
+                {
+                    // 响应命令 0x96，状态固定 00
+                    var data = new byte[] { 0x96, 0x00 };
+                    var response = BuildProtocolFrame(data);
+                    EnqueueAutoResponse(response, frame.Timestamp);
+                }
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error("SerialService.TrySendAutoResponse: Failed to send auto response", ex);
+            }
+        }
+
+        /// <summary>
+        /// 入队自动响应（每帧至少延时10ms再发送）
+        /// </summary>
+        private void EnqueueAutoResponse(byte[] response, DateTime receivedTime)
+        {
+            var dueUtc = receivedTime.Kind == DateTimeKind.Utc
+                ? receivedTime.AddMilliseconds(AutoResponseDelayMs)
+                : receivedTime.ToUniversalTime().AddMilliseconds(AutoResponseDelayMs);
+
+            _autoResponseQueue.Enqueue(new AutoResponseItem
+            {
+                Response = response,
+                DueUtc = dueUtc
+            });
+            _autoResponseSignal.Release();
+        }
+
+        private async Task ProcessAutoResponseQueueAsync()
+        {
+            var token = _autoResponseCts.Token;
+            while (!token.IsCancellationRequested)
+            {
+                try
+                {
+                    await _autoResponseSignal.WaitAsync(token).ConfigureAwait(false);
+
+                    while (_autoResponseQueue.TryDequeue(out var item))
+                    {
+                        var nowUtc = DateTime.UtcNow;
+                        if (item.DueUtc > nowUtc)
+                        {
+                            var delay = item.DueUtc - nowUtc;
+                            await Task.Delay(delay, token).ConfigureAwait(false);
+                        }
+
+                        SendDataImmediate(item.Response);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (Exception ex)
+                {
+                    AppLogger.Error("SerialService.ProcessAutoResponseQueueAsync: Error", ex);
+                }
+            }
+        }
+
+        private sealed class AutoResponseItem
+        {
+            public byte[] Response { get; set; } = Array.Empty<byte>();
+            public DateTime DueUtc { get; set; }
+        }
+
+        /// <summary>
+        /// 生成协议帧（55 AA + 长度 + 反码 + 数据 + CRC16/Modbus）
+        /// </summary>
+        private static byte[] BuildProtocolFrame(byte[] data)
+        {
+            ushort length = (ushort)(data?.Length ?? 0);
+            byte lengthL = (byte)(length & 0xFF);
+            byte lengthH = (byte)((length >> 8) & 0xFF);
+            byte compL = (byte)~lengthL;
+            byte compH = (byte)~lengthH;
+
+            ushort crc = ComputeCrc16Modbus(data ?? Array.Empty<byte>());
+            byte crcL = (byte)(crc & 0xFF);
+            byte crcH = (byte)((crc >> 8) & 0xFF);
+
+            var frame = new byte[2 + 2 + 2 + length + 2];
+            int idx = 0;
+            frame[idx++] = 0x55;
+            frame[idx++] = 0xAA;
+            frame[idx++] = lengthL;
+            frame[idx++] = lengthH;
+            frame[idx++] = compL;
+            frame[idx++] = compH;
+            if (length > 0 && data != null)
+            {
+                Array.Copy(data, 0, frame, idx, length);
+                idx += length;
+            }
+            frame[idx++] = crcL;
+            frame[idx++] = crcH;
+            return frame;
+        }
+
+        /// <summary>
+        /// CRC16/Modbus 计算（低字节在前）
+        /// </summary>
+        private static ushort ComputeCrc16Modbus(byte[] data)
+        {
+            ushort crc = 0xFFFF;
+            for (int i = 0; i < data.Length; i++)
+            {
+                crc ^= data[i];
+                for (int j = 0; j < 8; j++)
+                {
+                    bool lsb = (crc & 0x0001) != 0;
+                    crc >>= 1;
+                    if (lsb)
+                    {
+                        crc ^= 0xA001;
+                    }
+                }
+            }
+            return crc;
         }
 
         /// <summary>
@@ -380,6 +569,7 @@ namespace serial_scope_wpf.Services
         public void Dispose()
         {
             AppLogger.Info($"SerialService.Dispose: Disposing serial service");
+            _autoResponseCts.Cancel();
             DisconnectAsync().Wait();
             AppLogger.Info($"SerialService.Dispose: Serial service disposed");
         }

@@ -49,6 +49,21 @@ namespace serial_scope_wpf.Services
     /// </summary>
     Task<string> AppendSerialFrameRecordWithRotationAsync(string filePath, string direction, byte[] data, DateTime timestamp, long maxFileBytes);
 
+    /// <summary>
+    /// 追加协议帧收发记录并按大小自动切换文件（同步，返回实际写入的文件路径）
+    /// </summary>
+    string AppendSerialFrameRecordWithRotationSync(string filePath, string direction, byte[] data, DateTime timestamp, long maxFileBytes);
+
+    /// <summary>
+    /// 初始化协议帧日志文件路径（后台写入队列使用）
+    /// </summary>
+    void InitializeSerialFrameLogPath(string filePath);
+
+    /// <summary>
+    /// 将协议帧收发记录加入后台队列（按时间戳排序写入）
+    /// </summary>
+    void EnqueueSerialFrameRecord(string direction, byte[] data, DateTime timestamp, long maxFileBytes);
+
         /// <summary>
         /// 获取默认日志文件路径
         /// </summary>
