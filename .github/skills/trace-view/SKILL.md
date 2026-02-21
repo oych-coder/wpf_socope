@@ -10,6 +10,7 @@ description: 处理 Trace 实时数据显示功能。当用户涉及 Trace 表�
 - ✅ 相对/绝对时间显示切换
 - ✅ 自动滚动与手动暂停联动
 - ✅ DataGrid 虚拟化 + Trace 列表上限裁剪
+- ✅ 实时列 + 回放日志时间列（双时间视角）
 
 ## 功能实现逻辑
 - TraceEntryViewModel 管理单行显示数据，更新由 Dispatcher 触发
@@ -21,7 +22,8 @@ description: 处理 Trace 实时数据显示功能。当用户涉及 Trace 表�
 
 | 列 | 宽度 | 说明 |
 |----|------|------|
-| 时间戳 | 120px | 相对时间或绝对时间 |
+| 实时 | 110px | 当前系统时间（HH:mm:ss:fff） |
+| 回放日志时间 | 130px | 相对/绝对时间显示 |
 | 串口通道号 | 60px | COM1, COM2 等 |
 | 帧ID | 60px | 0x03, 0xFF 等 |
 | 帧名称 | 120px | BLE_Status 等 |
