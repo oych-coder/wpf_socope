@@ -25,6 +25,9 @@ namespace serial_scope_wpf.Models
 
         // Bit位置（可选），用于bit类型，指定要提取的bit位（0-7）
         public int? Bit { get; set; }
+
+        // Bit长度（可选），用于bit类型，指定要提取的bit位宽（默认1）
+        public int? BitLength { get; set; }
     }
 
     // 表示某个命令的字段映射集合

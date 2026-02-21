@@ -135,9 +135,18 @@ namespace serial_scope_wpf.Services
                         if (idx + 1 <= frameData.Length && field.Bit.HasValue && field.Bit.Value >= 0 && field.Bit.Value <= 7)
                         {
                             byte v = frameData[idx];
-                            int bitValue = (v >> field.Bit.Value) & 1;
+                            int bitOffset = field.Bit.Value;
+                            int bitLength = field.BitLength.HasValue ? Math.Max(1, field.BitLength.Value) : 1;
+                            if (bitLength > 8 || bitOffset + bitLength > 8)
+                            {
+                                DebugLog.WriteLine($"[DecodeField] bit: invalid bitLength={bitLength} at offset={bitOffset}, only support within single byte");
+                                break;
+                            }
+
+                            int mask = (1 << bitLength) - 1;
+                            int bitValue = (v >> bitOffset) & mask;
                             var result = (bitValue * field.Factor).ToString();
-                            DebugLog.WriteLine($"[DecodeField] bit: byte={v:X2}, bit={field.Bit.Value}, bitValue={bitValue}, factor={field.Factor}, result={result}");
+                            DebugLog.WriteLine($"[DecodeField] bit: byte={v:X2}, bit={bitOffset}, bitLength={bitLength}, bitValue={bitValue}, factor={field.Factor}, result={result}");
                             return result;
                         }
                         break;
