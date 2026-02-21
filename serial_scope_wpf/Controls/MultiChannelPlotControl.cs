@@ -1148,7 +1148,12 @@ namespace serial_scope_wpf.Controls
                 string label = FormatYValue(v, majorStep, true);
                 var text = MakeText(label, 9, _tickLabelBrush, _monoTypeface);
                 double textX = YAxisWidth - text.Width - 6;
-                DrawTickLabel(dc, text, textX, y - text.Height / 2);
+                double textY = y - text.Height / 2;
+                if (Math.Abs(v - niceMin) < 0.0001)
+                {
+                    textY = Math.Min(textY, drawBottom - text.Height);
+                }
+                DrawTickLabel(dc, text, textX, textY);
 
                 dc.DrawLine(_majorTickPen,
                     new Point(YAxisWidth - 6, Snap(y)),
@@ -1247,7 +1252,12 @@ namespace serial_scope_wpf.Controls
                         var text = MakeText(label, 9, _tickLabelBrush, _monoTypeface);
                         double textX = YAxisWidth - labelOffset - text.Width;
                         if (textX < 2) textX = 2;
-                        DrawTickLabel(dc, text, textX, y - text.Height / 2);
+                        double textY = y - text.Height / 2;
+                        if (Math.Abs(value - niceMin) < 0.0001)
+                        {
+                            textY = Math.Min(textY, drawBottom - text.Height);
+                        }
+                        DrawTickLabel(dc, text, textX, textY);
                     }
                 }
             }
@@ -1514,7 +1524,7 @@ namespace serial_scope_wpf.Controls
         private double GetTickLabelHeight()
         {
             var text = MakeText("0000", 9, _tickLabelBrush, _monoTypeface);
-            return text.Height + 2;
+            return text.Height + 5;
         }
 
         private static double NiceNumber(double value, bool round)
@@ -1805,10 +1815,9 @@ namespace serial_scope_wpf.Controls
         /// </summary>
         private (double min, double max) GetGlobalDataRange(List<PlotChannel> channels)
         {
-            // 如果存在理论范围，选择范围最大的信号作为单Y轴缩放范围
-            double bestRange = double.MinValue;
-            double bestMin = 0;
-            double bestMax = 0;
+            // 如果存在理论范围，取所有信号的最小/最大值
+            double limitMinAll = double.MaxValue;
+            double limitMaxAll = double.MinValue;
             bool foundLimit = false;
             for (int i = 0; i < channels.Count; i++)
             {
@@ -1822,19 +1831,14 @@ namespace serial_scope_wpf.Controls
                     (limitMin, limitMax) = (limitMax, limitMin);
                 }
 
-                double limitRange = limitMax - limitMin;
-                if (limitRange > bestRange)
-                {
-                    bestRange = limitRange;
-                    bestMin = limitMin;
-                    bestMax = limitMax;
-                    foundLimit = true;
-                }
+                if (limitMin < limitMinAll) limitMinAll = limitMin;
+                if (limitMax > limitMaxAll) limitMaxAll = limitMax;
+                foundLimit = true;
             }
 
             if (foundLimit)
             {
-                return (bestMin, bestMax);
+                return (limitMinAll, limitMaxAll);
             }
 
             double globalMin = double.MaxValue;
