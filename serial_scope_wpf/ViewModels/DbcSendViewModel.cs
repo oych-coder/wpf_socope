@@ -7,6 +7,9 @@ using System.Linq;
 using System.Globalization;
 using System.Threading;
 using serial_scope_wpf.Infrastructure.Logging;
+using System.Collections.Specialized;
+using System;
+using System.Threading.Tasks;
 
 namespace serial_scope_wpf.ViewModels
 {
@@ -29,6 +32,10 @@ namespace serial_scope_wpf.ViewModels
         private readonly ISerialService _serialService;
         private readonly IDbcSender _dbcSender;
         private readonly ExternalFileManager _externalFileManager;
+    private readonly ISendListConfigService _sendListConfigService;
+
+    // 保存节流
+    private CancellationTokenSource? _saveCts;
 
         // 发送锁，防止并发发送
         private readonly SemaphoreSlim _sendLock = new(1, 1);
@@ -78,12 +85,13 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand MoveDownCommand { get; }
         public AsyncRelayCommand SendSingleFrameCommand { get; }
 
-        public DbcSendViewModel(ISerialService serialService, IDbcSender dbcSender, ExternalFileManager externalFileManager)
+        public DbcSendViewModel(ISerialService serialService, IDbcSender dbcSender, ExternalFileManager externalFileManager, ISendListConfigService sendListConfigService)
         {
             _signalEncoder = new SignalEncoder();
             _serialService = serialService ?? throw new ArgumentNullException(nameof(serialService));
             _dbcSender = dbcSender ?? throw new ArgumentNullException(nameof(dbcSender));
             _externalFileManager = externalFileManager ?? throw new ArgumentNullException(nameof(externalFileManager));
+            _sendListConfigService = sendListConfigService ?? throw new ArgumentNullException(nameof(sendListConfigService));
 
             SendOnceCommand = new RelayCommand(_ => SendOnce());
             StartCyclicCommand = new RelayCommand(_ => StartCyclic());
@@ -97,8 +105,197 @@ namespace serial_scope_wpf.ViewModels
             MoveDownCommand = new RelayCommand(_ => MoveDown());
             SendSingleFrameCommand = new AsyncRelayCommand(async param => await SendSingleFrameAsync(param as DbcSendFrameViewModel));
 
+            // 监听发送列表变化
+            SendFrames.CollectionChanged += OnSendFramesCollectionChanged;
+
             // 加载DBC消息数据
             LoadDbcMessages();
+
+            // 异步加载已保存的发送列表
+            _ = Task.Run(async () => await LoadSavedSendFramesAsync());
+        }
+
+        private async Task LoadSavedSendFramesAsync()
+        {
+            try
+            {
+                var configs = await _sendListConfigService.LoadDbcSendFramesAsync().ConfigureAwait(false);
+                if (configs.Count == 0)
+                {
+                    return;
+                }
+
+                AppLogger.Info($"DbcSendViewModel: Loading {configs.Count} saved send frames");
+                await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    SendFrames.Clear();
+                    foreach (var cfg in configs)
+                    {
+                        var frameVm = CreateSendFrameFromConfig(cfg);
+                        SendFrames.Add(frameVm);
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error("DbcSendViewModel.LoadSavedSendFramesAsync failed", ex);
+            }
+        }
+
+        private static DbcSendFrameViewModel CreateSendFrameFromConfig(DbcSendFrameConfig cfg)
+        {
+            var model = new DbcSendFrame
+            {
+                IsSelected = cfg.IsSelected,
+                MessageName = cfg.MessageName ?? string.Empty,
+                IdHex = cfg.IdHex ?? string.Empty,
+                PeriodMs = cfg.PeriodMs.ToString(),
+                Dlc = cfg.Dlc.ToString(),
+                Status = "已加载",
+                SentCount = "0"
+            };
+
+            if (cfg.Dlc > 0)
+            {
+                model.SetDlcLength(cfg.Dlc);
+            }
+
+            model.Bytes = NormalizeBytes(cfg.Bytes, cfg.Dlc);
+            return new DbcSendFrameViewModel(model);
+        }
+
+        private static string[] NormalizeBytes(string[]? bytes, int dlc)
+        {
+            var length = dlc > 0 ? dlc : (bytes?.Length ?? 0);
+            if (length <= 0)
+            {
+                return Array.Empty<string>();
+            }
+
+            var result = new string[length];
+            for (int i = 0; i < length; i++)
+            {
+                if (bytes != null && i < bytes.Length && !string.IsNullOrWhiteSpace(bytes[i]))
+                {
+                    result[i] = bytes[i];
+                }
+                else
+                {
+                    result[i] = "00";
+                }
+            }
+            return result;
+        }
+
+        private void OnSendFramesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            if (e.NewItems != null)
+            {
+                foreach (DbcSendFrameViewModel frame in e.NewItems)
+                {
+                    AttachSendFrameHandlers(frame);
+                }
+            }
+
+            if (e.OldItems != null)
+            {
+                foreach (DbcSendFrameViewModel frame in e.OldItems)
+                {
+                    DetachSendFrameHandlers(frame);
+                }
+            }
+
+            ScheduleSaveSendFrames();
+        }
+
+        private void AttachSendFrameHandlers(DbcSendFrameViewModel frame)
+        {
+            frame.PropertyChanged += OnSendFramePropertyChanged;
+            frame.BytesChanged += OnSendFrameBytesChanged;
+        }
+
+        private void DetachSendFrameHandlers(DbcSendFrameViewModel frame)
+        {
+            frame.PropertyChanged -= OnSendFramePropertyChanged;
+            frame.BytesChanged -= OnSendFrameBytesChanged;
+        }
+
+        private void OnSendFrameBytesChanged(object? sender, EventArgs e)
+        {
+            ScheduleSaveSendFrames();
+        }
+
+        private void OnSendFramePropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(e.PropertyName))
+            {
+                return;
+            }
+
+            if (e.PropertyName == nameof(DbcSendFrameViewModel.Status) || e.PropertyName == nameof(DbcSendFrameViewModel.SentCount))
+            {
+                return;
+            }
+
+            if (e.PropertyName.StartsWith("B", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            ScheduleSaveSendFrames();
+        }
+
+        private void ScheduleSaveSendFrames()
+        {
+            _saveCts?.Cancel();
+            var cts = new CancellationTokenSource();
+            _saveCts = cts;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(300, cts.Token).ConfigureAwait(false);
+                    if (!cts.IsCancellationRequested)
+                    {
+                        await SaveSendFramesAsync().ConfigureAwait(false);
+                    }
+                }
+                catch (TaskCanceledException)
+                {
+                    // ignore
+                }
+            });
+        }
+
+        private async Task SaveSendFramesAsync()
+        {
+            try
+            {
+                var configs = SendFrames.Select(frame =>
+                {
+                    int dlc = TryParseInt(frame.Dlc);
+                    return new DbcSendFrameConfig
+                    {
+                        IsSelected = frame.IsSelected,
+                        MessageName = frame.MessageName ?? string.Empty,
+                        IdHex = frame.IdHex ?? string.Empty,
+                        PeriodMs = TryParseInt(frame.PeriodMs),
+                        Dlc = dlc,
+                        Bytes = NormalizeBytes(frame.Bytes, dlc)
+                    };
+                }).ToList();
+
+                await _sendListConfigService.SaveDbcSendFramesAsync(configs).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error("DbcSendViewModel.SaveSendFramesAsync failed", ex);
+            }
+        }
+
+        private static int TryParseInt(string? value)
+        {
+            return int.TryParse(value, out var result) ? result : 0;
         }
 
         // 当前订阅的发送帧（用于管理事件订阅）

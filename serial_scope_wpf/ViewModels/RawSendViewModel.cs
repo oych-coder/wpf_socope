@@ -5,6 +5,11 @@ using serial_scope_wpf.Models;
 using serial_scope_wpf.ViewModels.Base;
 using serial_scope_wpf.Services;
 using serial_scope_wpf.Infrastructure.Logging;
+using System.Collections.Specialized;
+using System.ComponentModel;
+using System;
+using System.Linq;
+using System.Threading.Tasks;
 
 namespace serial_scope_wpf.ViewModels
 {
@@ -18,6 +23,8 @@ namespace serial_scope_wpf.ViewModels
         private const int MaxDisplayLength = 10000;
 
         private readonly ISerialService _serialService;
+    private readonly ISendListConfigService _sendListConfigService;
+    private CancellationTokenSource? _saveCts;
     // 防止同时发起多个并发发送（列表发送和单项发送互斥）
     private readonly System.Threading.SemaphoreSlim _sendLock = new(1, 1);
 
@@ -151,9 +158,10 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand ClearDisplayCommand { get; }
         public AsyncRelayCommand SendSingleItemCommand { get; }
 
-        public RawSendViewModel(ISerialService serialService)
+        public RawSendViewModel(ISerialService serialService, ISendListConfigService sendListConfigService)
         {
             _serialService = serialService ?? throw new ArgumentNullException(nameof(serialService));
+            _sendListConfigService = sendListConfigService ?? throw new ArgumentNullException(nameof(sendListConfigService));
 
             AddToListCommand = new RelayCommand(_ => AddToList());
             SendImmediatelyCommand = new AsyncRelayCommand(async _ => await SendImmediatelyAsync());
@@ -165,6 +173,146 @@ namespace serial_scope_wpf.ViewModels
             ClearListCommand = new RelayCommand(_ => ClearList());
             ClearDisplayCommand = new RelayCommand(_ => ClearDisplay());
             SendSingleItemCommand = new AsyncRelayCommand(async param => await SendSingleItemAsync(param as SendItem));
+
+            // 监听发送列表变化
+            SendItems.CollectionChanged += OnSendItemsCollectionChanged;
+
+            // 异步加载已保存的发送列表
+            _ = Task.Run(async () => await LoadSavedSendItemsAsync());
+        }
+
+        private async Task LoadSavedSendItemsAsync()
+        {
+            try
+            {
+                var configs = await _sendListConfigService.LoadRawSendItemsAsync().ConfigureAwait(false);
+                if (configs.Count == 0)
+                {
+                    return;
+                }
+
+                await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
+                {
+                    SendItems.Clear();
+                    foreach (var cfg in configs)
+                    {
+                        var item = new SendItem
+                        {
+                            Index = cfg.Index,
+                            Data = cfg.Data ?? string.Empty,
+                            Type = cfg.Type,
+                            Length = CalculateLength(cfg.Data ?? string.Empty, cfg.Type),
+                            Interval = cfg.Interval,
+                            Count = cfg.Count <= 0 ? 1 : cfg.Count,
+                            Status = SendStatus.Pending,
+                            IsSelected = cfg.IsSelected
+                        };
+                        SendItems.Add(item);
+                    }
+
+                    _nextItemIndex = SendItems.Count > 0 ? SendItems.Max(i => i.Index) + 1 : 1;
+                });
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error("RawSendViewModel.LoadSavedSendItemsAsync failed", ex);
+            }
+        }
+
+        private void OnSendItemsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            if (e.NewItems != null)
+            {
+                foreach (SendItem item in e.NewItems)
+                {
+                    item.PropertyChanged += OnSendItemPropertyChanged;
+                }
+            }
+
+            if (e.OldItems != null)
+            {
+                foreach (SendItem item in e.OldItems)
+                {
+                    item.PropertyChanged -= OnSendItemPropertyChanged;
+                }
+            }
+
+            ScheduleSaveSendItems();
+        }
+
+        private void OnSendItemPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(e.PropertyName))
+            {
+                return;
+            }
+
+            if (e.PropertyName == nameof(SendItem.Status) || e.PropertyName == nameof(SendItem.StatusText))
+            {
+                return;
+            }
+
+            ScheduleSaveSendItems();
+        }
+
+        private void ScheduleSaveSendItems()
+        {
+            _saveCts?.Cancel();
+            var cts = new CancellationTokenSource();
+            _saveCts = cts;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(300, cts.Token).ConfigureAwait(false);
+                    if (!cts.IsCancellationRequested)
+                    {
+                        await SaveSendItemsAsync().ConfigureAwait(false);
+                    }
+                }
+                catch (TaskCanceledException)
+                {
+                    // ignore
+                }
+            });
+        }
+
+        private async Task SaveSendItemsAsync()
+        {
+            try
+            {
+                var configs = SendItems.Select(item => new RawSendItemConfig
+                {
+                    Index = item.Index,
+                    Data = item.Data ?? string.Empty,
+                    Type = item.Type,
+                    Interval = item.Interval,
+                    Count = item.Count,
+                    IsSelected = item.IsSelected
+                }).ToList();
+
+                await _sendListConfigService.SaveRawSendItemsAsync(configs).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error("RawSendViewModel.SaveSendItemsAsync failed", ex);
+            }
+        }
+
+        private static int CalculateLength(string data, SendType type)
+        {
+            if (string.IsNullOrWhiteSpace(data))
+            {
+                return 0;
+            }
+
+            if (type == SendType.ASCII)
+            {
+                return data.Length;
+            }
+
+            var hexString = Regex.Replace(data, @"\s+", "");
+            return hexString.Length / 2;
         }
 
         /// <summary>添加到发送列表</summary>

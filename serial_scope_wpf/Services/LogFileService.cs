@@ -16,6 +16,7 @@ namespace serial_scope_wpf.Services
     /// </summary>
     public sealed class LogFileService : ILogFileService
     {
+        private const long DefaultSerialFrameMaxBytes = 100L * 1024L * 1024L;
         private readonly string _logDirectory;
 
         public LogFileService()
@@ -142,12 +143,85 @@ namespace serial_scope_wpf.Services
             }
         }
 
+        /// <summary>追加协议帧收发记录到现有文件（固定格式）</summary>
+        public async Task<bool> AppendSerialFrameRecordAsync(string filePath, string direction, byte[] data, DateTime timestamp)
+        {
+            try
+            {
+                var line = FormatSerialFrameRecord(direction, data, timestamp);
+                await File.AppendAllTextAsync(filePath, line + Environment.NewLine, Encoding.UTF8);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error($"LogFileService.AppendSerialFrameRecordAsync: Failed to append serial frame record", ex);
+                return false;
+            }
+        }
+
+        /// <summary>追加协议帧收发记录并按大小自动切换文件（返回实际写入的文件路径）</summary>
+        public async Task<string> AppendSerialFrameRecordWithRotationAsync(string filePath, string direction, byte[] data, DateTime timestamp, long maxFileBytes)
+        {
+            try
+            {
+                var targetPath = RotateSerialFrameLogIfNeeded(filePath, maxFileBytes > 0 ? maxFileBytes : DefaultSerialFrameMaxBytes);
+                var line = FormatSerialFrameRecord(direction, data, timestamp);
+                await File.AppendAllTextAsync(targetPath, line + Environment.NewLine, Encoding.UTF8);
+                return targetPath;
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error($"LogFileService.AppendSerialFrameRecordWithRotationAsync: Failed to append serial frame record", ex);
+                return filePath;
+            }
+        }
+
         /// <summary>获取默认日志文件路径</summary>
         public string GetDefaultLogFilePath()
         {
             var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
             var fileName = $"serial_log_{timestamp}.txt";
             return Path.Combine(_logDirectory, fileName);
+        }
+
+        /// <summary>获取默认协议帧日志文件路径</summary>
+        public string GetDefaultSerialFrameLogFilePath()
+        {
+            var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+            var fileName = $"serial_frame_{timestamp}.txt";
+            return Path.Combine(_logDirectory, fileName);
+        }
+
+        /// <summary>
+        /// 如果日志文件超过最大大小则自动切换新文件
+        /// </summary>
+        private string RotateSerialFrameLogIfNeeded(string filePath, long maxFileBytes)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(filePath))
+                {
+                    return GetDefaultSerialFrameLogFilePath();
+                }
+
+                var info = new FileInfo(filePath);
+                if (!info.Exists)
+                {
+                    return filePath;
+                }
+
+                if (info.Length >= maxFileBytes)
+                {
+                    return GetDefaultSerialFrameLogFilePath();
+                }
+
+                return filePath;
+            }
+            catch (Exception ex)
+            {
+                AppLogger.Error($"LogFileService.RotateSerialFrameLogIfNeeded: Failed to rotate serial frame log", ex);
+                return filePath;
+            }
         }
 
         /// <summary>格式化Trace记录</summary>
@@ -169,6 +243,18 @@ namespace serial_scope_wpf.Services
             var timeStr = timestamp.ToString("yyyy-MM-dd HH:mm:ss.fff");
             var dataHex = BitConverter.ToString(data).Replace("-", " ");
             return $"{timeStr}|{direction}|{data.Length}|{dataHex}";
+        }
+
+        /// <summary>
+        /// 格式化协议帧记录（按用户要求格式）
+        /// 例：2026-01-05 17:07:48.274 - RX 55 AA ...
+        /// </summary>
+        private string FormatSerialFrameRecord(string direction, byte[] data, DateTime timestamp)
+        {
+            var timeStr = timestamp.ToString("yyyy-MM-dd HH:mm:ss.fff");
+            var dir = direction.ToUpperInvariant();
+            var dataHex = BitConverter.ToString(data).Replace("-", " ");
+            return $"{timeStr} - {dir} {dataHex}";
         }
     }
 }

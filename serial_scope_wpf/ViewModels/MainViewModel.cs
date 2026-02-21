@@ -144,6 +144,10 @@ namespace serial_scope_wpf.ViewModels
         private readonly ExternalFileManager _externalFileManager;
         private readonly IDbcSender _dbcSender;
         private readonly ILogFileService _logFileService;
+    private readonly ISendListConfigService _sendListConfigService;
+    // 串口协议帧日志文件路径（仅记录满足协议帧格式的数据）
+    private string _serialFrameLogFilePath;
+    private const long SerialFrameLogMaxBytes = 100L * 1024L * 1024L; // 100MB
 
         // ── 集合 ──
         public ObservableCollection<SignalItemViewModel> Signals { get; } = new();
@@ -197,6 +201,9 @@ namespace serial_scope_wpf.ViewModels
             _protocolParser = new ProtocolParser();
             _dbcSender = new DbcSender(_serialService);
             _logFileService = new LogFileService();
+            _sendListConfigService = new SendListConfigService();
+            // 初始化串口协议帧日志文件路径
+            _serialFrameLogFilePath = _logFileService.GetDefaultSerialFrameLogFilePath();
 
             // 初始化外部文件管理器
             _externalFileManager = new ExternalFileManager(new DbcParser(), _protocolParser);
@@ -270,8 +277,8 @@ namespace serial_scope_wpf.ViewModels
             
             // 将 PlotViewModel 一并传入 ReplayViewModel，使回放帧可以驱动 Plot 数据
             var replayViewModel = new ReplayViewModel(ReplayFiles, TraceViewModel, PlotViewModel, _mappingService);
-            var dbcSendViewModel = new DbcSendViewModel(_serialService, _dbcSender, _externalFileManager);
-            var rawSendViewModel = new RawSendViewModel(_serialService);
+            var dbcSendViewModel = new DbcSendViewModel(_serialService, _dbcSender, _externalFileManager, _sendListConfigService);
+            var rawSendViewModel = new RawSendViewModel(_serialService, _sendListConfigService);
             SendReplayViewModel = new SendReplayViewModel(dbcSendViewModel, rawSendViewModel, replayViewModel);
 
             // 设置ReplayViewModel的帧名称回调
@@ -713,6 +720,18 @@ namespace serial_scope_wpf.ViewModels
 
                         // 解码信号并更新Plot
                         DecodeAndUpdateSignals(frame);
+
+                        // 记录协议帧到日志文件（格式：yyyy-MM-dd HH:mm:ss.fff - RX ...）
+                        _ = Task.Run(async () =>
+                        {
+                            var actualPath = await _logFileService.AppendSerialFrameRecordWithRotationAsync(
+                                _serialFrameLogFilePath,
+                                "RX",
+                                frame.RawData,
+                                frame.Timestamp,
+                                SerialFrameLogMaxBytes);
+                            _serialFrameLogFilePath = actualPath;
+                        });
                     });
                 }
                 else
@@ -744,6 +763,18 @@ namespace serial_scope_wpf.ViewModels
                     var traceEntryVm = TraceViewModel.CreateTraceEntryViewModel(traceEntry);
                     TraceViewModel.AddTraceEntry(traceEntryVm);
                     DecodeAndUpdateSignals(frame);
+
+                    // 记录协议帧到日志文件（格式：yyyy-MM-dd HH:mm:ss.fff - RX ...）
+                    _ = Task.Run(async () =>
+                    {
+                        var actualPath = await _logFileService.AppendSerialFrameRecordWithRotationAsync(
+                            _serialFrameLogFilePath,
+                            "RX",
+                            frame.RawData,
+                            frame.Timestamp,
+                            SerialFrameLogMaxBytes);
+                        _serialFrameLogFilePath = actualPath;
+                    });
                 }
             }
             catch (Exception ex)
@@ -773,6 +804,18 @@ namespace serial_scope_wpf.ViewModels
                 // 更新RawSend显示区域（显示所有发送的数据）
                 AppLogger.Info($"MainViewModel.OnDataSent: Calling SendReplayViewModel.RawSendViewModel.AddSentData");
                 SendReplayViewModel.RawSendViewModel?.AddSentData(frame.RawData);
+
+                // 记录协议帧到日志文件（格式：yyyy-MM-dd HH:mm:ss.fff - TX ...）
+                _ = Task.Run(async () =>
+                {
+                    var actualPath = await _logFileService.AppendSerialFrameRecordWithRotationAsync(
+                        _serialFrameLogFilePath,
+                        "TX",
+                        frame.RawData,
+                        frame.Timestamp,
+                        SerialFrameLogMaxBytes);
+                    _serialFrameLogFilePath = actualPath;
+                });
             });
         }
 
