@@ -1136,6 +1136,14 @@ namespace serial_scope_wpf.Controls
 
             // 注：不再在 Y 轴区域绘制信号名称，信号名称由左侧信号列表面板显示
 
+            // 列表模式：Y轴刻度线与刻度值使用信号颜色，保证与曲线一致
+            var axisBrush = new SolidColorBrush(channel.Color);
+            axisBrush.Freeze();
+            var majorTickPen = new Pen(axisBrush, 1);
+            majorTickPen.Freeze();
+            var minorTickPen = new Pen(axisBrush, 1);
+            minorTickPen.Freeze();
+
             double drawHeight = Math.Max(0, drawBottom - drawTop);
             double labelHeight = GetTickLabelHeight();
             var (niceMin, niceMax, majorStep, minorStep) = CalcNiceYTicks(channel.YMin, channel.YMax, drawHeight, labelHeight, true);
@@ -1146,7 +1154,7 @@ namespace serial_scope_wpf.Controls
                 if (v < channel.YMin || v > channel.YMax) continue;
                 double y = MapY(v, channel.YMin, channel.YMax, drawTop, drawBottom);
                 string label = FormatYValue(v, majorStep, true);
-                var text = MakeText(label, 9, _tickLabelBrush, _monoTypeface);
+                var text = MakeText(label, 9, axisBrush, _monoTypeface);
                 double textX = YAxisWidth - text.Width - 6;
                 double textY = y - text.Height / 2;
                 if (Math.Abs(v - niceMin) < 0.0001)
@@ -1155,7 +1163,7 @@ namespace serial_scope_wpf.Controls
                 }
                 DrawTickLabel(dc, text, textX, textY);
 
-                dc.DrawLine(_majorTickPen,
+                dc.DrawLine(majorTickPen,
                     new Point(YAxisWidth - 6, Snap(y)),
                     new Point(YAxisWidth, Snap(y)));
             }
@@ -1167,7 +1175,7 @@ namespace serial_scope_wpf.Controls
                     if (Math.Abs((v - niceMin) % majorStep) < 0.0001) continue;
                     if (v < channel.YMin || v > channel.YMax) continue;
                     double y = MapY(v, channel.YMin, channel.YMax, drawTop, drawBottom);
-                    dc.DrawLine(_minorTickPen,
+                    dc.DrawLine(minorTickPen,
                         new Point(YAxisWidth - 3, Snap(y)),
                         new Point(YAxisWidth, Snap(y)));
                 }
