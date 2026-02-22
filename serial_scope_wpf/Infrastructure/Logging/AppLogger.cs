@@ -39,20 +39,20 @@ namespace serial_scope_wpf.Infrastructure.Logging
 
         private static void Write(string level, string message)
         {
-            if (string.IsNullOrWhiteSpace(_logFilePath))
-            {
-                return;
-            }
+            // if (string.IsNullOrWhiteSpace(_logFilePath))
+            // {
+            //     return;
+            // }
 
-            var line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{level}] {message}";
-            lock (Sync)
-            {
-                RotateIfNeeded();
-                File.AppendAllLines(_logFilePath, new[] { line });
-            }
+            // var line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{level}] {message}";
+            // lock (Sync)
+            // {
+            //     RotateIfNeeded();
+            //     File.AppendAllLines(_logFilePath, new[] { line });
+            // }
 
-            // 使用统一的调试日志开关控制输出到 VS Output
-            DebugLog.WriteLine(line);
+            // // 使用统一的调试日志开关控制输出到 VS Output
+            // DebugLog.WriteLine(line);
         }
 
         private static void UpdateLogFilePath()
