@@ -1,9 +1,7 @@
-using System;
-using System.Collections.Generic;
+using serial_scope_wpf.Models;
+using serial_scope_wpf.ViewModels.Base;
 using System.Collections.ObjectModel;
 using System.Windows.Threading;
-using serial_scope_wpf.ViewModels.Base;
-using serial_scope_wpf.Models;
 
 namespace serial_scope_wpf.ViewModels
 {
@@ -23,8 +21,8 @@ namespace serial_scope_wpf.ViewModels
     /// </summary>
     public sealed class TraceViewModel : ObservableObject, IClearable, ITimeDisplayProvider
     {
-    private const int MaxTraceEntries = 5_000;
-    private const int TraceTrimBatch = 200;
+        private const int MaxTraceEntries = 5_000;
+        private const int TraceTrimBatch = 200;
         private const int MaxEntryPoolSize = 5_000;
 
         private bool _isPaused;
@@ -32,11 +30,11 @@ namespace serial_scope_wpf.ViewModels
         private readonly DispatcherTimer _highlightFadeTimer;
         private readonly Dictionary<string, byte[]> _lastFrameData; // 按帧ID存储上次数据
         private DateTime _baseTime; // 系统时间基准时间
-    private readonly Stack<TraceEntryViewModel> _entryPool = new Stack<TraceEntryViewModel>();
-    private readonly object _entryPoolLock = new object();
+        private readonly Stack<TraceEntryViewModel> _entryPool = new Stack<TraceEntryViewModel>();
+        private readonly object _entryPoolLock = new object();
 
-    // ── 智能滚动状态 ──
-    private bool _userHasScrolled = false;  // 用户是否手动滚动过
+        // ── 智能滚动状态 ──
+        private bool _userHasScrolled = false;  // 用户是否手动滚动过
 
         public ObservableCollection<TraceEntryViewModel> TraceEntries { get; }
 
@@ -73,7 +71,7 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand TogglePauseCommand { get; }
         public RelayCommand ToggleTimeDisplayModeCommand { get; }
         public RelayCommand ScrollToEndCommand { get; }
-      
+
         // ── 控件操作委托（由 TraceView.xaml.cs 注入，实现 MVVM 与控件方法的桥接） ──
         /// <summary>滚动到最新条目的委托</summary>
         public Action? ScrollToEndAction { get; set; }
@@ -134,13 +132,13 @@ namespace serial_scope_wpf.ViewModels
             }
         }
 
-    // IClearable implementation
-    public void Clear() => ClearTrace();
-    public bool CanClear => TraceEntries.Count > 0;
+        // IClearable implementation
+        public void Clear() => ClearTrace();
+        public bool CanClear => TraceEntries.Count > 0;
 
-    // ITimeDisplayProvider implementation
-    public bool CanToggleTimeDisplay => true;
-    // TimeDisplayFormat property already exists and ToggleTimeDisplayFormat() implemented above
+        // ITimeDisplayProvider implementation
+        public bool CanToggleTimeDisplay => true;
+        // TimeDisplayFormat property already exists and ToggleTimeDisplayFormat() implemented above
 
         /// <summary>添加新的Trace条目（带高亮效果）</summary>
         public void AddTraceEntry(TraceEntryViewModel entry)
@@ -253,7 +251,7 @@ namespace serial_scope_wpf.ViewModels
             {
                 var entry = TraceEntries[i];
                 // 计算从基准时间开始的相对秒数
-                double relativeSeconds = (entry.RawData != null && entry.RawData.Length >= 8) 
+                double relativeSeconds = (entry.RawData != null && entry.RawData.Length >= 8)
                     ? BitConverter.ToDouble(entry.RawData, 0) // 如果有存储的时间戳数据
                     : i * 0.1; // 简单估算，否则使用索引乘以0.1秒
                 entry.UpdateRelativeTime(relativeSeconds);

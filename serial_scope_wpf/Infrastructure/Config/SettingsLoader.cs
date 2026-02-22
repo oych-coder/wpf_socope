@@ -1,7 +1,6 @@
-using System;
+using serial_scope_wpf.Helpers;
 using System.IO;
 using System.Text.Json;
-using serial_scope_wpf.Helpers;
 
 namespace serial_scope_wpf.Infrastructure.Config
 {

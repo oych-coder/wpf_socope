@@ -1,7 +1,5 @@
-using System;
-using System.Collections.ObjectModel;
-using System.ComponentModel;
 using serial_scope_wpf.Models;
+using System.ComponentModel;
 
 namespace serial_scope_wpf.ViewModels
 {
@@ -146,7 +144,7 @@ namespace serial_scope_wpf.ViewModels
         public void UpdateTimeDisplay(TimeFormat format, DateTime baseTime)
         {
             _currentTimeFormat = format;
-            
+
             if (format == TimeFormat.Relative)
             {
                 _displayTime = _model.TimeStamp; // 相对时间格式
@@ -179,7 +177,7 @@ namespace serial_scope_wpf.ViewModels
                     _displayTime = _model.TimeStamp; // 解析失败时保持原样
                 }
             }
-            
+
             OnPropertyChanged(nameof(TimeStamp));
         }
     }

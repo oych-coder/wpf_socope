@@ -1,5 +1,3 @@
-using System;
-
 namespace serial_scope_wpf.ViewModels
 {
     /// <summary>

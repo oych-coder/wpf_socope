@@ -1,10 +1,6 @@
-using System;
-using System.Collections.Generic;
+using serial_scope_wpf.Helpers;
 using System.Diagnostics;
 using System.IO;
-using System.Threading;
-using System.Threading.Tasks;
-using serial_scope_wpf.Helpers;
 
 namespace serial_scope_wpf.Services
 {
@@ -13,30 +9,30 @@ namespace serial_scope_wpf.Services
     /// </summary>
     public class ReplayService : IReplayService, IDisposable
     {
-    private readonly Queue<SerialFrame> _frameBuffer = new Queue<SerialFrame>();
-    private readonly SerialLogParser _parser = new SerialLogParser();
-    private IEnumerator<string>? _lineEnumerator;
-    private string _filePath = string.Empty;
-    private int _frameCount;
-    private bool _reachedEnd;
-    private const int StreamBufferFrames = 5000; // 分段缓冲窗口大小
+        private readonly Queue<SerialFrame> _frameBuffer = new Queue<SerialFrame>();
+        private readonly SerialLogParser _parser = new SerialLogParser();
+        private IEnumerator<string>? _lineEnumerator;
+        private string _filePath = string.Empty;
+        private int _frameCount;
+        private bool _reachedEnd;
+        private const int StreamBufferFrames = 5000; // 分段缓冲窗口大小
         private double _speed = 1.0;
-    private int _stepMilliseconds = 0; // 步长（毫秒），<=0 表示逐帧
-    private int _index = 0;
+        private int _stepMilliseconds = 0; // 步长（毫秒），<=0 表示逐帧
+        private int _index = 0;
         private CancellationTokenSource? _cts;
         private ManualResetEventSlim _pauseEvent = new ManualResetEventSlim(true);
         private DateTime _baseTimestamp;
         private Stopwatch _playbackClock = new Stopwatch();
         private TimeSpan _playbackOffset = TimeSpan.Zero;
-    private TimeSpan _nextStepOffset = TimeSpan.Zero;
-    private long _lastEmitTicks;
-    private long _lastStallLogTicks;
-    private int _gapFastForwardThresholdMs = 2000; // 空档快进阈值（毫秒）
+        private TimeSpan _nextStepOffset = TimeSpan.Zero;
+        private long _lastEmitTicks;
+        private long _lastStallLogTicks;
+        private int _gapFastForwardThresholdMs = 2000; // 空档快进阈值（毫秒）
 
         public event Action<SerialFrame>? FrameReady;
         public event Action? PlaybackStopped;
         public event Action<string>? DiagnosticLog;
-    public event Action<double>? GapFastForwarded;
+        public event Action<double>? GapFastForwarded;
 
         public ReplayService() { }
 

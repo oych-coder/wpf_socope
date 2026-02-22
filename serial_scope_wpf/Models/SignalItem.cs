@@ -10,9 +10,9 @@ namespace serial_scope_wpf.Models
         public string Unit { get; set; } = string.Empty;
         public string Value { get; set; } = "--";
 
-    // 理论范围（用于Y轴缩放限制）
-    public double? MinValue { get; set; }
-    public double? MaxValue { get; set; }
+        // 理论范围（用于Y轴缩放限制）
+        public double? MinValue { get; set; }
+        public double? MaxValue { get; set; }
 
         // 测量光标相关
         public string CursorValue { get; set; } = "--";

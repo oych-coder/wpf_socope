@@ -1,5 +1,6 @@
-using System;
-using System.Collections.Generic;
+using serial_scope_wpf.Helpers;
+using serial_scope_wpf.Models;
+using serial_scope_wpf.ViewModels;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Globalization;
@@ -7,9 +8,6 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
-using serial_scope_wpf.Models;
-using serial_scope_wpf.ViewModels;
-using serial_scope_wpf.Helpers;
 
 namespace serial_scope_wpf.Controls
 {
@@ -104,7 +102,7 @@ namespace serial_scope_wpf.Controls
 
         // 可视范围数据片段缓存（按通道）
         private readonly Dictionary<PlotChannel, VisibleSegmentCache> _visibleSegmentCache = new();
-    private const double ViewCacheMarginRatio = 0.25;
+        private const double ViewCacheMarginRatio = 0.25;
 
         private sealed class VisibleSegmentCache
         {
@@ -145,9 +143,9 @@ namespace serial_scope_wpf.Controls
                         {
                             isPausedByUser = vm.IsPausedByUser;
                         }
-                        
+
                         bool newValue = (bool)e.NewValue;
-                        
+
                         if (newValue && !isPausedByUser)
                         {
                             c._isAutoScroll = true;
@@ -344,7 +342,7 @@ namespace serial_scope_wpf.Controls
                     double windowWidth = c._viewXMax - c._viewXMin;
                     c._viewXMax = c._mockTime;
                     c._viewXMin = c._mockTime - windowWidth;
-                    
+
                     // 确保 X 轴最小值不小于 0
                     if (c._viewXMin < 0)
                     {
@@ -352,21 +350,21 @@ namespace serial_scope_wpf.Controls
                         c._viewXMin = 0;
                         c._viewXMax += offset;
                     }
-                    
+
                     // 调整光标位置，确保它们不会离可视范围太远（允许10%的余量）
                     double timeSpan = c._viewXMax - c._viewXMin;
                     double margin = timeSpan * 0.1;
                     double minAllowed = c._viewXMin - margin;
                     double maxAllowed = c._viewXMax + margin;
-                    
+
                     if (!c._cursorJustCentered && (c.CursorPosition < minAllowed || c.CursorPosition > maxAllowed))
                     {
                         c.CursorPosition = Math.Max(minAllowed, Math.Min(maxAllowed, c.CursorPosition));
                     }
-                    
+
                     // 重置标志
                     c._cursorJustCentered = false;
-                    
+
                     if (c.CursorAPosition < minAllowed || c.CursorAPosition > maxAllowed)
                     {
                         c.CursorAPosition = Math.Max(minAllowed, Math.Min(maxAllowed, c.CursorAPosition));
@@ -380,7 +378,7 @@ namespace serial_scope_wpf.Controls
                     c.CoerceValue(CursorPositionProperty);
                     c.CoerceValue(CursorAPositionProperty);
                     c.CoerceValue(CursorBPositionProperty);
-                    
+
                     c.InvalidateVisual();
                 }
                 else
@@ -600,7 +598,7 @@ namespace serial_scope_wpf.Controls
         {
             _viewXMin = xMin;
             _viewXMax = xMax;
-            
+
             // 调整光标位置，确保它们不会超出当前显示区域
             if (CursorPosition < _viewXMin || CursorPosition > _viewXMax)
             {
@@ -614,7 +612,7 @@ namespace serial_scope_wpf.Controls
             {
                 CursorBPosition = Math.Max(_viewXMin, Math.Min(_viewXMax, CursorBPosition));
             }
-            
+
             _isAutoScroll = false;
             InvalidateVisual();
         }
@@ -634,12 +632,12 @@ namespace serial_scope_wpf.Controls
             {
                 return;
             }
-            
+
             double viewCenter = (_viewXMin + _viewXMax) / 2.0;
-            
+
             CursorPosition = viewCenter;
             _cursorJustCentered = true; // 标记光标刚刚被居中
-            
+
             // 强制重新渲染以确保光标立即显示
             InvalidateVisual();
         }
@@ -670,13 +668,13 @@ namespace serial_scope_wpf.Controls
             double windowWidth = _viewXMax - _viewXMin;
             _viewXMin = globalMin;
             _viewXMax = globalMin + windowWidth;
-            
+
             // 调整光标位置，确保它们不会离可视范围太远（允许10%的余量）
             double timeSpan = _viewXMax - _viewXMin;
             double margin = timeSpan * 0.1;
             double minAllowed = _viewXMin - margin;
             double maxAllowed = _viewXMax + margin;
-            
+
             if (CursorPosition < minAllowed || CursorPosition > maxAllowed)
             {
                 CursorPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorPosition));
@@ -689,7 +687,7 @@ namespace serial_scope_wpf.Controls
             {
                 CursorBPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorBPosition));
             }
-            
+
             _isAutoScroll = false;
             InvalidateVisual();
         }
@@ -703,7 +701,7 @@ namespace serial_scope_wpf.Controls
 
             _viewXMin -= tickStep;
             _viewXMax -= tickStep;
-            
+
             // 确保 X 轴最小值不小于 0
             if (_viewXMin < 0)
             {
@@ -711,13 +709,13 @@ namespace serial_scope_wpf.Controls
                 _viewXMin = 0;
                 _viewXMax += offset;
             }
-            
+
             // 调整光标位置，确保它们不会离可视范围太远（允许10%的余量）
             double timeSpan = _viewXMax - _viewXMin;
             double margin = timeSpan * 0.1;
             double minAllowed = _viewXMin - margin;
             double maxAllowed = _viewXMax + margin;
-            
+
             if (CursorPosition < minAllowed || CursorPosition > maxAllowed)
             {
                 CursorPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorPosition));
@@ -730,7 +728,7 @@ namespace serial_scope_wpf.Controls
             {
                 CursorBPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorBPosition));
             }
-            
+
             _isAutoScroll = false;
             InvalidateVisual();
         }
@@ -744,13 +742,13 @@ namespace serial_scope_wpf.Controls
 
             _viewXMin += tickStep;
             _viewXMax += tickStep;
-            
+
             // 调整光标位置，确保它们不会离可视范围太远（允许10%的余量）
             double timeSpan = _viewXMax - _viewXMin;
             double margin = timeSpan * 0.1;
             double minAllowed = _viewXMin - margin;
             double maxAllowed = _viewXMax + margin;
-            
+
             if (CursorPosition < minAllowed || CursorPosition > maxAllowed)
             {
                 CursorPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorPosition));
@@ -763,7 +761,7 @@ namespace serial_scope_wpf.Controls
             {
                 CursorBPosition = Math.Max(minAllowed, Math.Min(maxAllowed, CursorBPosition));
             }
-            
+
             _isAutoScroll = false;
             InvalidateVisual();
         }
@@ -1210,10 +1208,10 @@ namespace serial_scope_wpf.Controls
             }
         }
 
-    /// <summary>
-    /// 合并模式 Y 轴绘制：多个信号的 Y 轴刻度叠加显示，各用信号自身颜色
-    /// 只显示第一个通道的刻度值（用灰色），其余通道用彩色短线标示
-    /// </summary>
+        /// <summary>
+        /// 合并模式 Y 轴绘制：多个信号的 Y 轴刻度叠加显示，各用信号自身颜色
+        /// 只显示第一个通道的刻度值（用灰色），其余通道用彩色短线标示
+        /// </summary>
         private void DrawOverlayYAxis(DrawingContext dc, List<PlotChannel> channels, double trackTop, double trackHeight, double globalYMin, double globalYMax)
         {
             double drawTop = trackTop + TrackPaddingTop;
@@ -2105,7 +2103,7 @@ namespace serial_scope_wpf.Controls
 
             _viewXMin = centerTime - newSpan * mouseRatio;
             _viewXMax = centerTime + newSpan * (1 - mouseRatio);
-            
+
             // 确保 X 轴最小值不小于 0
             if (_viewXMin < 0)
             {
@@ -2227,10 +2225,10 @@ namespace serial_scope_wpf.Controls
                     bool nearCursor = false;
                     if (IsCursorActive && IsNearCursor(pos.X, CursorPosition, _cachedPlotLeft, _cachedPlotRight))
                         nearCursor = true;
-                    else if (IsDiffCursorActive && (IsNearCursor(pos.X, CursorAPosition, _cachedPlotLeft, _cachedPlotRight) || 
+                    else if (IsDiffCursorActive && (IsNearCursor(pos.X, CursorAPosition, _cachedPlotLeft, _cachedPlotRight) ||
                                                    IsNearCursor(pos.X, CursorBPosition, _cachedPlotLeft, _cachedPlotRight)))
                         nearCursor = true;
-                    
+
                     Cursor = nearCursor ? Cursors.SizeWE : Cursors.Cross;
                 }
                 else if (IsInXAxisArea(pos.X, pos.Y))
@@ -2259,7 +2257,7 @@ namespace serial_scope_wpf.Controls
 
                 _viewXMin = _dragStartXMin + timeDelta;
                 _viewXMax = _dragStartXMax + timeDelta;
-                
+
                 // 确保 X 轴最小值不小于 0
                 if (_viewXMin < 0)
                 {
@@ -2267,7 +2265,7 @@ namespace serial_scope_wpf.Controls
                     _viewXMin = 0;
                     _viewXMax += offset;
                 }
-                
+
                 // 调整光标位置，确保它们不会超出当前显示区域
                 if (CursorPosition < _viewXMin || CursorPosition > _viewXMax)
                 {
@@ -2281,7 +2279,7 @@ namespace serial_scope_wpf.Controls
                 {
                     CursorBPosition = Math.Max(_viewXMin, Math.Min(_viewXMax, CursorBPosition));
                 }
-                
+
                 _isAutoScroll = false;
 
                 InvalidateVisual();

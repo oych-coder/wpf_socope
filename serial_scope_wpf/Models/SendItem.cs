@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using serial_scope_wpf.ViewModels.Base;
 
 namespace serial_scope_wpf.Models

@@ -1,8 +1,6 @@
-using System;
+using serial_scope_wpf.ViewModels.Base;
 using System.Collections.ObjectModel;
 using System.Windows;
-using serial_scope_wpf.ViewModels.Base;
-using serial_scope_wpf.Helpers;
 
 namespace serial_scope_wpf.ViewModels
 {
@@ -87,7 +85,7 @@ namespace serial_scope_wpf.ViewModels
                 // 如果用户主动暂停，则忽略外部设置的true值
                 if (_isPausedByUser && value)
                     return;
-                
+
                 if (SetProperty(ref _isUpdating, value))
                 {
                     // 如果外部强制设置为false，则清除用户暂停标志
@@ -135,7 +133,7 @@ namespace serial_scope_wpf.ViewModels
                         // 互斥：激活测量光标时关闭差分光标
                         _isDiffCursorActive = false;
                         OnPropertyChanged(nameof(IsDiffCursorActive));
-                        
+
                         // 激活时居中光标
                         CenterCursorAction?.Invoke();
                     }
@@ -162,7 +160,7 @@ namespace serial_scope_wpf.ViewModels
                         // 互斥：激活差分光标时关闭测量光标
                         _isCursorActive = false;
                         OnPropertyChanged(nameof(IsCursorActive));
-                        
+
                         // 激活时居中差分光标
                         CenterDiffCursorsAction?.Invoke();
                     }
@@ -299,8 +297,8 @@ namespace serial_scope_wpf.ViewModels
         public Action? ScrollToEndAction { get; set; }
         /// <summary>自适应显示所有数据的委托</summary>
         public Action? AutoFitAction { get; set; }
-    /// <summary>清空 Plot 数据的委托（由 View 注入）</summary>
-    public Action? ClearPlotAction { get; set; }
+        /// <summary>清空 Plot 数据的委托（由 View 注入）</summary>
+        public Action? ClearPlotAction { get; set; }
         /// <summary>放大/还原 MdiChildWindow 的委托</summary>
         public Action? ToggleMaximizeAction { get; set; }
 
@@ -354,12 +352,12 @@ namespace serial_scope_wpf.ViewModels
             AutoFitCommand = new RelayCommand(_ => AutoFitAction?.Invoke());
             ToggleGridCommand = new RelayCommand(_ => ShowGrid = !ShowGrid);
             ToggleDataPointsCommand = new RelayCommand(_ => ShowDataPoints = !ShowDataPoints);
-            ToggleCursorCommand = new RelayCommand(_ => 
+            ToggleCursorCommand = new RelayCommand(_ =>
             {
                 // 由于 ToggleButton 的 IsChecked 绑定会自动处理状态切换，
                 // 这里不需要额外操作
             });
-            ToggleDiffCursorCommand = new RelayCommand(_ => 
+            ToggleDiffCursorCommand = new RelayCommand(_ =>
             {
                 // 由于 ToggleButton 的 IsChecked 绑定会自动处理状态切换，
                 // 这里不需要额外操作

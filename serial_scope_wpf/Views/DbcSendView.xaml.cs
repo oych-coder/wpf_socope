@@ -1,11 +1,8 @@
+using serial_scope_wpf.ViewModels;
+using System.Globalization;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
-using System.Collections.Specialized;
-using serial_scope_wpf.ViewModels;
-using System.Windows;
-using serial_scope_wpf.Converters;
-using System.Linq;
-using System.Globalization;
 
 namespace serial_scope_wpf.Views
 {

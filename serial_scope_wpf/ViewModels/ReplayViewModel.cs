@@ -1,14 +1,11 @@
-using System;
+using Microsoft.Win32;
+using serial_scope_wpf.Helpers;
+using serial_scope_wpf.ViewModels.Base;
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
-using System.Threading;
-using System.Windows;
 using System.Windows.Threading;
-using Microsoft.Win32;
-using serial_scope_wpf.Helpers;
-using serial_scope_wpf.ViewModels.Base;
 
 namespace serial_scope_wpf.ViewModels
 {
@@ -39,14 +36,14 @@ namespace serial_scope_wpf.ViewModels
         private bool _fixedUiFpsEnabled = true;
         private int _fixedUiFps = 60;
         private TimeSpan _fixedUiFrameInterval = TimeSpan.FromMilliseconds(16);
-    // 回放不丢帧模式：提高批处理上限，关闭采样与丢弃
-    private const int MaxUiFramesPerBatch = 2000;
-    private const int UiStrideThreshold1 = int.MaxValue;
-    private const int UiStrideThreshold2 = int.MaxValue;
-    private const int UiStrideThreshold3 = int.MaxValue;
-    private const int UiDropThreshold = int.MaxValue;
-    private const int UiDropKeep = 0;
-    private readonly bool _forceNoDrop = true;
+        // 回放不丢帧模式：提高批处理上限，关闭采样与丢弃
+        private const int MaxUiFramesPerBatch = 2000;
+        private const int UiStrideThreshold1 = int.MaxValue;
+        private const int UiStrideThreshold2 = int.MaxValue;
+        private const int UiStrideThreshold3 = int.MaxValue;
+        private const int UiDropThreshold = int.MaxValue;
+        private const int UiDropKeep = 0;
+        private readonly bool _forceNoDrop = true;
         private double _speedMultiplier = 1.0;
         private int _stepMilliseconds = 0;
         private ReplaySpeedOption? _selectedSpeedOption;
@@ -58,7 +55,7 @@ namespace serial_scope_wpf.ViewModels
         private bool _isPlaybackMode;
         private int _totalFrames;
 
-    public ObservableCollection<ReplayFileViewModel> ReplayFiles { get; }
+        public ObservableCollection<ReplayFileViewModel> ReplayFiles { get; }
 
 
         /// <summary>是否处于回放模式</summary>
@@ -168,17 +165,17 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand MoveUpCommand { get; }
         public RelayCommand MoveDownCommand { get; }
         public RelayCommand ClearAllCommand { get; }
-    public RelayCommand TogglePlayStopCommand { get; }
+        public RelayCommand TogglePlayStopCommand { get; }
         public RelayCommand PauseCommand { get; }
 
-    private readonly serial_scope_wpf.Services.IReplayService _replayService;
-    private readonly TraceViewModel _traceViewModel;
-    private readonly PlotViewModel? _plotViewModel;
-    private readonly serial_scope_wpf.Services.SignalMappingService _mappingService;
-    private bool _hasSetBaseTime = false; // 是否已经设置过基准时间
-    private ReplayFileViewModel? _currentPlayingFile; // 当前正在播放的文件
-    private int _traceEntryCount = 0; // 序号计数器
-    private DateTime? _startTime; // 回放开始时间
+        private readonly serial_scope_wpf.Services.IReplayService _replayService;
+        private readonly TraceViewModel _traceViewModel;
+        private readonly PlotViewModel? _plotViewModel;
+        private readonly serial_scope_wpf.Services.SignalMappingService _mappingService;
+        private bool _hasSetBaseTime = false; // 是否已经设置过基准时间
+        private ReplayFileViewModel? _currentPlayingFile; // 当前正在播放的文件
+        private int _traceEntryCount = 0; // 序号计数器
+        private DateTime? _startTime; // 回放开始时间
 
         public ReplayViewModel(ObservableCollection<ReplayFileViewModel> replayFiles, TraceViewModel traceViewModel, PlotViewModel? plotViewModel, serial_scope_wpf.Services.SignalMappingService mappingService)
         {

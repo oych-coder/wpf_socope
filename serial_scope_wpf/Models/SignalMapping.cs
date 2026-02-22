@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-
 namespace serial_scope_wpf.Models
 {
     // 表示单个字段的映射规则

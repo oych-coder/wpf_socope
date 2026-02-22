@@ -1,6 +1,6 @@
-using System.Windows;
-using serial_scope_wpf.Infrastructure.Config;
 using serial_scope_wpf.Helpers;
+using serial_scope_wpf.Infrastructure.Config;
+using System.Windows;
 
 namespace serial_scope_wpf
 {
@@ -14,7 +14,7 @@ namespace serial_scope_wpf
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
-            
+
             DebugLog.WriteLine("Application.OnStartup: Loading application settings");
             Settings = SettingsLoader.Load(AppDomain.CurrentDomain.BaseDirectory);
 

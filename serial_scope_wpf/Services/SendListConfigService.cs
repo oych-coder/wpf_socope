@@ -1,11 +1,7 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Text.Json;
-using System.Threading;
-using System.Threading.Tasks;
 using serial_scope_wpf.Helpers;
 using serial_scope_wpf.Models;
+using System.IO;
+using System.Text.Json;
 
 namespace serial_scope_wpf.Services
 {

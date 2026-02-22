@@ -1,12 +1,9 @@
-using System;
-using System.Collections.Generic;
+using serial_scope_wpf.ViewModels;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
-using serial_scope_wpf.ViewModels;
 
 namespace serial_scope_wpf.Controls
 {

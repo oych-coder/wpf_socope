@@ -1,15 +1,11 @@
-using System.Collections.ObjectModel;
-using System.Text.RegularExpressions;
-using System.Windows;
-using serial_scope_wpf.Models;
-using serial_scope_wpf.ViewModels.Base;
-using serial_scope_wpf.Services;
 using serial_scope_wpf.Helpers;
+using serial_scope_wpf.Models;
+using serial_scope_wpf.Services;
+using serial_scope_wpf.ViewModels.Base;
+using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
-using System;
-using System.Linq;
-using System.Threading.Tasks;
+using System.Text.RegularExpressions;
 
 namespace serial_scope_wpf.ViewModels
 {
@@ -21,10 +17,10 @@ namespace serial_scope_wpf.ViewModels
     {
 
         private readonly ISerialService _serialService;
-    private readonly ISendListConfigService _sendListConfigService;
-    private CancellationTokenSource? _saveCts;
-    // 防止同时发起多个并发发送（列表发送和单项发送互斥）
-    private readonly System.Threading.SemaphoreSlim _sendLock = new(1, 1);
+        private readonly ISendListConfigService _sendListConfigService;
+        private CancellationTokenSource? _saveCts;
+        // 防止同时发起多个并发发送（列表发送和单项发送互斥）
+        private readonly System.Threading.SemaphoreSlim _sendLock = new(1, 1);
 
         // 循环发送相关
         private CancellationTokenSource? _listLoopCts;
@@ -38,7 +34,7 @@ namespace serial_scope_wpf.ViewModels
 
         // 数据发送配置
         private SendType _sendType = SendType.HEX;
-    // 发送次数目前由发送列表项控制，保留字段会造成未使用警告
+        // 发送次数目前由发送列表项控制，保留字段会造成未使用警告
         private string _dataContent = "00 11 22 33 44 55 66 77";
         private int _sendInterval = 0;
 
@@ -126,7 +122,7 @@ namespace serial_scope_wpf.ViewModels
         // ── 命令 ──
         public RelayCommand AddToListCommand { get; }
         public AsyncRelayCommand SendImmediatelyCommand { get; }
-    public RelayCommand ToggleSendListCommand { get; }
+        public RelayCommand ToggleSendListCommand { get; }
         public RelayCommand MoveUpCommand { get; }
         public RelayCommand MoveDownCommand { get; }
         public RelayCommand DeleteSelectedCommand { get; }
@@ -376,7 +372,7 @@ namespace serial_scope_wpf.ViewModels
 
             try
             {
-                if (LoopCount>0)
+                if (LoopCount > 0)
                 {
                     _listLoopCts = new CancellationTokenSource();
                     var token = _listLoopCts.Token;

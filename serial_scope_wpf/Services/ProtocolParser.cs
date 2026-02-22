@@ -2,7 +2,6 @@ using serial_scope_wpf.Models;
 using System.IO;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
-using System.Collections.Generic;
 
 namespace serial_scope_wpf.Services
 {

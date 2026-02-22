@@ -1,7 +1,7 @@
+using serial_scope_wpf.ViewModels;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
-using serial_scope_wpf.ViewModels;
 
 namespace serial_scope_wpf.Views
 {

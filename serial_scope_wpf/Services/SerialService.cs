@@ -1,10 +1,8 @@
+using serial_scope_wpf.Helpers;
+using serial_scope_wpf.Models;
+using System.Collections.Concurrent;
 using System.IO.Ports;
 using System.Management;
-using System.Threading;
-using System.Threading.Tasks;
-using System.Collections.Concurrent;
-using serial_scope_wpf.Models;
-using serial_scope_wpf.Helpers;
 
 namespace serial_scope_wpf.Services
 {
@@ -34,8 +32,8 @@ namespace serial_scope_wpf.Services
         private const int FrameLengthComplementSize = 2;
         private const int FrameCrcSize = 2;
 
-    public event EventHandler<SerialFrame>? DataReceived;
-    public event EventHandler<SerialFrame>? DataSent;
+        public event EventHandler<SerialFrame>? DataReceived;
+        public event EventHandler<SerialFrame>? DataSent;
         public event EventHandler<bool>? ConnectionStatusChanged;
 
         public SerialService()

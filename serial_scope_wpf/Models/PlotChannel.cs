@@ -1,5 +1,5 @@
-using System.Windows.Media;
 using serial_scope_wpf.Helpers;
+using System.Windows.Media;
 
 namespace serial_scope_wpf.Models
 {
@@ -28,23 +28,23 @@ namespace serial_scope_wpf.Models
         /// <summary>是否可见</summary>
         public bool IsVisible { get; set; } = true;
 
-    /// <summary>时间戳数据缓冲区（秒）</summary>
-    public RingBuffer<float> TimeData { get; }
+        /// <summary>时间戳数据缓冲区（秒）</summary>
+        public RingBuffer<float> TimeData { get; }
 
-    /// <summary>信号值数据缓冲区</summary>
-    public RingBuffer<float> ValueData { get; }
+        /// <summary>信号值数据缓冲区</summary>
+        public RingBuffer<float> ValueData { get; }
 
-    /// <summary>LOD 1 级时间戳数据（1:10 采样）</summary>
-    public RingBuffer<float> TimeDataL1 { get; }
+        /// <summary>LOD 1 级时间戳数据（1:10 采样）</summary>
+        public RingBuffer<float> TimeDataL1 { get; }
 
-    /// <summary>LOD 1 级信号值（1:10 采样）</summary>
-    public RingBuffer<float> ValueDataL1 { get; }
+        /// <summary>LOD 1 级信号值（1:10 采样）</summary>
+        public RingBuffer<float> ValueDataL1 { get; }
 
-    /// <summary>LOD 2 级时间戳数据（1:100 采样）</summary>
-    public RingBuffer<float> TimeDataL2 { get; }
+        /// <summary>LOD 2 级时间戳数据（1:100 采样）</summary>
+        public RingBuffer<float> TimeDataL2 { get; }
 
-    /// <summary>LOD 2 级信号值（1:100 采样）</summary>
-    public RingBuffer<float> ValueDataL2 { get; }
+        /// <summary>LOD 2 级信号值（1:100 采样）</summary>
+        public RingBuffer<float> ValueDataL2 { get; }
 
         /// <summary>Y 轴最小值</summary>
         public double YMin { get; set; } = -100;
@@ -52,23 +52,23 @@ namespace serial_scope_wpf.Models
         /// <summary>Y 轴最大值</summary>
         public double YMax { get; set; } = 100;
 
-    /// <summary>理论最小值（信号定义范围）</summary>
-    public double? LimitMin { get; set; }
+        /// <summary>理论最小值（信号定义范围）</summary>
+        public double? LimitMin { get; set; }
 
-    /// <summary>理论最大值（信号定义范围）</summary>
-    public double? LimitMax { get; set; }
+        /// <summary>理论最大值（信号定义范围）</summary>
+        public double? LimitMax { get; set; }
 
-    private int _lodCounter;
-    private int _lod1Count;
-    private int _lod2Count;
-    private float _lod1Min;
-    private float _lod1Max;
-    private float _lod2Min;
-    private float _lod2Max;
-    private float _lod1MinTime;
-    private float _lod1MaxTime;
-    private float _lod2MinTime;
-    private float _lod2MaxTime;
+        private int _lodCounter;
+        private int _lod1Count;
+        private int _lod2Count;
+        private float _lod1Min;
+        private float _lod1Max;
+        private float _lod2Min;
+        private float _lod2Max;
+        private float _lod1MinTime;
+        private float _lod1MaxTime;
+        private float _lod2MinTime;
+        private float _lod2MaxTime;
 
         public PlotChannel(int bufferCapacity = 500_000)
         {

@@ -28,9 +28,6 @@
     <None Remove="Resources\cursorSingle.png" />
     <None Remove="Resources\diffCursor.png" />
     <None Remove="Resources\point.png" />
-  </ItemGroup>
-
-  <ItemGroup>
     <PackageReference Include="System.IO.Ports" Version="8.0.0" />
     <PackageReference Include="System.Management" Version="8.0.0" />
     <PackageReference Include="YamlDotNet" Version="13.7.1" />
@@ -44,12 +41,6 @@
     <Resource Include="Resources\diffCursor.png" />
     <Resource Include="Resources\Icons\app.ico" />
     <Resource Include="Resources\point.png" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <Compile Remove="Infrastructure\Logging\AppLogger.cs" />
-    <Compile Remove="Services\ILogFileService.cs" />
-    <Compile Remove="Services\LogFileService.cs" />
   </ItemGroup>
 
 </Project>

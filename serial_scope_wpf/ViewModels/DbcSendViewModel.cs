@@ -1,15 +1,10 @@
-using System.Collections.ObjectModel;
-using serial_scope_wpf.Models;
-using serial_scope_wpf.ViewModels.Base;
-using serial_scope_wpf.Services;
-using System.Timers;
-using System.Linq;
-using System.Globalization;
-using System.Threading;
 using serial_scope_wpf.Helpers;
+using serial_scope_wpf.Models;
+using serial_scope_wpf.Services;
+using serial_scope_wpf.ViewModels.Base;
+using System.Collections.ObjectModel;
 using System.Collections.Specialized;
-using System;
-using System.Threading.Tasks;
+using System.Globalization;
 
 namespace serial_scope_wpf.ViewModels
 {
@@ -33,10 +28,10 @@ namespace serial_scope_wpf.ViewModels
         private readonly ISerialService _serialService;
         private readonly IDbcSender _dbcSender;
         private readonly ExternalFileManager _externalFileManager;
-    private readonly ISendListConfigService _sendListConfigService;
+        private readonly ISendListConfigService _sendListConfigService;
 
-    // 保存节流
-    private CancellationTokenSource? _saveCts;
+        // 保存节流
+        private CancellationTokenSource? _saveCts;
 
         // 发送锁，防止并发发送
         private readonly SemaphoreSlim _sendLock = new(1, 1);
@@ -84,7 +79,7 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand SendOnceCommand { get; }
         public RelayCommand StartCyclicCommand { get; }
         public RelayCommand StopCyclicCommand { get; }
-    public RelayCommand ToggleListLoopCommand { get; }
+        public RelayCommand ToggleListLoopCommand { get; }
         public RelayCommand AddSendFrameCommand { get; }
         public RelayCommand RemoveSelectedFrameCommand { get; }
         public RelayCommand ClearAllFramesCommand { get; }
@@ -341,13 +336,13 @@ namespace serial_scope_wpf.ViewModels
             {
                 DebugLog.WriteLine("开始加载DBC消息数据...");
                 var loadedFrames = _externalFileManager.GetLoadedFrames();
-                
+
                 if (loadedFrames == null)
                 {
                     DebugLog.WriteLine("ExternalFileManager.GetLoadedFrames() 返回 null");
                     return;
                 }
-                
+
                 if (loadedFrames.Count == 0)
                 {
                     DebugLog.WriteLine("ExternalFileManager.GetLoadedFrames() 返回空集合");
@@ -361,7 +356,7 @@ namespace serial_scope_wpf.ViewModels
                 {
                     var frameDef = frameEntry.Value;
                     DebugLog.WriteLine($"处理DBC帧: {frameDef.Name}, ID: 0x{frameDef.Id:X}, DLC: {frameDef.Dlc}");
-                    
+
                     var dbcMessage = new DbcMessage
                     {
                         Name = frameDef.Name,
@@ -416,13 +411,13 @@ namespace serial_scope_wpf.ViewModels
                 {
                     // 转换为FrameDefinition
                     var frameDef = ConvertToFrameDefinition(frame);
-                    
+
                     // 收集信号值
                     var signalValues = CollectSignalValues();
-                    
+
                     // 使用DBC发送器启动周期发送
                     var success = await _dbcSender.StartPeriodicSendAsync(frameDef, signalValues, CyclicPeriodMs);
-                    
+
                     if (success)
                     {
                         frame.Status = "周期发送中";
@@ -457,7 +452,7 @@ namespace serial_scope_wpf.ViewModels
                 {
                     var frameDef = ConvertToFrameDefinition(frame);
                     var success = await _dbcSender.StopPeriodicSendAsync(frameDef);
-                    
+
                     if (success)
                     {
                         frame.Status = "已停止";
@@ -483,7 +478,7 @@ namespace serial_scope_wpf.ViewModels
         {
             // 获取所有选中的发送帧
             var selectedFrames = SendFrames.Where(f => f.IsSelected).ToList();
-            
+
             if (!selectedFrames.Any())
             {
                 return;
@@ -495,13 +490,13 @@ namespace serial_scope_wpf.ViewModels
                 {
                     // 转换为FrameDefinition
                     var frameDef = ConvertToFrameDefinition(frame);
-                    
+
                     // 收集信号值
                     var signalValues = CollectSignalValues();
-                    
+
                     // 使用DBC发送器发送
                     var success = await _dbcSender.SendFrameAsync(frameDef, signalValues);
-                    
+
                     // 更新发送计数和状态
                     frame.SentCount = (int.Parse(frame.SentCount) + 1).ToString();
                     frame.Status = success ? "成功" : "失败";
@@ -524,13 +519,13 @@ namespace serial_scope_wpf.ViewModels
             {
                 // 转换为FrameDefinition
                 var frameDef = ConvertToFrameDefinition(frame);
-                
+
                 // 收集信号值
                 var signalValues = CollectSignalValues();
-                
+
                 // 使用DBC发送器发送
                 var success = await _dbcSender.SendFrameAsync(frameDef, signalValues);
-                
+
                 // 更新发送计数和状态
                 frame.SentCount = (int.Parse(frame.SentCount) + 1).ToString();
                 frame.Status = success ? "成功" : "失败";
@@ -587,7 +582,7 @@ namespace serial_scope_wpf.ViewModels
         private Dictionary<string, double> CollectSignalValues()
         {
             var signalValues = new Dictionary<string, double>();
-            
+
             foreach (var signalItem in SignalItems)
             {
                 if (double.TryParse(signalItem.ActualValue, out var value))
@@ -595,7 +590,7 @@ namespace serial_scope_wpf.ViewModels
                     signalValues[signalItem.Name] = value;
                 }
             }
-            
+
             return signalValues;
         }
 
@@ -675,7 +670,7 @@ namespace serial_scope_wpf.ViewModels
         private void UpdateSignalItems()
         {
             SignalItems.Clear();
-            
+
             if (_selectedSendFrame == null)
                 return;
 
@@ -1119,7 +1114,7 @@ namespace serial_scope_wpf.ViewModels
 
             try
             {
-                if (LoopCount>0)
+                if (LoopCount > 0)
                 {
                     // 循环发送
                     _listLoopCts = new CancellationTokenSource();

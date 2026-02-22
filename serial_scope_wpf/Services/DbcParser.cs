@@ -137,7 +137,7 @@ namespace serial_scope_wpf.Services
 
                 var startBit = int.Parse(bitParts[0]);
                 var length = int.Parse(bitParts[1]);
-                
+
                 // 解析字节序和符号：@ByteOrder[Signed]
                 var orderAndSign = bitParts[2];
                 var byteOrder = orderAndSign.StartsWith("1") ? 0 : 1; // 1=Intel小端(0), 0=Motorola大端(1)

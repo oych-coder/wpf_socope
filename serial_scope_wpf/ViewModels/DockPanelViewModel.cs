@@ -1,6 +1,6 @@
-using System.Windows;
 using serial_scope_wpf.Models;
 using serial_scope_wpf.ViewModels.Base;
+using System.Windows;
 
 namespace serial_scope_wpf.ViewModels
 {

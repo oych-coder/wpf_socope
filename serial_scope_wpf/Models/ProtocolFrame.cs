@@ -1,5 +1,3 @@
-using serial_scope_wpf.Models;
-
 namespace serial_scope_wpf.Models
 {
     /// <summary>

@@ -1,6 +1,6 @@
+using serial_scope_wpf.ViewModels;
 using System.ComponentModel;
 using System.Windows;
-using serial_scope_wpf.ViewModels;
 
 namespace serial_scope_wpf.Views
 {

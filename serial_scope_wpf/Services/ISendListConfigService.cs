@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-using System.Threading.Tasks;
 using serial_scope_wpf.Models;
 
 namespace serial_scope_wpf.Services

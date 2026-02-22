@@ -1,5 +1,3 @@
-using System;
-using System.Threading.Tasks;
 using System.Windows.Input;
 
 namespace serial_scope_wpf.ViewModels.Base

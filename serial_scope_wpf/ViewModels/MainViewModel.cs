@@ -1,18 +1,13 @@
-using System;
-using System.Collections.ObjectModel;
-using System.Collections.Generic;
+using serial_scope_wpf.Helpers;
+using serial_scope_wpf.Infrastructure.Config;
+using serial_scope_wpf.Models;
+using serial_scope_wpf.Services;
+using serial_scope_wpf.ViewModels.Base;
 using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
 using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
-using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
-using serial_scope_wpf.Services;
-using serial_scope_wpf.Models;
-using serial_scope_wpf.ViewModels.Base;
-using serial_scope_wpf.Infrastructure.Config;
-using serial_scope_wpf.Helpers;
 
 namespace serial_scope_wpf.ViewModels
 {
@@ -132,17 +127,17 @@ namespace serial_scope_wpf.ViewModels
         // ── 布局模式 ──
         private string _layoutMode = "DataControl";
 
-    // ── 配置文件路径 ──
-    private string _configFilePath = "未选择配置文件";
+        // ── 配置文件路径 ──
+        private string _configFilePath = "未选择配置文件";
 
-    /// <summary>Trace 刷新批量上限（每个Tick最多处理多少条）</summary>
-    private const int TraceFlushBatchLimit = 200;
+        /// <summary>Trace 刷新批量上限（每个Tick最多处理多少条）</summary>
+        private const int TraceFlushBatchLimit = 200;
 
-    // ── 串口刷新定时器 ──
-    private readonly DateTime _baseTime; // 系统时间基准时间
-    private readonly DispatcherTimer _traceFlushTimer;
-    private readonly DispatcherTimer _rxIndicatorTimer;
-    private DateTime _lastRxIndicatorUpdate = DateTime.MinValue;
+        // ── 串口刷新定时器 ──
+        private readonly DateTime _baseTime; // 系统时间基准时间
+        private readonly DispatcherTimer _traceFlushTimer;
+        private readonly DispatcherTimer _rxIndicatorTimer;
+        private DateTime _lastRxIndicatorUpdate = DateTime.MinValue;
 
         // ── 服务 ──
         private readonly ISerialService _serialService;
@@ -150,12 +145,12 @@ namespace serial_scope_wpf.ViewModels
         private readonly SignalMappingService _mappingService;
         private readonly ExternalFileManager _externalFileManager;
         private readonly IDbcSender _dbcSender;
-    private readonly SerialFrameLogService _serialFrameLogService;
-    private readonly ConcurrentQueue<TraceEntry> _traceEntryQueue = new();
-    private readonly ISendListConfigService _sendListConfigService;
-    // 串口协议帧日志文件路径（仅记录满足协议帧格式的数据）
-    private string _serialFrameLogFilePath;
-    private const long SerialFrameLogMaxBytes = 100L * 1024L * 1024L; // 100MB
+        private readonly SerialFrameLogService _serialFrameLogService;
+        private readonly ConcurrentQueue<TraceEntry> _traceEntryQueue = new();
+        private readonly ISendListConfigService _sendListConfigService;
+        // 串口协议帧日志文件路径（仅记录满足协议帧格式的数据）
+        private string _serialFrameLogFilePath;
+        private const long SerialFrameLogMaxBytes = 100L * 1024L * 1024L; // 100MB
 
         // ── 集合 ──
         public ObservableCollection<SignalItemViewModel> Signals { get; } = new();
@@ -182,21 +177,21 @@ namespace serial_scope_wpf.ViewModels
 
         // ── 命令 ──
         public AsyncRelayCommand ConnectCommand { get; }
-    /// <summary>手动刷新串口列表</summary>
-    public RelayCommand RefreshPortsCommand { get; }
+        /// <summary>手动刷新串口列表</summary>
+        public RelayCommand RefreshPortsCommand { get; }
         public RelayCommand SetLayoutCommand { get; }
         public RelayCommand ShowPanelCommand { get; }
         /// <summary>选择配置文件</summary>
         public RelayCommand SelectConfigFileCommand { get; }
-    /// <summary>清空 Trace 与 Plot（集中命令）</summary>
-    public RelayCommand ClearCommand { get; }
-    /// <summary>全局暂停/恢复（控制 Plot 更新 与 Trace 暂停）</summary>
-    public RelayCommand TogglePauseAllCommand { get; }
+        /// <summary>清空 Trace 与 Plot（集中命令）</summary>
+        public RelayCommand ClearCommand { get; }
+        /// <summary>全局暂停/恢复（控制 Plot 更新 与 Trace 暂停）</summary>
+        public RelayCommand TogglePauseAllCommand { get; }
         /// <summary>切换到串口模式</summary>
         public RelayCommand SwitchToSerialModeCommand { get; }
         /// <summary>切换到回放模式</summary>
-    /// <summary>切换时间显示格式（集中命令）</summary>
-    public RelayCommand ToggleTimeDisplayModeCommand { get; }
+        /// <summary>切换时间显示格式（集中命令）</summary>
+        public RelayCommand ToggleTimeDisplayModeCommand { get; }
         public RelayCommand SwitchToPlaybackModeCommand { get; }
 
 
@@ -250,7 +245,7 @@ namespace serial_scope_wpf.ViewModels
 
             PlotViewModel = new PlotViewModel(Signals);
             TraceViewModel = new TraceViewModel(TraceEntries, _baseTime);
-            
+
             // 设置子ViewModel的MainViewModel引用，用于数据源模式切换
             TraceViewModel.MainViewModel = this;
             PlotViewModel.MainViewModel = this;
@@ -284,7 +279,7 @@ namespace serial_scope_wpf.ViewModels
             TraceEntries.CollectionChanged += (s, e) => ClearCommand.RaiseCanExecuteChanged();
             // 当 Signals 变化时，也触发 ClearCommand 可用性刷新（Plot 可能有数据）
             Signals.CollectionChanged += (s, e) => ClearCommand.RaiseCanExecuteChanged();
-            
+
             // 将 PlotViewModel 一并传入 ReplayViewModel，使回放帧可以驱动 Plot 数据
             var replayViewModel = new ReplayViewModel(ReplayFiles, TraceViewModel, PlotViewModel, _mappingService);
             var dbcSendViewModel = new DbcSendViewModel(_serialService, _dbcSender, _externalFileManager, _sendListConfigService);
@@ -834,7 +829,7 @@ namespace serial_scope_wpf.ViewModels
         /// </summary>
         private void OnDataSourceModeChanged()
         {
-            DebugLog.WriteLine( $"[MainViewModel.OnDataSourceModeChanged] DataSourceMode changed to: {DataSourceMode}\n");
+            DebugLog.WriteLine($"[MainViewModel.OnDataSourceModeChanged] DataSourceMode changed to: {DataSourceMode}\n");
 
             try
             {
@@ -843,7 +838,7 @@ namespace serial_scope_wpf.ViewModels
                 if (DataSourceMode == DataSourceMode.Serial)
                 {
                     // 切换到串口模式：停止回放，启动串口监听
-                    DebugLog.WriteLine( $"[MainViewModel.OnDataSourceModeChanged] Switching to Serial mode, stopping replay\n");
+                    DebugLog.WriteLine($"[MainViewModel.OnDataSourceModeChanged] Switching to Serial mode, stopping replay\n");
                     if (SendReplayViewModel.ReplayViewModel?.IsPlaying == true)
                     {
                         SendReplayViewModel.ReplayViewModel.TogglePlayStopCommand.Execute(null);
@@ -851,7 +846,7 @@ namespace serial_scope_wpf.ViewModels
                     if (SendReplayViewModel.ReplayViewModel != null)
                     {
                         SendReplayViewModel.ReplayViewModel.IsPlaybackMode = false;
-                        DebugLog.WriteLine( $"[MainViewModel.OnDataSourceModeChanged] Set IsPlaybackMode to false\n");
+                        DebugLog.WriteLine($"[MainViewModel.OnDataSourceModeChanged] Set IsPlaybackMode to false\n");
                     }
                     // 串口连接状态保持不变，由用户手动控制
                     StatusMessage = "已切换到串口数据模式";
@@ -859,29 +854,29 @@ namespace serial_scope_wpf.ViewModels
                 else if (DataSourceMode == DataSourceMode.Playback)
                 {
                     // 切换到回放模式：断开串口连接，停止串口监听
-                    DebugLog.WriteLine( $"[MainViewModel.OnDataSourceModeChanged] Switching to Playback mode, disconnecting serial\n");
+                    DebugLog.WriteLine($"[MainViewModel.OnDataSourceModeChanged] Switching to Playback mode, disconnecting serial\n");
                     if (IsConnected)
                     {
                         _serialService.DisconnectAsync();
                         _serialService.DataReceived -= OnDataReceived;
                         _serialService.DataSent -= OnDataSent;
                         // 连接状态会通过事件处理器自动更新
-                        DebugLog.WriteLine( $"[MainViewModel.OnDataSourceModeChanged] Serial disconnected and events removed\n");
+                        DebugLog.WriteLine($"[MainViewModel.OnDataSourceModeChanged] Serial disconnected and events removed\n");
                     }
                     if (SendReplayViewModel.ReplayViewModel != null)
                     {
                         SendReplayViewModel.ReplayViewModel.IsPlaybackMode = true;
-                        DebugLog.WriteLine( $"[MainViewModel.OnDataSourceModeChanged] Set IsPlaybackMode to true\n");
+                        DebugLog.WriteLine($"[MainViewModel.OnDataSourceModeChanged] Set IsPlaybackMode to true\n");
                     }
                     StatusMessage = "已切换到回放数据模式";
                 }
 
-                DebugLog.WriteLine( $"[MainViewModel.OnDataSourceModeChanged] Mode switch completed\n");
+                DebugLog.WriteLine($"[MainViewModel.OnDataSourceModeChanged] Mode switch completed\n");
                 DebugLog.WriteLine("MainViewModel.OnDataSourceModeChanged: Mode switch completed");
             }
             catch (Exception ex)
             {
-                DebugLog.WriteLine( $"[MainViewModel.OnDataSourceModeChanged] Exception: {ex.Message}\n{ex.StackTrace}\n");
+                DebugLog.WriteLine($"[MainViewModel.OnDataSourceModeChanged] Exception: {ex.Message}\n{ex.StackTrace}\n");
                 DebugLog.WriteLine($"MainViewModel.OnDataSourceModeChanged: Exception occurred | {ex}");
             }
         }

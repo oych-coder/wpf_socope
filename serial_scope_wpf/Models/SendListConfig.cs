@@ -1,5 +1,3 @@
-using System.Collections.Generic;
-
 namespace serial_scope_wpf.Models
 {
     /// <summary>

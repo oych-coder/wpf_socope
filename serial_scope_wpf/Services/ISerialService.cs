@@ -1,5 +1,5 @@
-using System.IO.Ports;
 using serial_scope_wpf.Models;
+using System.IO.Ports;
 
 namespace serial_scope_wpf.Services
 {
@@ -28,10 +28,10 @@ namespace serial_scope_wpf.Services
         /// </summary>
         Task<bool> SendDataAsync(byte[] data);
 
-    /// <summary>
-    /// 立即发送数据（同步写串口，用于快速响应）
-    /// </summary>
-    bool SendDataImmediate(byte[] data);
+        /// <summary>
+        /// 立即发送数据（同步写串口，用于快速响应）
+        /// </summary>
+        bool SendDataImmediate(byte[] data);
 
         /// <summary>
         /// 发送字符串数据
@@ -46,12 +46,12 @@ namespace serial_scope_wpf.Services
         /// <summary>
         /// 数据接收事件
         /// </summary>
-    event EventHandler<SerialFrame>? DataReceived;
+        event EventHandler<SerialFrame>? DataReceived;
 
         /// <summary>
         /// 数据发送事件
         /// </summary>
-    event EventHandler<SerialFrame>? DataSent;
+        event EventHandler<SerialFrame>? DataSent;
 
         /// <summary>
         /// 连接状态改变事件

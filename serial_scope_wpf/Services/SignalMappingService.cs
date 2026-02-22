@@ -1,10 +1,7 @@
-using System;
 using serial_scope_wpf.Helpers;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Text.Json;
 using serial_scope_wpf.Models;
+using System.IO;
+using System.Text.Json;
 
 namespace serial_scope_wpf.Services
 {
@@ -84,7 +81,7 @@ namespace serial_scope_wpf.Services
                 DebugLog.WriteLine($"[SignalMappingService] Found {mapping.Fields.Count} fields for CMD 0x{cmd:X2} (byte match)");
                 return mapping.Fields;
             }
-            
+
             DebugLog.WriteLine($"[SignalMappingService] No mapping found for CMD 0x{cmd:X2}");
             return Array.Empty<FieldMapping>();
         }

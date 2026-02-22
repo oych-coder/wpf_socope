@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using serial_scope_wpf.Models;
 
 namespace serial_scope_wpf.Services

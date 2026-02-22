@@ -1,5 +1,4 @@
 using serial_scope_wpf.Models;
-using System;
 
 namespace serial_scope_wpf.Services
 {

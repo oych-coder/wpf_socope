@@ -1,11 +1,6 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Threading.Tasks;
-using serial_scope_wpf.Models;
-using serial_scope_wpf.Services;
 using serial_scope_wpf.Helpers;
+using serial_scope_wpf.Models;
+using System.IO;
 
 namespace serial_scope_wpf.Services
 {
@@ -24,7 +19,7 @@ namespace serial_scope_wpf.Services
         private readonly IDbcParser _dbcParser;
         private readonly IProtocolParser _protocolParser;
         private SignalMappingService? _signalMappingService;
-        
+
         // 已加载的数据
         private Dictionary<string, FrameDefinition>? _loadedFrames;
 

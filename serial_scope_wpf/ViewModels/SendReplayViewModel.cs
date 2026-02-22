@@ -1,6 +1,4 @@
-using System.Collections.ObjectModel;
 using serial_scope_wpf.ViewModels.Base;
-using serial_scope_wpf.Services;
 
 namespace serial_scope_wpf.ViewModels
 {

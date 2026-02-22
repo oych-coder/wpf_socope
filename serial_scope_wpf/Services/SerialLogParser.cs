@@ -1,7 +1,4 @@
-using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Text.RegularExpressions;
 
 namespace serial_scope_wpf.Services
@@ -127,7 +124,7 @@ namespace serial_scope_wpf.Services
 
         public override string ToString()
         {
-            return $"{Timestamp:yyyy-MM-dd HH:mm:ss.fff} - {Direction} - Cmd:0x{Cmd:X2} Len:{Length} Data:{BitConverter.ToString(Data).Replace("-"," ")}";
+            return $"{Timestamp:yyyy-MM-dd HH:mm:ss.fff} - {Direction} - Cmd:0x{Cmd:X2} Len:{Length} Data:{BitConverter.ToString(Data).Replace("-", " ")}";
         }
     }
 }

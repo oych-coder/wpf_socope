@@ -1,4 +1,3 @@
-using System;
 using System.Windows.Input;
 
 namespace serial_scope_wpf.ViewModels.Base

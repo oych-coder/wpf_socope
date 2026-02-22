@@ -1,6 +1,3 @@
-using System;
-using System.Threading.Tasks;
-
 namespace serial_scope_wpf.Services
 {
     public interface IReplayService
@@ -11,7 +8,7 @@ namespace serial_scope_wpf.Services
         void Resume();
         void Stop();
         void SetSpeed(double speed);
-    void SetStepMilliseconds(int stepMilliseconds);
+        void SetStepMilliseconds(int stepMilliseconds);
         void SetGapFastForwardThresholdMs(int thresholdMs);
         int GetFrameCount();
 
