@@ -42,3 +42,6 @@ SerialScope/
 ## 详细规则
 
 时间轴显示的完整规则请参考 [.github/skills/signal-plot/SKILL.md](.github/skills/signal-plot/SKILL.md)
+
+
+待完善:存储的日志和显示在终端的日志，曲线的缩放，新增dbc的发送帧；

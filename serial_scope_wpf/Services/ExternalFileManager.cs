@@ -5,7 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using serial_scope_wpf.Models;
 using serial_scope_wpf.Services;
-using serial_scope_wpf.Infrastructure.Logging;
+using serial_scope_wpf.Helpers;
 
 namespace serial_scope_wpf.Services
 {
@@ -58,12 +58,12 @@ namespace serial_scope_wpf.Services
             // 智能发现配置文件
             DiscoverConfigFiles();
 
-            AppLogger.Info($"ExternalFileManager initialized:");
-            AppLogger.Info($"  Config Directory: {_configDirectory}");
-            AppLogger.Info($"  DBC File: {_dbcFilePath}");
-            AppLogger.Info($"  Protocol File: {_protocolFilePath}");
-            AppLogger.Info($"  Signal Mapping File: {_signalMappingFilePath}");
-            AppLogger.Info($"  Log Directory: {_logDirectory}");
+            DebugLog.WriteLine("ExternalFileManager initialized:");
+            DebugLog.WriteLine($"  Config Directory: {_configDirectory}");
+            DebugLog.WriteLine($"  DBC File: {_dbcFilePath}");
+            DebugLog.WriteLine($"  Protocol File: {_protocolFilePath}");
+            DebugLog.WriteLine($"  Signal Mapping File: {_signalMappingFilePath}");
+            DebugLog.WriteLine($"  Log Directory: {_logDirectory}");
         }
 
         /// <summary>
@@ -108,7 +108,7 @@ namespace serial_scope_wpf.Services
             }
             catch (Exception ex)
             {
-                AppLogger.Error($"Failed to discover config files in {_configDirectory}", ex);
+                DebugLog.WriteLine($"Failed to discover config files in {_configDirectory} | {ex}");
                 // 发生错误时使用默认路径
                 FallbackToDefaultPaths();
             }
@@ -150,18 +150,18 @@ namespace serial_scope_wpf.Services
                 if (!string.IsNullOrEmpty(externalDir) && !Directory.Exists(externalDir))
                 {
                     Directory.CreateDirectory(externalDir);
-                    AppLogger.Info($"Created external directory: {externalDir}");
+                    DebugLog.WriteLine($"Created external directory: {externalDir}");
                 }
 
                 if (!Directory.Exists(_logDirectory))
                 {
                     Directory.CreateDirectory(_logDirectory);
-                    AppLogger.Info($"Created log directory: {_logDirectory}");
+                    DebugLog.WriteLine($"Created log directory: {_logDirectory}");
                 }
             }
             catch (Exception ex)
             {
-                AppLogger.Error("Failed to create external directories", ex);
+                DebugLog.WriteLine($"Failed to create external directories | {ex}");
             }
         }
 
@@ -172,7 +172,7 @@ namespace serial_scope_wpf.Services
         {
             try
             {
-                AppLogger.Info("Starting to load all external files...");
+                DebugLog.WriteLine("Starting to load all external files...");
 
                 // 确保目录存在
                 EnsureDirectoriesExist();
@@ -181,29 +181,29 @@ namespace serial_scope_wpf.Services
                 var dbcLoaded = await LoadDbcFileAsync();
                 if (!dbcLoaded)
                 {
-                    AppLogger.Warn("DBC file loading failed, but continuing with other files");
+                    DebugLog.WriteLine("DBC file loading failed, but continuing with other files");
                 }
 
                 // 加载协议定义文件
                 var protocolLoaded = await LoadProtocolFileAsync();
                 if (!protocolLoaded)
                 {
-                    AppLogger.Warn("Protocol file loading failed, but continuing with other files");
+                    DebugLog.WriteLine("Protocol file loading failed, but continuing with other files");
                 }
 
                 // 加载信号映射文件
                 var signalMappingLoaded = await LoadSignalMappingFileAsync();
                 if (!signalMappingLoaded)
                 {
-                    AppLogger.Warn("Signal mapping file loading failed, but continuing with other files");
+                    DebugLog.WriteLine("Signal mapping file loading failed, but continuing with other files");
                 }
 
-                AppLogger.Info("External file loading completed");
+                DebugLog.WriteLine("External file loading completed");
                 return dbcLoaded || protocolLoaded || signalMappingLoaded; // 至少有一个文件加载成�?
             }
             catch (Exception ex)
             {
-                AppLogger.Error("Failed to load external files", ex);
+                DebugLog.WriteLine($"Failed to load external files | {ex}");
                 return false;
             }
         }
@@ -217,29 +217,29 @@ namespace serial_scope_wpf.Services
             {
                 if (!File.Exists(_dbcFilePath))
                 {
-                    AppLogger.Warn($"DBC file not found: {_dbcFilePath}");
+                    DebugLog.WriteLine($"DBC file not found: {_dbcFilePath}");
                     return false;
                 }
 
-                AppLogger.Info($"Loading DBC file: {_dbcFilePath}");
+                DebugLog.WriteLine($"Loading DBC file: {_dbcFilePath}");
 
                 var frames = _dbcParser.ParseDbcFile(_dbcFilePath);
                 if (frames.Count == 0)
                 {
-                    AppLogger.Warn($"DBC file contains no valid frames: {_dbcFilePath}");
+                    DebugLog.WriteLine($"DBC file contains no valid frames: {_dbcFilePath}");
                     return false;
                 }
 
                 // 存储解析后的帧数据
                 _loadedFrames = frames;
 
-                AppLogger.Info($"Successfully loaded {frames.Count} frames from DBC file");
+                DebugLog.WriteLine($"Successfully loaded {frames.Count} frames from DBC file");
                 await Task.CompletedTask; // 保持异步签名，消除警告
                 return true;
             }
             catch (Exception ex)
             {
-                AppLogger.Error($"Failed to load DBC file: {_dbcFilePath}", ex);
+                DebugLog.WriteLine($"Failed to load DBC file: {_dbcFilePath} | {ex}");
                 return false;
             }
         }
@@ -253,27 +253,27 @@ namespace serial_scope_wpf.Services
             {
                 if (!File.Exists(_protocolFilePath))
                 {
-                    AppLogger.Warn($"Protocol file not found: {_protocolFilePath}");
+                    DebugLog.WriteLine($"Protocol file not found: {_protocolFilePath}");
                     return false;
                 }
 
-                AppLogger.Info($"Loading protocol file: {_protocolFilePath}");
+                DebugLog.WriteLine($"Loading protocol file: {_protocolFilePath}");
 
                 var loaded = await _protocolParser.LoadProtocolDefinitionAsync(_protocolFilePath);
                 if (loaded)
                 {
-                    AppLogger.Info("Successfully loaded protocol definition");
+                    DebugLog.WriteLine("Successfully loaded protocol definition");
                 }
                 else
                 {
-                    AppLogger.Warn("Failed to load protocol definition");
+                    DebugLog.WriteLine("Failed to load protocol definition");
                 }
 
                 return loaded;
             }
             catch (Exception ex)
             {
-                AppLogger.Error($"Failed to load protocol file: {_protocolFilePath}", ex);
+                DebugLog.WriteLine($"Failed to load protocol file: {_protocolFilePath} | {ex}");
                 return false;
             }
         }
@@ -287,33 +287,33 @@ namespace serial_scope_wpf.Services
             {
                 if (!File.Exists(_signalMappingFilePath))
                 {
-                    AppLogger.Warn($"Signal mapping file not found: {_signalMappingFilePath}");
+                    DebugLog.WriteLine($"Signal mapping file not found: {_signalMappingFilePath}");
                     return false;
                 }
 
-                AppLogger.Info($"Loading signal mapping file: {_signalMappingFilePath}");
+                DebugLog.WriteLine($"Loading signal mapping file: {_signalMappingFilePath}");
 
                 if (_signalMappingService != null)
                 {
                     var loaded = _signalMappingService.Reload(_signalMappingFilePath);
                     if (!loaded)
                     {
-                        AppLogger.Warn($"Signal mapping service failed to reload: {_signalMappingFilePath}");
+                        DebugLog.WriteLine($"Signal mapping service failed to reload: {_signalMappingFilePath}");
                         return false;
                     }
                 }
                 else
                 {
-                    AppLogger.Warn("SignalMappingService is not bound, only path validation executed.");
+                    DebugLog.WriteLine("SignalMappingService is not bound, only path validation executed.");
                 }
 
-                AppLogger.Info("Successfully loaded signal mapping file");
+                DebugLog.WriteLine("Successfully loaded signal mapping file");
                 await Task.CompletedTask; // 保持异步签名，消除警告
                 return true;
             }
             catch (Exception ex)
             {
-                AppLogger.Error($"Failed to load signal mapping file: {_signalMappingFilePath}", ex);
+                DebugLog.WriteLine($"Failed to load signal mapping file: {_signalMappingFilePath} | {ex}");
                 return false;
             }
         }
@@ -355,7 +355,7 @@ namespace serial_scope_wpf.Services
             }
             catch (Exception ex)
             {
-                AppLogger.Error("Failed to get test log files", ex);
+                DebugLog.WriteLine($"Failed to get test log files | {ex}");
                 return Enumerable.Empty<string>();
             }
         }
@@ -368,7 +368,7 @@ namespace serial_scope_wpf.Services
         {
             try
             {
-                AppLogger.Info("Checking external files...");
+                DebugLog.WriteLine("Checking external files...");
 
                 // 检查必需的文件是否存在
                 var missingFiles = new List<string>();
@@ -384,19 +384,19 @@ namespace serial_scope_wpf.Services
 
                 if (missingFiles.Count > 0)
                 {
-                    AppLogger.Warn($"Missing required files in External directory: {string.Join(", ", missingFiles)}");
-                    AppLogger.Warn("Please manually place the required files in the External directory.");
+                    DebugLog.WriteLine($"Missing required files in External directory: {string.Join(", ", missingFiles)}");
+                    DebugLog.WriteLine("Please manually place the required files in the External directory.");
                 }
                 else
                 {
-                    AppLogger.Info("All required external files are present.");
+                    DebugLog.WriteLine("All required external files are present.");
                 }
 
                 await Task.CompletedTask; // 保持异步签名，消除警告
             }
             catch (Exception ex)
             {
-                AppLogger.Error("Failed to check external files", ex);
+                DebugLog.WriteLine($"Failed to check external files | {ex}");
             }
         }
 
@@ -407,12 +407,12 @@ namespace serial_scope_wpf.Services
         {
             if (string.IsNullOrEmpty(directoryPath) || !Directory.Exists(directoryPath))
             {
-                AppLogger.Error($"Invalid config directory: {directoryPath}");
+                DebugLog.WriteLine($"Invalid config directory: {directoryPath}");
                 return;
             }
 
             _configDirectory = directoryPath;
-            AppLogger.Info($"Config directory set to: {_configDirectory}");
+            DebugLog.WriteLine($"Config directory set to: {_configDirectory}");
 
             // 重新发现配置文件
             DiscoverConfigFiles();
@@ -425,29 +425,29 @@ namespace serial_scope_wpf.Services
         {
             try
             {
-                AppLogger.Info("开始重新加载所有外部文件...");
+                DebugLog.WriteLine("开始重新加载所有外部文件...");
 
                 // 清除已加载的数据
                 _loadedFrames?.Clear();
-                AppLogger.Info("已清除旧的加载数据");
+                DebugLog.WriteLine("已清除旧的加载数据");
 
                 // 重新加载所有文件
                 var result = await LoadAllFilesAsync();
                 if (result)
                 {
                     var frameCount = _loadedFrames?.Count ?? 0;
-                    AppLogger.Info($"成功重新加载所有外部文件，共加载 {frameCount} 个DBC帧");
+                    DebugLog.WriteLine($"成功重新加载所有外部文件，共加载 {frameCount} 个DBC帧");
                 }
                 else
                 {
-                    AppLogger.Warn("某些文件重新加载失败");
+                    DebugLog.WriteLine("某些文件重新加载失败");
                 }
 
                 return result;
             }
             catch (Exception ex)
             {
-                AppLogger.Error("Failed to reload external files", ex);
+                DebugLog.WriteLine($"Failed to reload external files | {ex}");
                 return false;
             }
         }

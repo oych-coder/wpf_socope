@@ -6,7 +6,7 @@ using System.Timers;
 using System.Linq;
 using System.Globalization;
 using System.Threading;
-using serial_scope_wpf.Infrastructure.Logging;
+using serial_scope_wpf.Helpers;
 using System.Collections.Specialized;
 using System;
 using System.Threading.Tasks;
@@ -143,7 +143,7 @@ namespace serial_scope_wpf.ViewModels
                     return;
                 }
 
-                AppLogger.Info($"DbcSendViewModel: Loading {configs.Count} saved send frames");
+                DebugLog.WriteLine($"DbcSendViewModel: Loading {configs.Count} saved send frames");
                 await System.Windows.Application.Current.Dispatcher.InvokeAsync(() =>
                 {
                     SendFrames.Clear();
@@ -156,7 +156,7 @@ namespace serial_scope_wpf.ViewModels
             }
             catch (Exception ex)
             {
-                AppLogger.Error("DbcSendViewModel.LoadSavedSendFramesAsync failed", ex);
+                DebugLog.WriteLine($"DbcSendViewModel.LoadSavedSendFramesAsync failed | {ex}");
             }
         }
 
@@ -307,7 +307,7 @@ namespace serial_scope_wpf.ViewModels
             }
             catch (Exception ex)
             {
-                AppLogger.Error("DbcSendViewModel.SaveSendFramesAsync failed", ex);
+                DebugLog.WriteLine($"DbcSendViewModel.SaveSendFramesAsync failed | {ex}");
             }
         }
 
@@ -327,9 +327,9 @@ namespace serial_scope_wpf.ViewModels
         /// </summary>
         public void ReloadDbcMessages()
         {
-            AppLogger.Info("重新加载DBC消息数据...");
+            DebugLog.WriteLine("重新加载DBC消息数据...");
             LoadDbcMessages();
-            AppLogger.Info("DBC消息数据重新加载完成");
+            DebugLog.WriteLine("DBC消息数据重新加载完成");
         }
 
         /// <summary>
@@ -339,28 +339,28 @@ namespace serial_scope_wpf.ViewModels
         {
             try
             {
-                AppLogger.Info("开始加载DBC消息数据...");
+                DebugLog.WriteLine("开始加载DBC消息数据...");
                 var loadedFrames = _externalFileManager.GetLoadedFrames();
                 
                 if (loadedFrames == null)
                 {
-                    AppLogger.Warn("ExternalFileManager.GetLoadedFrames() 返回 null");
+                    DebugLog.WriteLine("ExternalFileManager.GetLoadedFrames() 返回 null");
                     return;
                 }
                 
                 if (loadedFrames.Count == 0)
                 {
-                    AppLogger.Warn("ExternalFileManager.GetLoadedFrames() 返回空集合");
+                    DebugLog.WriteLine("ExternalFileManager.GetLoadedFrames() 返回空集合");
                     return;
                 }
 
-                AppLogger.Info($"找到 {loadedFrames.Count} 个DBC帧，开始转换为消息...");
+                DebugLog.WriteLine($"找到 {loadedFrames.Count} 个DBC帧，开始转换为消息...");
                 DbcMessages.Clear();
 
                 foreach (var frameEntry in loadedFrames)
                 {
                     var frameDef = frameEntry.Value;
-                    AppLogger.Info($"处理DBC帧: {frameDef.Name}, ID: 0x{frameDef.Id:X}, DLC: {frameDef.Dlc}");
+                    DebugLog.WriteLine($"处理DBC帧: {frameDef.Name}, ID: 0x{frameDef.Id:X}, DLC: {frameDef.Dlc}");
                     
                     var dbcMessage = new DbcMessage
                     {
@@ -370,14 +370,14 @@ namespace serial_scope_wpf.ViewModels
                     };
 
                     DbcMessages.Add(new DbcMessageViewModel(dbcMessage));
-                    AppLogger.Info($"添加DBC消息: {dbcMessage.Name}");
+                    DebugLog.WriteLine($"添加DBC消息: {dbcMessage.Name}");
                 }
 
-                AppLogger.Info($"DBC消息加载完成，共加载 {DbcMessages.Count} 个消息");
+                DebugLog.WriteLine($"DBC消息加载完成，共加载 {DbcMessages.Count} 个消息");
             }
             catch (Exception ex)
             {
-                AppLogger.Error("加载DBC消息时发生错误", ex);
+                DebugLog.WriteLine($"加载DBC消息时发生错误 | {ex}");
             }
         }
 
@@ -1108,12 +1108,12 @@ namespace serial_scope_wpf.ViewModels
         /// </summary>
         private async Task SendListLoopAsync()
         {
-            AppLogger.Info("DbcSendViewModel.SendListLoopAsync: Starting list loop send");
+            DebugLog.WriteLine("DbcSendViewModel.SendListLoopAsync: Starting list loop send");
 
             // 尝试获取发送锁，避免并发发送
             if (!await _sendLock.WaitAsync(0).ConfigureAwait(false))
             {
-                AppLogger.Warn("DbcSendViewModel.SendListLoopAsync: Another send operation is in progress");
+                DebugLog.WriteLine("DbcSendViewModel.SendListLoopAsync: Another send operation is in progress");
                 return;
             }
 
@@ -1126,17 +1126,17 @@ namespace serial_scope_wpf.ViewModels
                     var token = _listLoopCts.Token;
                     IsListLoopSending = true;
 
-                    AppLogger.Info($"DbcSendViewModel.SendListLoopAsync: Starting loop for {LoopCount} iterations");
+                    DebugLog.WriteLine($"DbcSendViewModel.SendListLoopAsync: Starting loop for {LoopCount} iterations");
 
                     for (int i = 0; i < LoopCount; i++)
                     {
                         if (token.IsCancellationRequested)
                         {
-                            AppLogger.Info("DbcSendViewModel.SendListLoopAsync: Loop cancelled");
+                            DebugLog.WriteLine("DbcSendViewModel.SendListLoopAsync: Loop cancelled");
                             break;
                         }
 
-                        AppLogger.Info($"DbcSendViewModel.SendListLoopAsync: Loop iteration {i + 1}/{LoopCount}");
+                        DebugLog.WriteLine($"DbcSendViewModel.SendListLoopAsync: Loop iteration {i + 1}/{LoopCount}");
                         await SendListCoreAsync(token);
 
                         if (i < LoopCount - 1)
@@ -1145,7 +1145,7 @@ namespace serial_scope_wpf.ViewModels
                         }
                     }
 
-                    AppLogger.Info("DbcSendViewModel.SendListLoopAsync: Loop completed");
+                    DebugLog.WriteLine("DbcSendViewModel.SendListLoopAsync: Loop completed");
                 }
             }
             finally
@@ -1163,7 +1163,7 @@ namespace serial_scope_wpf.ViewModels
         /// </summary>
         private void StopListLoop()
         {
-            AppLogger.Info("DbcSendViewModel.StopListLoop: Stopping list loop");
+            DebugLog.WriteLine("DbcSendViewModel.StopListLoop: Stopping list loop");
             _listLoopCts?.Cancel();
             if (IsListLoopSending)
             {
@@ -1177,11 +1177,11 @@ namespace serial_scope_wpf.ViewModels
         private async Task SendListCoreAsync(CancellationToken token = default)
         {
             var selectedFrames = SendFrames.Where(f => f.IsSelected).ToList();
-            AppLogger.Info($"DbcSendViewModel.SendListCoreAsync: Found {selectedFrames.Count} selected frames");
+            DebugLog.WriteLine($"DbcSendViewModel.SendListCoreAsync: Found {selectedFrames.Count} selected frames");
 
             if (!selectedFrames.Any())
             {
-                AppLogger.Info("DbcSendViewModel.SendListCoreAsync: No selected frames to send");
+                DebugLog.WriteLine("DbcSendViewModel.SendListCoreAsync: No selected frames to send");
                 return;
             }
 
@@ -1196,11 +1196,11 @@ namespace serial_scope_wpf.ViewModels
 
             // 发送所有待发送的帧
             var framesToSend = selectedFrames.Where(f => f.Status == "待发送").ToList();
-            AppLogger.Info($"DbcSendViewModel.SendListCoreAsync: Prepared {framesToSend.Count} frames to send");
+            DebugLog.WriteLine($"DbcSendViewModel.SendListCoreAsync: Prepared {framesToSend.Count} frames to send");
 
             if (!framesToSend.Any())
             {
-                AppLogger.Info("DbcSendViewModel.SendListCoreAsync: No pending frames to send");
+                DebugLog.WriteLine("DbcSendViewModel.SendListCoreAsync: No pending frames to send");
                 return;
             }
 
@@ -1208,11 +1208,11 @@ namespace serial_scope_wpf.ViewModels
             {
                 if (token.IsCancellationRequested)
                 {
-                    AppLogger.Info("DbcSendViewModel.SendListCoreAsync: Send cancelled");
+                    DebugLog.WriteLine("DbcSendViewModel.SendListCoreAsync: Send cancelled");
                     break;
                 }
 
-                AppLogger.Info($"DbcSendViewModel.SendListCoreAsync: Sending frame {frame.MessageName}");
+                DebugLog.WriteLine($"DbcSendViewModel.SendListCoreAsync: Sending frame {frame.MessageName}");
                 await SendSingleFrameAsync(frame);
 
                 // 等待帧间隔
@@ -1224,12 +1224,12 @@ namespace serial_scope_wpf.ViewModels
                     }
                     catch (OperationCanceledException)
                     {
-                        AppLogger.Info("DbcSendViewModel.SendListCoreAsync: Delay cancelled");
+                        DebugLog.WriteLine("DbcSendViewModel.SendListCoreAsync: Delay cancelled");
                         break;
                     }
                 }
 
-                AppLogger.Info($"DbcSendViewModel.SendListCoreAsync: Frame {frame.MessageName} send completed");
+                DebugLog.WriteLine($"DbcSendViewModel.SendListCoreAsync: Frame {frame.MessageName} send completed");
             }
         }
     }

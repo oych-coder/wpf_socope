@@ -4,7 +4,7 @@ using System.Windows;
 using serial_scope_wpf.Models;
 using serial_scope_wpf.ViewModels.Base;
 using serial_scope_wpf.Services;
-using serial_scope_wpf.Infrastructure.Logging;
+using serial_scope_wpf.Helpers;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System;
@@ -204,7 +204,7 @@ namespace serial_scope_wpf.ViewModels
             }
             catch (Exception ex)
             {
-                AppLogger.Error("RawSendViewModel.LoadSavedSendItemsAsync failed", ex);
+                DebugLog.WriteLine($"RawSendViewModel.LoadSavedSendItemsAsync failed | {ex}");
             }
         }
 
@@ -284,7 +284,7 @@ namespace serial_scope_wpf.ViewModels
             }
             catch (Exception ex)
             {
-                AppLogger.Error("RawSendViewModel.SaveSendItemsAsync failed", ex);
+                DebugLog.WriteLine($"RawSendViewModel.SaveSendItemsAsync failed | {ex}");
             }
         }
 
@@ -329,7 +329,7 @@ namespace serial_scope_wpf.ViewModels
         {
             if (string.IsNullOrWhiteSpace(DataContent))
             {
-                AppLogger.Warn("RawSendViewModel.SendImmediatelyAsync: DataContent is empty");
+                DebugLog.WriteLine("RawSendViewModel.SendImmediatelyAsync: DataContent is empty");
                 return;
             }
 
@@ -339,21 +339,21 @@ namespace serial_scope_wpf.ViewModels
                 var data = ParseData(DataContent, SendType);
                 if (data == null)
                 {
-                    AppLogger.Error("RawSendViewModel.SendImmediatelyAsync: Failed to parse data");
+                    DebugLog.WriteLine("RawSendViewModel.SendImmediatelyAsync: Failed to parse data");
                     return;
                 }
 
-                AppLogger.Info($"RawSendViewModel.SendImmediatelyAsync: Parsed data ({data.Length} bytes): {BitConverter.ToString(data)}");
+                DebugLog.WriteLine($"RawSendViewModel.SendImmediatelyAsync: Parsed data ({data.Length} bytes): {BitConverter.ToString(data)}");
 
                 // 立即发送走串口发送接口，避免假发送
                 bool success = await _serialService.SendDataAsync(data).ConfigureAwait(false);
                 if (!success)
                 {
-                    AppLogger.Warn("RawSendViewModel.SendImmediatelyAsync: Send operation failed");
+                    DebugLog.WriteLine("RawSendViewModel.SendImmediatelyAsync: Send operation failed");
                 }
                 else
                 {
-                    AppLogger.Info("RawSendViewModel.SendImmediatelyAsync: Send operation completed");
+                    DebugLog.WriteLine("RawSendViewModel.SendImmediatelyAsync: Send operation completed");
                 }
             }
             finally
@@ -365,12 +365,12 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>列表发送</summary>
         private async Task SendListAsync()
         {
-            AppLogger.Info("RawSendViewModel.SendListAsync: Requesting send lock for sequential list send");
+            DebugLog.WriteLine("RawSendViewModel.SendListAsync: Requesting send lock for sequential list send");
 
             // 尝试立刻获取锁，如果已经在发送则直接返回，不排队，避免UI操作被阻塞或重复发送
             if (!await _sendLock.WaitAsync(0).ConfigureAwait(false))
             {
-                AppLogger.Warn("RawSendViewModel.SendListAsync: Another send is in progress, aborting list send");
+                DebugLog.WriteLine("RawSendViewModel.SendListAsync: Another send is in progress, aborting list send");
                 return;
             }
 
@@ -381,17 +381,17 @@ namespace serial_scope_wpf.ViewModels
                     _listLoopCts = new CancellationTokenSource();
                     var token = _listLoopCts.Token;
                     IsSending = true;
-                    AppLogger.Info($"RawSendViewModel.SendListAsync: Starting loop for {LoopCount} iterations");
+                    DebugLog.WriteLine($"RawSendViewModel.SendListAsync: Starting loop for {LoopCount} iterations");
 
                     for (int i = 0; i < LoopCount; i++)
                     {
                         if (token.IsCancellationRequested || !IsSending)
                         {
-                            AppLogger.Info("RawSendViewModel.SendListAsync: Loop cancelled or stopped");
+                            DebugLog.WriteLine("RawSendViewModel.SendListAsync: Loop cancelled or stopped");
                             break;
                         }
 
-                        AppLogger.Info($"RawSendViewModel.SendListAsync: Loop iteration {i + 1}/{LoopCount}");
+                        DebugLog.WriteLine($"RawSendViewModel.SendListAsync: Loop iteration {i + 1}/{LoopCount}");
                         await SendListCoreAsync(token, isLoop: true).ConfigureAwait(false);
 
                         if (i < LoopCount - 1)
@@ -401,13 +401,13 @@ namespace serial_scope_wpf.ViewModels
                     }
 
                     IsSending = false;
-                    AppLogger.Info("RawSendViewModel.SendListAsync: Loop completed");
+                    DebugLog.WriteLine("RawSendViewModel.SendListAsync: Loop completed");
                 }
             }
             finally
             {
                 IsSending = false;
-                AppLogger.Info("RawSendViewModel.SendListAsync: Set IsSending to false");
+                DebugLog.WriteLine("RawSendViewModel.SendListAsync: Set IsSending to false");
                 _sendLock.Release();
             }
         }
@@ -428,11 +428,11 @@ namespace serial_scope_wpf.ViewModels
             // 在持有锁的情况下进行发送
             // 支持再次发送：收集所有选中项（不局限于 Pending），将非正在发送的项重置为 Pending 再逐个发送
             var selectedItems = SendItems.Where(item => item.IsSelected).ToList();
-            AppLogger.Info($"RawSendViewModel.SendListCoreAsync: Found {selectedItems.Count} selected items");
+            DebugLog.WriteLine($"RawSendViewModel.SendListCoreAsync: Found {selectedItems.Count} selected items");
 
             if (!selectedItems.Any())
             {
-                AppLogger.Info("RawSendViewModel.SendListCoreAsync: No selected items to send");
+                DebugLog.WriteLine("RawSendViewModel.SendListCoreAsync: No selected items to send");
                 return;
             }
 
@@ -448,29 +448,29 @@ namespace serial_scope_wpf.ViewModels
 
             // 只发送处于 Pending 的项（会跳过仍在 Sending 的项）
             var itemsToSend = selectedItems.Where(item => item.Status == SendStatus.Pending).ToList();
-            AppLogger.Info($"RawSendViewModel.SendListCoreAsync: Prepared {itemsToSend.Count} items to send (Pending)");
+            DebugLog.WriteLine($"RawSendViewModel.SendListCoreAsync: Prepared {itemsToSend.Count} items to send (Pending)");
 
             if (!itemsToSend.Any())
             {
-                AppLogger.Info("RawSendViewModel.SendListCoreAsync: No pending items to send after preparation");
+                DebugLog.WriteLine("RawSendViewModel.SendListCoreAsync: No pending items to send after preparation");
                 return;
             }
 
             if (!isLoop) IsSending = true;
-            AppLogger.Info("RawSendViewModel.SendListCoreAsync: Set IsSending to true");
+            DebugLog.WriteLine("RawSendViewModel.SendListCoreAsync: Set IsSending to true");
 
-            AppLogger.Info("RawSendViewModel.SendListCoreAsync: Starting sequential send");
+            DebugLog.WriteLine("RawSendViewModel.SendListCoreAsync: Starting sequential send");
 
             // 顺序发送
             foreach (var item in itemsToSend)
             {
                 if (!IsSending)
                 {
-                    AppLogger.Info("RawSendViewModel.SendListCoreAsync: Sending stopped by user");
+                    DebugLog.WriteLine("RawSendViewModel.SendListCoreAsync: Sending stopped by user");
                     break;
                 }
 
-                AppLogger.Info($"RawSendViewModel.SendListCoreAsync: Sending item {item.Index}");
+                DebugLog.WriteLine($"RawSendViewModel.SendListCoreAsync: Sending item {item.Index}");
                 await SendItemAsync(item).ConfigureAwait(false);
 
                 // respect per-item interval between sends
@@ -482,18 +482,18 @@ namespace serial_scope_wpf.ViewModels
                     }
                     catch (OperationCanceledException)
                     {
-                        AppLogger.Info("RawSendViewModel.SendListCoreAsync: Delay cancelled by token");
+                        DebugLog.WriteLine("RawSendViewModel.SendListCoreAsync: Delay cancelled by token");
                         break;
                     }
                 }
 
-                AppLogger.Info($"RawSendViewModel.SendListCoreAsync: Item {item.Index} send completed");
+                DebugLog.WriteLine($"RawSendViewModel.SendListCoreAsync: Item {item.Index} send completed");
             }
 
-            AppLogger.Info("RawSendViewModel.SendListCoreAsync: Sequential send completed");
+            DebugLog.WriteLine("RawSendViewModel.SendListCoreAsync: Sequential send completed");
 
             if (!isLoop) IsSending = false;
-            AppLogger.Info("RawSendViewModel.SendListCoreAsync: Set IsSending to false");
+            DebugLog.WriteLine("RawSendViewModel.SendListCoreAsync: Set IsSending to false");
         }
 
         /// <summary>上移</summary>
@@ -558,12 +558,12 @@ namespace serial_scope_wpf.ViewModels
         {
             if (item == null) return;
 
-            AppLogger.Info($"RawSendViewModel.SendSingleItemAsync: Sending single item {item.Index}");
+            DebugLog.WriteLine($"RawSendViewModel.SendSingleItemAsync: Sending single item {item.Index}");
 
             // 如果正在进行其他发送（列表或单项），则拒绝本次单项发送，避免交错
             if (!await _sendLock.WaitAsync(0).ConfigureAwait(false))
             {
-                AppLogger.Warn($"RawSendViewModel.SendSingleItemAsync: Cannot send item {item.Index} because another send is in progress");
+                DebugLog.WriteLine($"RawSendViewModel.SendSingleItemAsync: Cannot send item {item.Index} because another send is in progress");
                 return;
             }
 
@@ -582,17 +582,17 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>发送单个项目</summary>
         private async Task SendItemAsync(SendItem item)
         {
-            AppLogger.Info($"RawSendViewModel.SendItemAsync: STARTING send for item {item.Index}, data: {item.Data}, count: {item.Count}, interval: {item.Interval}");
+            DebugLog.WriteLine($"RawSendViewModel.SendItemAsync: STARTING send for item {item.Index}, data: {item.Data}, count: {item.Count}, interval: {item.Interval}");
 
             item.Status = SendStatus.Sending;
-            AppLogger.Info($"RawSendViewModel.SendItemAsync: Set status to Sending for item {item.Index}");
+            DebugLog.WriteLine($"RawSendViewModel.SendItemAsync: Set status to Sending for item {item.Index}");
 
             try
             {
                 var data = ParseData(item.Data, item.Type);
                 if (data != null)
                 {
-                    AppLogger.Info($"RawSendViewModel.SendItemAsync: Parsed data for item {item.Index}: {BitConverter.ToString(data)}");
+                    DebugLog.WriteLine($"RawSendViewModel.SendItemAsync: Parsed data for item {item.Index}: {BitConverter.ToString(data)}");
 
                     bool allSuccess = true;
 
@@ -600,39 +600,39 @@ namespace serial_scope_wpf.ViewModels
                     {
                         if (!IsSending)
                         {
-                            AppLogger.Info($"RawSendViewModel.SendItemAsync: Sending stopped for item {item.Index}");
+                            DebugLog.WriteLine($"RawSendViewModel.SendItemAsync: Sending stopped for item {item.Index}");
                             break;
                         }
 
-                        AppLogger.Info($"RawSendViewModel.SendItemAsync: Sending packet {i + 1}/{item.Count} for item {item.Index}");
+                        DebugLog.WriteLine($"RawSendViewModel.SendItemAsync: Sending packet {i + 1}/{item.Count} for item {item.Index}");
                         bool success = await _serialService.SendDataAsync(data);
-                        AppLogger.Info($"RawSendViewModel.SendItemAsync: Send result for item {item.Index}, packet {i + 1}: {success}");
+                        DebugLog.WriteLine($"RawSendViewModel.SendItemAsync: Send result for item {item.Index}, packet {i + 1}: {success}");
 
                         if (!success)
                         {
                             allSuccess = false;
-                            AppLogger.Warn($"RawSendViewModel.SendItemAsync: Send failed for item {item.Index}, packet {i + 1}");
+                            DebugLog.WriteLine($"RawSendViewModel.SendItemAsync: Send failed for item {item.Index}, packet {i + 1}");
                         }
 
                         if (i < item.Count - 1 && item.Interval > 0)
                         {
-                            AppLogger.Info($"RawSendViewModel.SendItemAsync: Waiting {item.Interval}ms before next packet for item {item.Index}");
+                            DebugLog.WriteLine($"RawSendViewModel.SendItemAsync: Waiting {item.Interval}ms before next packet for item {item.Index}");
                             await Task.Delay(item.Interval);
                         }
                     }
 
                     item.Status = allSuccess ? SendStatus.Success : SendStatus.Failed;
-                    AppLogger.Info($"RawSendViewModel.SendItemAsync: COMPLETED send for item {item.Index}, status: {item.Status}, allSuccess: {allSuccess}");
+                    DebugLog.WriteLine($"RawSendViewModel.SendItemAsync: COMPLETED send for item {item.Index}, status: {item.Status}, allSuccess: {allSuccess}");
                 }
                 else
                 {
-                    AppLogger.Error($"RawSendViewModel.SendItemAsync: Failed to parse data for item {item.Index}");
+                    DebugLog.WriteLine($"RawSendViewModel.SendItemAsync: Failed to parse data for item {item.Index}");
                     item.Status = SendStatus.Failed;
                 }
             }
             catch (Exception ex)
             {
-                AppLogger.Error($"RawSendViewModel.SendItemAsync: Exception occurred for item {item.Index}", ex);
+                DebugLog.WriteLine($"RawSendViewModel.SendItemAsync: Exception occurred for item {item.Index} | {ex}");
                 item.Status = SendStatus.Failed;
             }
         }
@@ -650,12 +650,12 @@ namespace serial_scope_wpf.ViewModels
         }
         private byte[]? ParseData(string data, SendType type)
         {
-            AppLogger.Info($"RawSendViewModel.ParseData: Parsing data '{data}' as {type}");
+            DebugLog.WriteLine($"RawSendViewModel.ParseData: Parsing data '{data}' as {type}");
 
             if (type == SendType.ASCII)
             {
                 var result = System.Text.Encoding.ASCII.GetBytes(data);
-                AppLogger.Info($"RawSendViewModel.ParseData: ASCII parsed to {result.Length} bytes: {BitConverter.ToString(result)}");
+                DebugLog.WriteLine($"RawSendViewModel.ParseData: ASCII parsed to {result.Length} bytes: {BitConverter.ToString(result)}");
                 return result;
             }
             else
@@ -663,11 +663,11 @@ namespace serial_scope_wpf.ViewModels
                 var result = ParseHexString(data);
                 if (result != null)
                 {
-                    AppLogger.Info($"RawSendViewModel.ParseData: HEX parsed to {result.Length} bytes: {BitConverter.ToString(result)}");
+                    DebugLog.WriteLine($"RawSendViewModel.ParseData: HEX parsed to {result.Length} bytes: {BitConverter.ToString(result)}");
                 }
                 else
                 {
-                    AppLogger.Error($"RawSendViewModel.ParseData: Failed to parse HEX data '{data}'");
+                    DebugLog.WriteLine($"RawSendViewModel.ParseData: Failed to parse HEX data '{data}'");
                 }
                 return result;
             }

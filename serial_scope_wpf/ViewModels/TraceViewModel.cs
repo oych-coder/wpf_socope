@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Windows.Threading;
 using serial_scope_wpf.ViewModels.Base;
-using serial_scope_wpf.Services;
 using serial_scope_wpf.Models;
 
 namespace serial_scope_wpf.ViewModels
@@ -33,7 +32,6 @@ namespace serial_scope_wpf.ViewModels
         private readonly DispatcherTimer _highlightFadeTimer;
         private readonly Dictionary<string, byte[]> _lastFrameData; // 按帧ID存储上次数据
         private DateTime _baseTime; // 系统时间基准时间
-        private readonly ILogFileService _logFileService;
     private readonly Stack<TraceEntryViewModel> _entryPool = new Stack<TraceEntryViewModel>();
     private readonly object _entryPoolLock = new object();
 
@@ -83,12 +81,11 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>主ViewModel引用，用于数据源模式切换</summary>
         public MainViewModel? MainViewModel { get; set; }
 
-        public TraceViewModel(ObservableCollection<TraceEntryViewModel> traceEntries, DateTime baseTime, ILogFileService logFileService)
+        public TraceViewModel(ObservableCollection<TraceEntryViewModel> traceEntries, DateTime baseTime)
         {
             TraceEntries = traceEntries;
             _lastFrameData = new Dictionary<string, byte[]>();
             _baseTime = baseTime;
-            _logFileService = logFileService ?? throw new ArgumentNullException(nameof(logFileService));
 
             ClearCommand = new RelayCommand(_ => ClearTrace());
             // 由主控统一控制暂停/恢复（不再保留本地回退）

@@ -62,7 +62,6 @@
                                 </Style>
                             </ToggleButton.Style>
                         </ToggleButton>
-                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE74E;" ToolTip="保存Trace日志到文件" Command="{Binding SaveTraceLogCommand}" />
                         <Separator />
                         <!-- 数据源模式切换 -->
                         <TextBlock Text="数据源:" VerticalAlignment="Center" Margin="4,0" FontSize="11" />

@@ -4,7 +4,7 @@ using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using serial_scope_wpf.Infrastructure.Logging;
+using serial_scope_wpf.Helpers;
 using serial_scope_wpf.Models;
 
 namespace serial_scope_wpf.Services
@@ -99,7 +99,7 @@ namespace serial_scope_wpf.Services
             }
             catch (Exception ex)
             {
-                AppLogger.Error("SendListConfigService.LoadRootInternalAsync: Failed to load config", ex);
+                DebugLog.WriteLine($"SendListConfigService.LoadRootInternalAsync: Failed to load config | {ex}");
                 return new SendListConfigRoot();
             }
         }
@@ -124,7 +124,7 @@ namespace serial_scope_wpf.Services
             }
             catch (Exception ex)
             {
-                AppLogger.Error("SendListConfigService.SaveRootInternalAsync: Failed to save config", ex);
+                DebugLog.WriteLine($"SendListConfigService.SaveRootInternalAsync: Failed to save config | {ex}");
             }
         }
 

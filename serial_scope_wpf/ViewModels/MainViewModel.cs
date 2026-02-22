@@ -4,13 +4,15 @@ using System.Collections.Generic;
 using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
 using serial_scope_wpf.Services;
 using serial_scope_wpf.Models;
 using serial_scope_wpf.ViewModels.Base;
-using serial_scope_wpf.Infrastructure.Logging;
 using serial_scope_wpf.Infrastructure.Config;
 using serial_scope_wpf.Helpers;
 
@@ -88,7 +90,7 @@ namespace serial_scope_wpf.ViewModels
                     }
                     catch (Exception ex)
                     {
-                        AppLogger.Error("Clear command failed", ex);
+                        DebugLog.WriteLine($"Clear command failed | {ex}");
                         StatusMessage = "清空操作失败";
                     }
                 });
@@ -150,7 +152,7 @@ namespace serial_scope_wpf.ViewModels
         private readonly SignalMappingService _mappingService;
         private readonly ExternalFileManager _externalFileManager;
         private readonly IDbcSender _dbcSender;
-    private readonly ILogFileService _logFileService;
+    private readonly SerialFrameLogService _serialFrameLogService;
     private readonly ConcurrentQueue<TraceEntry> _traceEntryQueue = new();
     private readonly ISendListConfigService _sendListConfigService;
     // 串口协议帧日志文件路径（仅记录满足协议帧格式的数据）
@@ -198,8 +200,7 @@ namespace serial_scope_wpf.ViewModels
     /// <summary>切换时间显示格式（集中命令）</summary>
     public RelayCommand ToggleTimeDisplayModeCommand { get; }
         public RelayCommand SwitchToPlaybackModeCommand { get; }
-        
-        public AsyncRelayCommand SaveTraceLogCommand { get; }
+
 
         public MainViewModel()
         {
@@ -210,11 +211,11 @@ namespace serial_scope_wpf.ViewModels
             _serialService = new SerialService();
             _protocolParser = new ProtocolParser();
             _dbcSender = new DbcSender(_serialService);
-            _logFileService = new LogFileService();
+            _serialFrameLogService = new SerialFrameLogService();
             _sendListConfigService = new SendListConfigService();
             // 初始化串口协议帧日志文件路径
-            _serialFrameLogFilePath = _logFileService.GetDefaultSerialFrameLogFilePath();
-            _logFileService.InitializeSerialFrameLogPath(_serialFrameLogFilePath);
+            _serialFrameLogFilePath = _serialFrameLogService.GetDefaultSerialFrameLogFilePath();
+            _serialFrameLogService.InitializeSerialFrameLogPath(_serialFrameLogFilePath);
 
             // 初始化外部文件管理器
             _externalFileManager = new ExternalFileManager(new DbcParser(), _protocolParser);
@@ -245,13 +246,12 @@ namespace serial_scope_wpf.ViewModels
             SelectConfigFileCommand = new RelayCommand(_ => SelectConfigFile());
             SwitchToSerialModeCommand = new RelayCommand(_ => DataSourceMode = DataSourceMode.Serial);
             SwitchToPlaybackModeCommand = new RelayCommand(_ => DataSourceMode = DataSourceMode.Playback);
-            SaveTraceLogCommand = new AsyncRelayCommand(async _ => await SaveTraceLogAsync());
 
             LoadTraceEntries();
             LoadReplayFiles();
 
             PlotViewModel = new PlotViewModel(Signals);
-            TraceViewModel = new TraceViewModel(TraceEntries, _baseTime, _logFileService);
+            TraceViewModel = new TraceViewModel(TraceEntries, _baseTime);
             
             // 设置子ViewModel的MainViewModel引用，用于数据源模式切换
             TraceViewModel.MainViewModel = this;
@@ -327,52 +327,6 @@ namespace serial_scope_wpf.ViewModels
             };
         }
 
-
-        /// <summary>保存Trace日志到文件</summary>
-        private async Task SaveTraceLogAsync()
-        {
-            try
-            {
-                // 获取默认日志文件路径
-                var filePath = _logFileService.GetDefaultLogFilePath();
-
-                // 转换TraceEntryViewModel为TraceEntry
-                var traceRecords = TraceEntries.Select(vm => new TraceEntry
-                {
-                    TimeStamp = vm.TimeStamp,
-                    FrameId = vm.FrameId,
-                    Direction = vm.Direction,
-                    Length = vm.Length,
-                    Data = vm.Data,
-                    RawData = vm.RawData,
-                    LastRawData = vm.LastRawData,
-                    HighlightMask = vm.HighlightMask,
-                    HighlightOpacity = vm.HighlightOpacity,
-                    HighlightStartTime = DateTime.Now
-                });
-
-                // 保存到文件
-                var success = await _logFileService.SaveTraceRecordsAsync(filePath, traceRecords);
-
-                if (success)
-                {
-                    // 可以在这里显示保存成功的消息
-                    System.Windows.MessageBox.Show($"Trace日志已保存到：{filePath}", "保存成功", 
-                        System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Information);
-                }
-                else
-                {
-                    System.Windows.MessageBox.Show("保存Trace日志失败", "保存失败", 
-                        System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Windows.MessageBox.Show($"保存Trace日志时发生错误：{ex.Message}", "保存错误", 
-                    System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
-            }
-        }
-
         /// <summary>刷新可用串口列表</summary>
         private void RefreshAvailablePorts()
         {
@@ -425,7 +379,7 @@ namespace serial_scope_wpf.ViewModels
         }
         private void OnConnectionStatusChanged(object? sender, bool isConnected)
         {
-            AppLogger.Info($"MainViewModel.OnConnectionStatusChanged: Connection status changed to {(isConnected ? "Connected" : "Disconnected")}");
+            DebugLog.WriteLine($"MainViewModel.OnConnectionStatusChanged: Connection status changed to {(isConnected ? "Connected" : "Disconnected")}");
             IsConnected = isConnected;
             // 连接状态变化时刷新串口列表（可能有新设备插入）
             RefreshAvailablePorts();
@@ -586,11 +540,11 @@ namespace serial_scope_wpf.ViewModels
 
                 EnsureConfigFilePath();
 
-                AppLogger.Info("应用配置已加载");
+                DebugLog.WriteLine("应用配置已加载");
             }
             catch (Exception ex)
             {
-                AppLogger.Error("加载应用配置失败", ex);
+                DebugLog.WriteLine($"加载应用配置失败 | {ex}");
                 StatusMessage = "配置加载失败";
             }
         }
@@ -616,11 +570,11 @@ namespace serial_scope_wpf.ViewModels
                 settings.Dbc.ConfigDirectory = ConfigFilePath != "未选择配置文件" ? ConfigFilePath : "";
 
                 SettingsLoader.Save(baseDirectory, settings);
-                AppLogger.Info("应用配置已保存");
+                DebugLog.WriteLine("应用配置已保存");
             }
             catch (Exception ex)
             {
-                AppLogger.Error("保存应用配置失败", ex);
+                DebugLog.WriteLine($"保存应用配置失败 | {ex}");
             }
         }
 
@@ -629,11 +583,11 @@ namespace serial_scope_wpf.ViewModels
             if (IsConnected)
             {
                 // 断开连接
-                AppLogger.Info($"MainViewModel.ToggleConnectionAsync: Disconnecting from serial port");
+                DebugLog.WriteLine("MainViewModel.ToggleConnectionAsync: Disconnecting from serial port");
                 await _serialService.DisconnectAsync();
                 _serialService.DataReceived -= OnDataReceived;
                 _serialService.DataSent -= OnDataSent;
-                AppLogger.Info($"MainViewModel.ToggleConnectionAsync: Disconnected from serial port");
+                DebugLog.WriteLine("MainViewModel.ToggleConnectionAsync: Disconnected from serial port");
                 // 连接状态由事件处理器更新
             }
             else
@@ -641,13 +595,13 @@ namespace serial_scope_wpf.ViewModels
                 // 连接
                 var port = SelectedPort.PortName;
                 var baud = int.Parse(SelectedBaudRate);
-                AppLogger.Info($"MainViewModel.ToggleConnectionAsync: Connecting to port {port} at {baud} baud");
+                DebugLog.WriteLine($"MainViewModel.ToggleConnectionAsync: Connecting to port {port} at {baud} baud");
                 var success = await _serialService.ConnectAsync(port, baud);
                 if (success)
                 {
                     _serialService.DataReceived += OnDataReceived;
                     _serialService.DataSent += OnDataSent;
-                    AppLogger.Info($"MainViewModel.ToggleConnectionAsync: Successfully connected to port {port}");
+                    DebugLog.WriteLine($"MainViewModel.ToggleConnectionAsync: Successfully connected to port {port}");
 
                     // 保存串口配置
                     SaveAppSettings();
@@ -657,7 +611,7 @@ namespace serial_scope_wpf.ViewModels
                 else
                 {
                     // 连接失败，可以在这里显示错误消息
-                    AppLogger.Error($"MainViewModel.ToggleConnectionAsync: Failed to connect to port {port} at {baud} baud");
+                    DebugLog.WriteLine($"MainViewModel.ToggleConnectionAsync: Failed to connect to port {port} at {baud} baud");
                     System.Diagnostics.Debug.WriteLine("串口连接失败");
                 }
             }
@@ -685,14 +639,14 @@ namespace serial_scope_wpf.ViewModels
                     return;
                 }
                 // 记录协议帧到日志文件（后台队列，按时间戳排序写入）
-                _logFileService.EnqueueSerialFrameRecord(
+                _serialFrameLogService.EnqueueSerialFrameRecord(
                     "RX",
                     frame.RawData,
                     frame.Timestamp,
                     SerialFrameLogMaxBytes);
 
                 // 高频接收时避免日志IO阻塞（如需排查可临时开启）
-                // AppLogger.Info($"MainViewModel.OnDataReceived: Processing {frame.RawData.Length} bytes: {BitConverter.ToString(frame.RawData)}");
+                // DebugLog.WriteLine($"MainViewModel.OnDataReceived: Processing {frame.RawData.Length} bytes: {BitConverter.ToString(frame.RawData)}");
 
                 // 创建Trace条目并入队（由10ms定时器批量刷新到UI）
                 var traceEntry = new TraceEntry
@@ -754,7 +708,7 @@ namespace serial_scope_wpf.ViewModels
             }
             catch (Exception ex)
             {
-                AppLogger.Error($"MainViewModel.OnDataReceived: Exception occurred", ex);
+                DebugLog.WriteLine($"MainViewModel.OnDataReceived: Exception occurred | {ex}");
             }
         }
 
@@ -777,7 +731,7 @@ namespace serial_scope_wpf.ViewModels
             _traceEntryQueue.Enqueue(txEntry);
 
             // 记录协议帧到日志文件（后台队列，按时间戳排序写入）
-            _logFileService.EnqueueSerialFrameRecord(
+            _serialFrameLogService.EnqueueSerialFrameRecord(
                 "TX",
                 frame.RawData,
                 frame.Timestamp,
@@ -872,7 +826,7 @@ namespace serial_scope_wpf.ViewModels
             }
             catch (Exception ex)
             {
-                AppLogger.Error($"MainViewModel.GetFrameNameById: Exception occurred for frameId {frameId:X2}", ex);
+                DebugLog.WriteLine($"MainViewModel.GetFrameNameById: Exception occurred for frameId {frameId:X2} | {ex}");
                 return $"CMD_{frameId:X2}";
             }
         }
@@ -886,7 +840,7 @@ namespace serial_scope_wpf.ViewModels
 
             try
             {
-                AppLogger.Info($"MainViewModel.OnDataSourceModeChanged: Switching to {DataSourceMode} mode");
+                DebugLog.WriteLine($"MainViewModel.OnDataSourceModeChanged: Switching to {DataSourceMode} mode");
 
                 if (DataSourceMode == DataSourceMode.Serial)
                 {
@@ -925,12 +879,12 @@ namespace serial_scope_wpf.ViewModels
                 }
 
                 DebugLog.WriteLine( $"[MainViewModel.OnDataSourceModeChanged] Mode switch completed\n");
-                AppLogger.Info($"MainViewModel.OnDataSourceModeChanged: Mode switch completed");
+                DebugLog.WriteLine("MainViewModel.OnDataSourceModeChanged: Mode switch completed");
             }
             catch (Exception ex)
             {
                 DebugLog.WriteLine( $"[MainViewModel.OnDataSourceModeChanged] Exception: {ex.Message}\n{ex.StackTrace}\n");
-                AppLogger.Error("MainViewModel.OnDataSourceModeChanged: Exception occurred", ex);
+                DebugLog.WriteLine($"MainViewModel.OnDataSourceModeChanged: Exception occurred | {ex}");
             }
         }
 
@@ -1064,7 +1018,7 @@ namespace serial_scope_wpf.ViewModels
             var mappingPath = _externalFileManager.GetSignalMappingFilePath();
             if (!_mappingService.Reload(mappingPath))
             {
-                AppLogger.Warn($"Signal mapping reload failed: {mappingPath}");
+                DebugLog.WriteLine($"Signal mapping reload failed: {mappingPath}");
             }
 
             Signals.Clear();
@@ -1135,7 +1089,7 @@ namespace serial_scope_wpf.ViewModels
                 }
                 catch (Exception ex)
                 {
-                    AppLogger.Error($"Failed to parse log file timestamps: {ex.Message}");
+                    DebugLog.WriteLine($"Failed to parse log file timestamps: {ex}");
                 }
 
                 ReplayFiles.Add(new ReplayFileViewModel(new ReplayFile
@@ -1215,7 +1169,7 @@ namespace serial_scope_wpf.ViewModels
                     if (!string.IsNullOrEmpty(selectedDirectory))
                     {
                         ConfigFilePath = selectedDirectory;
-                        AppLogger.Info($"用户选择了配置目录: {selectedDirectory}");
+                        DebugLog.WriteLine($"用户选择了配置目录: {selectedDirectory}");
 
                         // 设置新的配置目录
                         _externalFileManager.SetConfigDirectory(selectedDirectory);
@@ -1225,13 +1179,13 @@ namespace serial_scope_wpf.ViewModels
                         var reloadResult = await _externalFileManager.ReloadAllFilesAsync();
                         if (reloadResult)
                         {
-                            AppLogger.Info("配置文件重新加载成功");
+                            DebugLog.WriteLine("配置文件重新加载成功");
 
                             // 通知相关ViewModel重新加载数据
                             SendReplayViewModel.ReloadDbcMessages();
                             ReloadSignalMappingsAndSignals();
                             ApplySignalPalette();
-                            AppLogger.Info("已通知ViewModel重新加载数据");
+                            DebugLog.WriteLine("已通知ViewModel重新加载数据");
 
                             // 保存配置
                             SaveAppSettings();
@@ -1240,7 +1194,7 @@ namespace serial_scope_wpf.ViewModels
                         }
                         else
                         {
-                            AppLogger.Warn("配置文件重新加载失败");
+                            DebugLog.WriteLine("配置文件重新加载失败");
                             StatusMessage = "DBC配置加载失败";
                             System.Windows.MessageBox.Show(
                                 "配置文件重新加载失败，请检查目录中是否有必要的配置文件。",
@@ -1253,7 +1207,7 @@ namespace serial_scope_wpf.ViewModels
             }
             catch (Exception ex)
             {
-                AppLogger.Error("选择配置文件目录时发生错误", ex);
+                DebugLog.WriteLine($"选择配置文件目录时发生错误 | {ex}");
                 System.Windows.MessageBox.Show(
                     $"选择配置文件目录时发生错误: {ex.Message}",
                     "错误",
@@ -1267,6 +1221,185 @@ namespace serial_scope_wpf.ViewModels
         /// </summary>
         public void Dispose()
         {
+        }
+
+        /// <summary>
+        /// 串口协议帧日志服务（收敛到MainViewModel内部）
+        /// </summary>
+        private sealed class SerialFrameLogService
+        {
+            private const long DefaultSerialFrameMaxBytes = 100L * 1024L * 1024L;
+            private readonly string _logDirectory;
+            private readonly object _serialFrameLogLock = new();
+            private readonly BlockingCollection<SerialFrameLogItem> _serialFrameLogQueue = new();
+            private readonly CancellationTokenSource _serialFrameLogCts = new();
+            private readonly Task _serialFrameLogTask;
+            private long _serialFrameLogSequence;
+            private string _serialFrameLogCurrentPath = string.Empty;
+
+            public SerialFrameLogService()
+            {
+                // 使用External目录下的Logs文件夹
+                var baseDir = AppDomain.CurrentDomain.BaseDirectory;
+                _logDirectory = Path.Combine(baseDir, "External", "replayLogs");
+
+                if (!Directory.Exists(_logDirectory))
+                {
+                    Directory.CreateDirectory(_logDirectory);
+                    DebugLog.WriteLine($"Created log directory: {_logDirectory}");
+                }
+
+                _serialFrameLogTask = Task.Run(ProcessSerialFrameLogQueueAsync);
+            }
+
+            /// <summary>初始化协议帧日志文件路径（后台写入队列使用）</summary>
+            public void InitializeSerialFrameLogPath(string filePath)
+            {
+                if (!string.IsNullOrWhiteSpace(filePath))
+                {
+                    _serialFrameLogCurrentPath = filePath;
+                }
+            }
+
+            /// <summary>
+            /// 将协议帧收发记录加入后台队列（按时间戳排序写入）
+            /// </summary>
+            public void EnqueueSerialFrameRecord(string direction, byte[] data, DateTime timestamp, long maxFileBytes)
+            {
+                var item = new SerialFrameLogItem
+                {
+                    Direction = direction,
+                    Data = data?.ToArray() ?? Array.Empty<byte>(),
+                    Timestamp = timestamp,
+                    MaxFileBytes = maxFileBytes,
+                    Sequence = Interlocked.Increment(ref _serialFrameLogSequence)
+                };
+
+                _serialFrameLogQueue.Add(item);
+            }
+
+            /// <summary>获取默认协议帧日志文件路径</summary>
+            public string GetDefaultSerialFrameLogFilePath()
+            {
+                var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
+                var fileName = $"serial_frame_{timestamp}.txt";
+                return Path.Combine(_logDirectory, fileName);
+            }
+
+            private string RotateSerialFrameLogIfNeeded(string filePath, long maxFileBytes)
+            {
+                try
+                {
+                    if (string.IsNullOrWhiteSpace(filePath))
+                    {
+                        return GetDefaultSerialFrameLogFilePath();
+                    }
+
+                    var info = new FileInfo(filePath);
+                    if (!info.Exists)
+                    {
+                        return filePath;
+                    }
+
+                    if (info.Length >= maxFileBytes)
+                    {
+                        return GetDefaultSerialFrameLogFilePath();
+                    }
+
+                    return filePath;
+                }
+                catch (Exception ex)
+                {
+                    DebugLog.WriteLine($"SerialFrameLogService.RotateSerialFrameLogIfNeeded failed | {ex}");
+                    return filePath;
+                }
+            }
+
+            private string FormatSerialFrameRecord(string direction, byte[] data, DateTime timestamp)
+            {
+                var timeStr = timestamp.ToString("yyyy-MM-dd HH:mm:ss.fff");
+                var dir = direction.ToUpperInvariant();
+                var dataHex = BitConverter.ToString(data).Replace("-", " ");
+                return $"{timeStr} - {dir} {dataHex}";
+            }
+
+            private async Task ProcessSerialFrameLogQueueAsync()
+            {
+                var buffer = new List<SerialFrameLogItem>();
+                var token = _serialFrameLogCts.Token;
+
+                while (!token.IsCancellationRequested)
+                {
+                    try
+                    {
+                        var first = _serialFrameLogQueue.Take(token);
+                        buffer.Add(first);
+
+                        await Task.Delay(10, token).ConfigureAwait(false);
+
+                        while (_serialFrameLogQueue.TryTake(out var next))
+                        {
+                            buffer.Add(next);
+                        }
+
+                        buffer.Sort((a, b) =>
+                        {
+                            int cmp = a.Timestamp.CompareTo(b.Timestamp);
+                            return cmp != 0 ? cmp : a.Sequence.CompareTo(b.Sequence);
+                        });
+
+                        foreach (var item in buffer)
+                        {
+                            WriteSerialFrameRecord(item);
+                        }
+
+                        buffer.Clear();
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        DebugLog.WriteLine($"SerialFrameLogService.ProcessSerialFrameLogQueueAsync failed | {ex}");
+                    }
+                }
+            }
+
+            private void WriteSerialFrameRecord(SerialFrameLogItem item)
+            {
+                lock (_serialFrameLogLock)
+                {
+                    try
+                    {
+                        if (string.IsNullOrWhiteSpace(_serialFrameLogCurrentPath))
+                        {
+                            _serialFrameLogCurrentPath = GetDefaultSerialFrameLogFilePath();
+                        }
+
+                        var targetPath = RotateSerialFrameLogIfNeeded(
+                            _serialFrameLogCurrentPath,
+                            item.MaxFileBytes > 0 ? item.MaxFileBytes : DefaultSerialFrameMaxBytes);
+                        _serialFrameLogCurrentPath = targetPath;
+
+                        var line = FormatSerialFrameRecord(item.Direction, item.Data, item.Timestamp);
+                        File.AppendAllText(targetPath, line + Environment.NewLine, Encoding.UTF8);
+                    }
+                    catch (Exception ex)
+                    {
+                        DebugLog.WriteLine($"SerialFrameLogService.WriteSerialFrameRecord failed | {ex}");
+                    }
+                }
+            }
+
+            private sealed class SerialFrameLogItem
+            {
+                public string Direction { get; set; } = string.Empty;
+                public byte[] Data { get; set; } = Array.Empty<byte>();
+                public DateTime Timestamp { get; set; }
+                public long MaxFileBytes { get; set; }
+                public long Sequence { get; set; }
+            }
         }
 
     }

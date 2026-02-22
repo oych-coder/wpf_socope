@@ -22,7 +22,6 @@
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">
-    <DefineConstants>$(DefineConstants);SERIALSCOPE_DEBUG_LOG</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
