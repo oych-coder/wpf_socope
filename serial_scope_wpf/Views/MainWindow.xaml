@@ -22,6 +22,7 @@
                         <ComboBox Width="120" Height="24" ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding SelectedPort}" DisplayMemberPath="DisplayName" />
                         <TextBlock Text="波特率:" VerticalAlignment="Center" Margin="8,0,4,0" />
                         <ComboBox Width="90" Height="24" ItemsSource="{Binding AvailableBaudRates}" SelectedItem="{Binding SelectedBaudRate}" />
+                        <Button Style="{StaticResource ToolIconButton}" Content="&#xE72C;" ToolTip="刷新串口列表" Command="{Binding RefreshPortsCommand}" Margin="6,0,0,0" />
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE71B;" ToolTip="连接/断开" Command="{Binding ConnectCommand}" Margin="6,0,0,0" />
                     </StackPanel>
 

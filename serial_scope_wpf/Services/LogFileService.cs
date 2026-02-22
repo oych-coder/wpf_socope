@@ -291,9 +291,8 @@ namespace serial_scope_wpf.Services
             var frameId = record.FrameId;
             var dataLength = record.Length;
             var dataHex = record.Data;
-            var decodedInfo = record.FrameName; // 使用帧名称作为解码信息
 
-            return $"{timestamp}|{direction}|{frameId}|{dataLength}|{dataHex}|{decodedInfo}";
+            return $"{timestamp}|{direction}|{frameId}|{dataLength}|{dataHex}";
         }
 
         /// <summary>格式化数据记录</summary>

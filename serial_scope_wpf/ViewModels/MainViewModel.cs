@@ -139,7 +139,6 @@ namespace serial_scope_wpf.ViewModels
     private const int TraceFlushBatchLimit = 200;
 
     // ── 串口刷新定时器 ──
-    private readonly DispatcherTimer _portRefreshTimer;
     private readonly DateTime _baseTime; // 系统时间基准时间
     private readonly DispatcherTimer _traceFlushTimer;
     private readonly DispatcherTimer _rxIndicatorTimer;
@@ -184,6 +183,8 @@ namespace serial_scope_wpf.ViewModels
 
         // ── 命令 ──
         public AsyncRelayCommand ConnectCommand { get; }
+    /// <summary>手动刷新串口列表</summary>
+    public RelayCommand RefreshPortsCommand { get; }
         public RelayCommand SetLayoutCommand { get; }
         public RelayCommand ShowPanelCommand { get; }
         /// <summary>选择配置文件</summary>
@@ -235,6 +236,7 @@ namespace serial_scope_wpf.ViewModels
             _serialService.ConnectionStatusChanged += OnConnectionStatusChanged;
             // 注意：DataReceived和DataSent事件在连接成功时注册，断开时取消注册
             ConnectCommand = new AsyncRelayCommand(async _ => await ToggleConnectionAsync());
+            RefreshPortsCommand = new RelayCommand(_ => RefreshAvailablePorts());
             SetLayoutCommand = new RelayCommand(p => { if (p is string m) LayoutMode = m; });
             ShowPanelCommand = new RelayCommand(p =>
             {
@@ -295,7 +297,7 @@ namespace serial_scope_wpf.ViewModels
             // 设置ReplayViewModel的帧名称回调
             replayViewModel.GetFrameNameCallback = GetFrameNameById;
 
-            // ── 初始化3个可停靠面板 ──
+            // ── 初始化可停靠面板 ──
             PlotPanel = new DockPanelViewModel("Plot", "Plot", "\uE9D9") { Content = PlotViewModel };
             TracePanel = new DockPanelViewModel("Trace", "Trace", "\uE7BC") { Content = TraceViewModel };
             SendReplayPanel = new DockPanelViewModel("SendReplay", "发送/回放", "\uE724") { Content = SendReplayViewModel };
@@ -305,14 +307,6 @@ namespace serial_scope_wpf.ViewModels
             DockPanels.Add(SendReplayPanel);
 
             ApplySignalPalette();
-
-            // 初始化串口刷新定时器，每2秒刷新一次串口列表
-            _portRefreshTimer = new DispatcherTimer
-            {
-                Interval = TimeSpan.FromSeconds(2)
-            };
-            _portRefreshTimer.Tick += (s, e) => RefreshAvailablePorts();
-            _portRefreshTimer.Start();
 
             // Trace 微批量刷新定时器（10ms），仅用于 Trace 刷新
             _traceFlushTimer = new DispatcherTimer
@@ -346,15 +340,11 @@ namespace serial_scope_wpf.ViewModels
                 // 转换TraceEntryViewModel为TraceEntry
                 var traceRecords = TraceEntries.Select(vm => new TraceEntry
                 {
-                    Index = vm.Index,
-                    RealTimeStamp = vm.RealTimeStamp,
                     TimeStamp = vm.TimeStamp,
                     FrameId = vm.FrameId,
-                    FrameName = "", // 可以后续扩展
                     Direction = vm.Direction,
                     Length = vm.Length,
                     Data = vm.Data,
-                    CheckStatus = vm.CheckStatus,
                     RawData = vm.RawData,
                     LastRawData = vm.LastRawData,
                     HighlightMask = vm.HighlightMask,
@@ -698,7 +688,6 @@ namespace serial_scope_wpf.ViewModels
                     AppLogger.Info($"MainViewModel.OnDataReceived: Ignoring serial data because DataSourceMode is {DataSourceMode}");
                     return;
                 }
-
                 // 记录协议帧到日志文件（后台队列，按时间戳排序写入）
                 _logFileService.EnqueueSerialFrameRecord(
                     "RX",
@@ -712,14 +701,11 @@ namespace serial_scope_wpf.ViewModels
                 // 创建Trace条目并入队（由10ms定时器批量刷新到UI）
                 var traceEntry = new TraceEntry
                 {
-                    RealTimeStamp = DateTime.Now.ToString("HH:mm:ss:fff"),
                     TimeStamp = $"{(DateTime.Now - _baseTime).TotalSeconds:F3}",
                     FrameId = $"0x{frame.Cmd:X2}",
-                    FrameName = GetFrameNameById(frame.Cmd), // 使用DBC消息名称
                     Direction = "Rx",
                     Length = frame.Length.ToString(),
                     Data = BitConverter.ToString(frame.Data).Replace("-", " "),
-                    CheckStatus = "OK",
                     RawData = frame.Data
                 };
                 _traceEntryQueue.Enqueue(traceEntry);
@@ -1290,7 +1276,6 @@ namespace serial_scope_wpf.ViewModels
         /// </summary>
         public void Dispose()
         {
-            _portRefreshTimer?.Stop();
         }
 
     }

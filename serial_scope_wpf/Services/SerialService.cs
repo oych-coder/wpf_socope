@@ -14,6 +14,7 @@ namespace serial_scope_wpf.Services
     public sealed class SerialService : ISerialService, IDisposable
     {
         private const int AutoResponseDelayMs = 10; // 自动响应最小延时
+        private const int IdleFrameGapMs = 5; // 空闲超过5ms视为一帧结束
         private SerialPort? _serialPort;
         private readonly object _lock = new();
         private readonly ConcurrentQueue<AutoResponseItem> _autoResponseQueue = new();
@@ -22,6 +23,9 @@ namespace serial_scope_wpf.Services
         private readonly Task _autoResponseTask;
         private readonly List<byte> _receiveBuffer = new();
         private const int MaxReceiveBufferBytes = 2048; // 2KB防止异常堆积
+        private CancellationTokenSource? _idleFrameCts;
+        private Task? _idleFrameTask;
+        private long _lastReceiveTicks;
 
         private const byte FrameHeader0 = 0x55;
         private const byte FrameHeader1 = 0xAA;
@@ -121,6 +125,9 @@ namespace serial_scope_wpf.Services
                         _serialPort.DataReceived += SerialPort_DataReceived;
                         _serialPort.Open();
 
+                        // 启动空闲分帧监控（5ms无数据视为一帧结束）
+                        StartIdleFrameMonitor();
+
                         AppLogger.Info($"SerialService.ConnectAsync: Successfully connected to {portName}");
                         ConnectionStatusChanged?.Invoke(this, true);
                         return true;
@@ -153,6 +160,11 @@ namespace serial_scope_wpf.Services
                             _serialPort.Close();
                             _serialPort.Dispose();
                             _serialPort = null;
+
+                            // 停止空闲分帧监控并清理缓存
+                            StopIdleFrameMonitor();
+                            _receiveBuffer.Clear();
+                            _lastReceiveTicks = 0;
 
                             AppLogger.Info($"SerialService.DisconnectAsync: Successfully disconnected");
                             ConnectionStatusChanged?.Invoke(this, false);
@@ -279,7 +291,6 @@ namespace serial_scope_wpf.Services
         {
             try
             {
-                List<byte[]>? framesToRaise = null;
                 lock (_lock)
                 {
                     if (_serialPort == null || !_serialPort.IsOpen)
@@ -293,34 +304,19 @@ namespace serial_scope_wpf.Services
                     {
                         var buffer = new byte[bytesToRead];
                         _serialPort.Read(buffer, 0, bytesToRead);
-                        AppLogger.Info($"SerialService.SerialPort_DataReceived: Read {buffer.Length} bytes from {_serialPort.PortName}: {BitConverter.ToString(buffer)}");
+                        // AppLogger.Info($"SerialService.SerialPort_DataReceived: Read {buffer.Length} bytes from {_serialPort.PortName}: {BitConverter.ToString(buffer)}");
                         _receiveBuffer.AddRange(buffer);
+                        _lastReceiveTicks = DateTime.UtcNow.Ticks;
                         if (_receiveBuffer.Count > MaxReceiveBufferBytes)
                         {
                             AppLogger.Warn("SerialService.SerialPort_DataReceived: Receive buffer overflow, clearing buffer");
                             _receiveBuffer.Clear();
                             return;
                         }
-
-                        framesToRaise = ExtractCompleteFrames(_receiveBuffer);
                     }
                     else
                     {
-                        AppLogger.Warn($"SerialService.SerialPort_DataReceived: DataReceived event triggered but no bytes to read");
-                    }
-                }
-
-                if (framesToRaise != null)
-                {
-                    foreach (var frameBytes in framesToRaise)
-                    {
-                        var frame = BuildSerialFrame(frameBytes, "Rx");
-                        if (frame != null)
-                        {
-                            // 收到指定指令后立即响应（0x45/0x16）
-                            TrySendAutoResponse(frame);
-                            DataReceived?.Invoke(this, frame);
-                        }
+                        // AppLogger.Warn($"SerialService.SerialPort_DataReceived: DataReceived event triggered but no bytes to read");
                     }
                 }
             }
@@ -328,6 +324,89 @@ namespace serial_scope_wpf.Services
             {
                 AppLogger.Error($"SerialService.SerialPort_DataReceived: Exception occurred while reading serial data", ex);
                 // 忽略读取错误，但记录异常
+            }
+        }
+
+        /// <summary>
+        /// 启动空闲分帧监控任务（5ms无新数据则输出一帧）
+        /// </summary>
+        private void StartIdleFrameMonitor()
+        {
+            StopIdleFrameMonitor();
+            _idleFrameCts = new CancellationTokenSource();
+            _idleFrameTask = Task.Run(() => IdleFrameMonitorAsync(_idleFrameCts.Token));
+        }
+
+        /// <summary>
+        /// 停止空闲分帧监控任务
+        /// </summary>
+        private void StopIdleFrameMonitor()
+        {
+            if (_idleFrameCts == null)
+            {
+                return;
+            }
+
+            _idleFrameCts.Cancel();
+            _idleFrameCts.Dispose();
+            _idleFrameCts = null;
+            _idleFrameTask = null;
+        }
+
+        /// <summary>
+        /// 监控空闲间隔并输出帧（无新字节超过5ms即结束当前帧）
+        /// </summary>
+        private async Task IdleFrameMonitorAsync(CancellationToken token)
+        {
+            var idleThreshold = TimeSpan.FromMilliseconds(IdleFrameGapMs);
+            while (!token.IsCancellationRequested)
+            {
+                try
+                {
+                    await Task.Delay(1, token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+
+                byte[]? idleFrameBytes = null;
+                lock (_lock)
+                {
+                    if (_serialPort == null || !_serialPort.IsOpen)
+                    {
+                        continue;
+                    }
+
+                    if (_receiveBuffer.Count == 0 || _lastReceiveTicks == 0)
+                    {
+                        continue;
+                    }
+
+                    var lastReceive = new DateTime(_lastReceiveTicks, DateTimeKind.Utc);
+                    if (DateTime.UtcNow - lastReceive < idleThreshold)
+                    {
+                        continue;
+                    }
+
+                    idleFrameBytes = _receiveBuffer.ToArray();
+                    _receiveBuffer.Clear();
+                }
+
+                if (idleFrameBytes != null && idleFrameBytes.Length > 0)
+                {
+                    var frame = BuildSerialFrame(idleFrameBytes, "Rx");
+                    if (frame != null)
+                    {
+                        // 收到指定指令后立即响应（0x45/0x16）
+                        //TrySendAutoResponse(frame);
+                        DataReceived?.Invoke(this, frame);
+                    }
+                    else
+                    {
+                        AppLogger.Warn("SerialService.IdleFrameMonitor: Idle frame did not match protocol, discarded");
+                    }
+                }
             }
         }
 
@@ -570,6 +649,7 @@ namespace serial_scope_wpf.Services
         {
             AppLogger.Info($"SerialService.Dispose: Disposing serial service");
             _autoResponseCts.Cancel();
+            StopIdleFrameMonitor();
             DisconnectAsync().Wait();
             AppLogger.Info($"SerialService.Dispose: Serial service disposed");
         }

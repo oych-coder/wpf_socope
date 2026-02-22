@@ -54,7 +54,6 @@ namespace serial_scope_wpf.Views
             // 检测是否在底部附近（最后10个像素范围内）
             const double bottomThreshold = 10.0;
             bool isNearBottom = _scrollViewer!.VerticalOffset >= _scrollViewer.ScrollableHeight - bottomThreshold;
-            vm.IsNearBottom = isNearBottom;
 
             // 如果滚动回底部附近，重置用户滚动状态
             if (isNearBottom && vm.UserHasScrolled)

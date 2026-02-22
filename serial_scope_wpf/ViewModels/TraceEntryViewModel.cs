@@ -6,7 +6,7 @@ using serial_scope_wpf.Models;
 namespace serial_scope_wpf.ViewModels
 {
     /// <summary>
-    /// Trace 条目 ViewModel，包含帧名称和校验状态列
+    /// Trace 条目 ViewModel（简化列）
     /// 新增高亮变化效果支持
     /// </summary>
     public sealed class TraceEntryViewModel : INotifyPropertyChanged
@@ -39,15 +39,11 @@ namespace serial_scope_wpf.ViewModels
         }
 
         // ── 基础属性 ──
-        public int Index => _model.Index;
-        public string RealTimeStamp => _model.RealTimeStamp;
         public string TimeStamp => _displayTime;
         public string FrameId => _model.FrameId;
-        public string FrameName => _model.FrameName;
         public string Direction => _model.Direction;
         public string Length => _model.Length;
         public string Data => _model.Data;
-        public string CheckStatus => _model.CheckStatus;
 
         // ── 高亮变化效果相关 ──
         public byte[]? RawData => _model.RawData;

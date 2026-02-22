@@ -509,15 +509,11 @@ namespace serial_scope_wpf.ViewModels
             var dataString = BitConverter.ToString(dataBytes).Replace("-", " ");
             var traceModel = new Models.TraceEntry
             {
-                Index = _traceEntryCount, // 使用递增的序号
-                RealTimeStamp = DateTime.Now.ToString("HH:mm:ss:fff"),
                 TimeStamp = "0.000", // 初始设置为0，稍后会由TraceViewModel更新为正确的相对时间
                 FrameId = $"0x{frame.Cmd:X2}",
-                FrameName = GetFrameNameCallback?.Invoke(frame.Cmd) ?? $"CMD_{frame.Cmd:X2}", // 使用DBC消息名称
                 Direction = frame.Direction,
                 Length = frame.Length.ToString(),
                 Data = dataString,
-                CheckStatus = "OK",
                 RawData = dataBytes
             };
 
@@ -860,15 +856,11 @@ namespace serial_scope_wpf.ViewModels
                     var dataString = BitConverter.ToString(dataBytes).Replace("-", " ");
                     var traceModel = new Models.TraceEntry
                     {
-                        Index = _traceEntryCount,
-                        RealTimeStamp = DateTime.Now.ToString("HH:mm:ss:fff"),
                         TimeStamp = "0.000",
                         FrameId = $"0x{frame.Cmd:X2}",
-                        FrameName = GetFrameNameCallback?.Invoke(frame.Cmd) ?? $"CMD_{frame.Cmd:X2}",
                         Direction = frame.Direction,
                         Length = frame.Length.ToString(),
                         Data = dataString,
-                        CheckStatus = "OK",
                         RawData = dataBytes
                     };
 

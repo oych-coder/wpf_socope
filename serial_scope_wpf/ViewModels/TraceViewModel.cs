@@ -28,7 +28,6 @@ namespace serial_scope_wpf.ViewModels
     private const int TraceTrimBatch = 200;
         private const int MaxEntryPoolSize = 5_000;
 
-    private bool _isAutoScroll = true;
         private bool _isPaused;
         private TimeFormat _timeDisplayFormat = TimeFormat.Relative;
         private readonly DispatcherTimer _highlightFadeTimer;
@@ -40,20 +39,8 @@ namespace serial_scope_wpf.ViewModels
 
     // ── 智能滚动状态 ──
     private bool _userHasScrolled = false;  // 用户是否手动滚动过
-    private bool _isNearBottom = true;      // 当前是否在底部附近
-    private DateTime _lastAutoScrollTime = DateTime.MinValue;
-    private int _pendingAutoScrollCount = 0;
-    private const int AutoScrollMinIntervalMs = 100;
-    private const int AutoScrollMinBatch = 20;
 
         public ObservableCollection<TraceEntryViewModel> TraceEntries { get; }
-
-        /// <summary>是否自动滚动到最新条目</summary>
-        public bool IsAutoScroll
-        {
-            get => _isAutoScroll;
-            set => SetProperty(ref _isAutoScroll, value);
-        }
 
         /// <summary>是否暂停更新</summary>
         public bool IsPaused
@@ -81,13 +68,6 @@ namespace serial_scope_wpf.ViewModels
         {
             get => _userHasScrolled;
             set => SetProperty(ref _userHasScrolled, value);
-        }
-
-        /// <summary>当前是否在底部附近（智能滚动状态）</summary>
-        public bool IsNearBottom
-        {
-            get => _isNearBottom;
-            set => SetProperty(ref _isNearBottom, value);
         }
 
         // ── 命令 ──
@@ -180,10 +160,10 @@ namespace serial_scope_wpf.ViewModels
             // 超过上限时，批量移除最旧记录，避免内存持续增长
             TrimTraceEntries();
 
-            // 智能自动滚动：只有在自动滚动启用且用户没有手动滚动过的情况下才滚动
-            if (IsAutoScroll && !UserHasScrolled)
+            // 自动滚动：用户未手动滚动时，始终滚动到底部
+            if (!UserHasScrolled)
             {
-                TryAutoScroll(1);
+                ScrollToEndAction?.Invoke();
             }
         }
 
@@ -202,31 +182,9 @@ namespace serial_scope_wpf.ViewModels
 
             TrimTraceEntries();
 
-            if (IsAutoScroll && !UserHasScrolled)
+            if (!UserHasScrolled)
             {
-                TryAutoScroll(entries.Count);
-            }
-        }
-
-        /// <summary>
-        /// 自动滚动节流：按时间间隔或累计条数触发滚动，降低ScrollIntoView频率
-        /// </summary>
-        private void TryAutoScroll(int addedCount)
-        {
-            if (ScrollToEndAction == null)
-            {
-                return;
-            }
-
-            _pendingAutoScrollCount += addedCount;
-            var now = DateTime.UtcNow;
-            var elapsedMs = (now - _lastAutoScrollTime).TotalMilliseconds;
-
-            if (_pendingAutoScrollCount >= AutoScrollMinBatch || elapsedMs >= AutoScrollMinIntervalMs)
-            {
-                _pendingAutoScrollCount = 0;
-                _lastAutoScrollTime = now;
-                ScrollToEndAction.Invoke();
+                ScrollToEndAction?.Invoke();
             }
         }
 
@@ -281,9 +239,6 @@ namespace serial_scope_wpf.ViewModels
             ScrollToEndAction?.Invoke();
             // 重置用户滚动状态，恢复自动滚动
             UserHasScrolled = false;
-            IsNearBottom = true;
-            _pendingAutoScrollCount = 0;
-            _lastAutoScrollTime = DateTime.UtcNow;
         }
 
         /// <summary>更新基准时间（用于回放模式）</summary>
