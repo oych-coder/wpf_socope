@@ -46,4 +46,10 @@
     <Resource Include="Resources\point.png" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Remove="Infrastructure\Logging\AppLogger.cs" />
+    <Compile Remove="Services\ILogFileService.cs" />
+    <Compile Remove="Services\LogFileService.cs" />
+  </ItemGroup>
+
 </Project>
