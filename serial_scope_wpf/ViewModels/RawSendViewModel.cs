@@ -126,7 +126,7 @@ namespace serial_scope_wpf.ViewModels
         // ── 命令 ──
         public RelayCommand AddToListCommand { get; }
         public AsyncRelayCommand SendImmediatelyCommand { get; }
-        public AsyncRelayCommand ToggleSendListCommand { get; }
+    public RelayCommand ToggleSendListCommand { get; }
         public RelayCommand MoveUpCommand { get; }
         public RelayCommand MoveDownCommand { get; }
         public RelayCommand DeleteSelectedCommand { get; }
@@ -138,9 +138,12 @@ namespace serial_scope_wpf.ViewModels
             _serialService = serialService ?? throw new ArgumentNullException(nameof(serialService));
             _sendListConfigService = sendListConfigService ?? throw new ArgumentNullException(nameof(sendListConfigService));
 
+            // 默认不处于发送状态
+            IsSending = false;
+
             AddToListCommand = new RelayCommand(_ => AddToList());
             SendImmediatelyCommand = new AsyncRelayCommand(async _ => await SendImmediatelyAsync());
-            ToggleSendListCommand = new AsyncRelayCommand(async _ => await ToggleSendListAsync());
+            ToggleSendListCommand = new RelayCommand(_ => ToggleSendList());
             MoveUpCommand = new RelayCommand(_ => MoveUp());
             MoveDownCommand = new RelayCommand(_ => MoveDown());
             DeleteSelectedCommand = new RelayCommand(_ => DeleteSelected());
@@ -155,16 +158,15 @@ namespace serial_scope_wpf.ViewModels
         }
 
         /// <summary>合并发送/停止为一个切换命令</summary>
-        private async Task ToggleSendListAsync()
+        private void ToggleSendList()
         {
             if (IsSending)
             {
                 StopSending();
+                return;
             }
-            else
-            {
-                await SendListAsync();
-            }
+
+            _ = SendListAsync();
         }
 
         private async Task LoadSavedSendItemsAsync()
@@ -197,6 +199,7 @@ namespace serial_scope_wpf.ViewModels
                     }
 
                     _nextItemIndex = SendItems.Count > 0 ? SendItems.Max(i => i.Index) + 1 : 1;
+                    IsSending = false;
                 });
             }
             catch (Exception ex)

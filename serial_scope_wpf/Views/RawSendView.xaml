@@ -31,7 +31,7 @@
                     <TextBlock Text="循环次数" VerticalAlignment="Center" Margin="6,0,4,0" />
                     <TextBox Width="60" Text="{Binding LoopCount}" />
                     <ToggleButton Width="60" Margin="6,0,4,0"
-                                  IsChecked="{Binding IsSending, Mode=TwoWay}"
+                                  IsChecked="{Binding IsSending, Mode=OneWay}"
                                   Command="{Binding ToggleSendListCommand}">
                         <ToggleButton.Style>
                             <Style TargetType="ToggleButton">
