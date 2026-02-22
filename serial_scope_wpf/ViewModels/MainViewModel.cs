@@ -949,7 +949,7 @@ namespace serial_scope_wpf.ViewModels
                 var signalItem = new SignalItem
                 {
                     Name = field.Signal,
-                    Value = "no active",
+                    Value = "0",
                     Unit = field.Unit,
                     MinValue = minValue,
                     MaxValue = maxValue

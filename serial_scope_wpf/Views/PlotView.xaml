@@ -8,7 +8,7 @@
     <Grid>
         <Grid.ColumnDefinitions>
             <!-- 信号列表面板（仅 Plot 页面显示，350px 可隐藏） -->
-            <ColumnDefinition Width="280"/>
+            <ColumnDefinition Width="235"/>
             <ColumnDefinition Width="5" />
             <ColumnDefinition Width= "*"/>
         </Grid.ColumnDefinitions>
@@ -69,7 +69,7 @@
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            <GridViewColumn Header="值">
+                            <GridViewColumn Header="值" Width="50">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding Value}" TextTrimming="CharacterEllipsis" FontFamily="Consolas">
@@ -87,7 +87,7 @@
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            <GridViewColumn Header="光标1" >
+                            <GridViewColumn Header="光标1" Width="50" >
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock TextTrimming="CharacterEllipsis" FontFamily="Consolas">
@@ -125,7 +125,7 @@
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            <GridViewColumn Header="光标2">
+                            <GridViewColumn Header="光标2" Width="50">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding CursorBValue}" TextTrimming="CharacterEllipsis" FontFamily="Consolas">
@@ -147,7 +147,7 @@
                                     </DataTemplate>
                                 </GridViewColumn.CellTemplate>
                             </GridViewColumn>
-                            <GridViewColumn Header="差值">
+                            <GridViewColumn Header="差值" Width="50">
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding DeltaValue}" TextTrimming="CharacterEllipsis" FontFamily="Consolas">
