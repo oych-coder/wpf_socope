@@ -24,15 +24,27 @@
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,8" Grid.Row="0">
                     <TextBlock Text="发送类型:" VerticalAlignment="Center" Margin="0,0,4,0" />
                     <ComboBox SelectedItem="{Binding SendType}" ItemsSource="{Binding SendTypes}" Width="60" />
-                    <Button Content="添加到列表" Command="{Binding AddToListCommand}" Width="100" Margin="6,0,4,0" />
-                    <Button Content="上移" Command="{Binding MoveUpCommand}" Width="60" Margin="6,0,4,0" />
-                    <Button Content="下移" Command="{Binding MoveDownCommand}" Width="60" Margin="6,0,4,0" />
-                    <Button Content="删除" Command="{Binding DeleteSelectedCommand}" Width="60" Margin="6,0,4,0" />
-                    <Button Content="清空" Command="{Binding ClearListCommand}" Width="60" Margin="6,0,4,0" />
-                    <Button Content="循环发送" Command="{Binding SendListCommand}" Width="80" Margin="6,0,4,0" />
+                    <Button Content="添加" Command="{Binding AddToListCommand}" Width="50" Margin="6,0,4,0" />
+                    <Button Content="上移" Command="{Binding MoveUpCommand}" Width="50" Margin="6,0,4,0" />
+                    <Button Content="下移" Command="{Binding MoveDownCommand}" Width="50" Margin="6,0,4,0" />
+                    <Button Content="删除" Command="{Binding DeleteSelectedCommand}" Width="50" Margin="6,0,4,0" />
+                    <Button Content="清空" Command="{Binding ClearListCommand}" Width="50" Margin="6,0,4,0" />
                     <TextBlock Text="循环次数" VerticalAlignment="Center" Margin="6,0,4,0" />
                     <TextBox Width="60" Text="{Binding LoopCount}" />
-                    <Button Content="停止" Command="{Binding StopSendCommand}" Width="40" IsEnabled="{Binding IsSending}" />
+                    <ToggleButton Width="60" Margin="6,0,4,0"
+                                  IsChecked="{Binding IsSending, Mode=TwoWay}"
+                                  Command="{Binding ToggleSendListCommand}">
+                        <ToggleButton.Style>
+                            <Style TargetType="ToggleButton">
+                                <Setter Property="Content" Value="发送" />
+                                <Style.Triggers>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter Property="Content" Value="停止" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ToggleButton.Style>
+                    </ToggleButton>
                 </StackPanel>
 
                 <!-- 第二行：数据内容、间隔时间 -->

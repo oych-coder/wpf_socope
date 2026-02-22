@@ -107,7 +107,6 @@ namespace serial_scope_wpf.ViewModels
                 }
             }
         }
-
         /// <summary>发送间隔（毫秒）</summary>
         public int SendInterval
         {
@@ -119,7 +118,10 @@ namespace serial_scope_wpf.ViewModels
         public bool IsSending
         {
             get => _isSending;
-            set => SetProperty(ref _isSending, value);
+            set
+            {
+                SetProperty(ref _isSending, value);
+            }
         }
 
         // 显示控制
@@ -149,8 +151,7 @@ namespace serial_scope_wpf.ViewModels
         // ── 命令 ──
         public RelayCommand AddToListCommand { get; }
         public AsyncRelayCommand SendImmediatelyCommand { get; }
-        public AsyncRelayCommand SendListCommand { get; }
-        public RelayCommand StopSendCommand { get; }
+        public AsyncRelayCommand ToggleSendListCommand { get; }
         public RelayCommand MoveUpCommand { get; }
         public RelayCommand MoveDownCommand { get; }
         public RelayCommand DeleteSelectedCommand { get; }
@@ -165,8 +166,7 @@ namespace serial_scope_wpf.ViewModels
 
             AddToListCommand = new RelayCommand(_ => AddToList());
             SendImmediatelyCommand = new AsyncRelayCommand(async _ => await SendImmediatelyAsync());
-            SendListCommand = new AsyncRelayCommand(async _ => await SendListAsync());
-            StopSendCommand = new RelayCommand(_ => StopSending());
+            ToggleSendListCommand = new AsyncRelayCommand(async _ => await ToggleSendListAsync());
             MoveUpCommand = new RelayCommand(_ => MoveUp());
             MoveDownCommand = new RelayCommand(_ => MoveDown());
             DeleteSelectedCommand = new RelayCommand(_ => DeleteSelected());
@@ -179,6 +179,19 @@ namespace serial_scope_wpf.ViewModels
 
             // 异步加载已保存的发送列表
             _ = Task.Run(async () => await LoadSavedSendItemsAsync());
+        }
+
+        /// <summary>合并发送/停止为一个切换命令</summary>
+        private async Task ToggleSendListAsync()
+        {
+            if (IsSending)
+            {
+                StopSending();
+            }
+            else
+            {
+                await SendListAsync();
+            }
         }
 
         private async Task LoadSavedSendItemsAsync()
@@ -387,11 +400,7 @@ namespace serial_scope_wpf.ViewModels
 
             try
             {
-                if (LoopCount <= 1)
-                {
-                    await SendListCoreAsync().ConfigureAwait(false);
-                }
-                else
+                if (LoopCount>0)
                 {
                     _listLoopCts = new CancellationTokenSource();
                     var token = _listLoopCts.Token;

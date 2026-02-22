@@ -338,8 +338,8 @@ namespace serial_scope_wpf.Controls
                 };
             }).ToList();
 
-            // 左半部分：Plot和Trace上下平分 (2/3宽度)
-            double leftWidth = containerW * (2.0 / 3.0);
+            // 左半部分：Plot和Trace上下平分 (5.0/10宽度)
+            double leftWidth = containerW * (5.0 / 10.0);
             double leftHeight = containerH * 0.5;
 
             // Plot - 左上
@@ -362,8 +362,8 @@ namespace serial_scope_wpf.Controls
                 Panel.SetZIndex(ordered[1], 1);
             }
 
-            // 右半部分：SendReplay占满右边 (1/3宽度)
-            double rightWidth = containerW * (1.0 / 3.0);
+            // 右半部分：SendReplay占满右边 (5.0/10宽度)
+            double rightWidth = containerW * (5.0 / 10.0);
             if (ordered.Count > 2)
             {
                 ordered[2].Width = rightWidth;

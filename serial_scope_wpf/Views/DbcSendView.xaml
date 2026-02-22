@@ -11,7 +11,7 @@
         </Grid.RowDefinitions>
         <Grid Grid.Row="1">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="300" />
+                <ColumnDefinition Width="225" />
                 <ColumnDefinition />
             </Grid.ColumnDefinitions>
 
@@ -45,11 +45,23 @@
                         <Button Content="删除" Command="{Binding RemoveSelectedFrameCommand}" />
                         <Button Content="清空" Command="{Binding ClearAllFramesCommand}" />
                         <Button Content="上移" Command="{Binding MoveUpCommand}" />
-                        <Button Content="下移" Command="{Binding MoveDownCommand}" />
-                        <Button Content="循环发送" Margin="6,0,0,0" Command="{Binding SendListLoopCommand}" />
+                        <Button Content="下移" Command="{Binding MoveDownCommand}" />                       
                         <TextBlock Text="循环次数" VerticalAlignment="Center" Margin="6,0,4,0" />
                         <TextBox Width="60" Text="{Binding LoopCount}" />
-                        <Button Content="停止" Command="{Binding StopListLoopCommand}" />
+                        <ToggleButton Width="50"
+                                      IsChecked="{Binding IsListLoopSending, Mode=OneWay}"
+                                      Command="{Binding ToggleListLoopCommand}">
+                            <ToggleButton.Style>
+                                <Style TargetType="ToggleButton">
+                                    <Setter Property="Content" Value="发送" />
+                                    <Style.Triggers>
+                                        <Trigger Property="IsChecked" Value="True">
+                                            <Setter Property="Content" Value="停止" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ToggleButton.Style>
+                        </ToggleButton>
                     </StackPanel>
                 </Border>
 

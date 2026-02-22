@@ -26,6 +26,7 @@ namespace serial_scope_wpf.ViewModels
         // 循环发送相关
         private CancellationTokenSource? _listLoopCts;
         private int _loopCount = 1;
+        private bool _isListLoopSending;
 
         // ── 服务 ──
         private readonly ISignalEncoder _signalEncoder;
@@ -72,12 +73,18 @@ namespace serial_scope_wpf.ViewModels
             set => SetProperty(ref _loopCount, value);
         }
 
+        /// <summary>列表循环是否正在发送</summary>
+        public bool IsListLoopSending
+        {
+            get => _isListLoopSending;
+            private set => SetProperty(ref _isListLoopSending, value);
+        }
+
         // ── 命令 ──
         public RelayCommand SendOnceCommand { get; }
         public RelayCommand StartCyclicCommand { get; }
         public RelayCommand StopCyclicCommand { get; }
-        public AsyncRelayCommand SendListLoopCommand { get; }
-        public RelayCommand StopListLoopCommand { get; }
+        public AsyncRelayCommand ToggleListLoopCommand { get; }
         public RelayCommand AddSendFrameCommand { get; }
         public RelayCommand RemoveSelectedFrameCommand { get; }
         public RelayCommand ClearAllFramesCommand { get; }
@@ -96,8 +103,7 @@ namespace serial_scope_wpf.ViewModels
             SendOnceCommand = new RelayCommand(_ => SendOnce());
             StartCyclicCommand = new RelayCommand(_ => StartCyclic());
             StopCyclicCommand = new RelayCommand(_ => StopCyclic());
-            SendListLoopCommand = new AsyncRelayCommand(async _ => await SendListLoopAsync());
-            StopListLoopCommand = new RelayCommand(_ => StopListLoop());
+            ToggleListLoopCommand = new AsyncRelayCommand(async _ => await ToggleListLoopAsync());
             AddSendFrameCommand = new RelayCommand(AddSendFrame);
             RemoveSelectedFrameCommand = new RelayCommand(_ => RemoveSelectedFrame());
             ClearAllFramesCommand = new RelayCommand(_ => ClearAllFrames());
@@ -113,6 +119,19 @@ namespace serial_scope_wpf.ViewModels
 
             // 异步加载已保存的发送列表
             _ = Task.Run(async () => await LoadSavedSendFramesAsync());
+        }
+
+        /// <summary>合并发送/停止为一个切换命令</summary>
+        private async Task ToggleListLoopAsync()
+        {
+            if (IsListLoopSending)
+            {
+                StopListLoop();
+            }
+            else
+            {
+                await SendListLoopAsync();
+            }
         }
 
         private async Task LoadSavedSendFramesAsync()
@@ -1101,16 +1120,12 @@ namespace serial_scope_wpf.ViewModels
 
             try
             {
-                if (LoopCount <= 1)
-                {
-                    // 单次发送
-                    await SendListCoreAsync();
-                }
-                else
+                if (LoopCount>0)
                 {
                     // 循环发送
                     _listLoopCts = new CancellationTokenSource();
                     var token = _listLoopCts.Token;
+                    IsListLoopSending = true;
 
                     AppLogger.Info($"DbcSendViewModel.SendListLoopAsync: Starting loop for {LoopCount} iterations");
 
@@ -1137,6 +1152,10 @@ namespace serial_scope_wpf.ViewModels
             finally
             {
                 _sendLock.Release();
+                if (IsListLoopSending)
+                {
+                    IsListLoopSending = false;
+                }
             }
         }
 
@@ -1147,6 +1166,10 @@ namespace serial_scope_wpf.ViewModels
         {
             AppLogger.Info("DbcSendViewModel.StopListLoop: Stopping list loop");
             _listLoopCts?.Cancel();
+            if (IsListLoopSending)
+            {
+                IsListLoopSending = false;
+            }
         }
 
         /// <summary>
