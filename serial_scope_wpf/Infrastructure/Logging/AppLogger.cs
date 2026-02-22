@@ -57,34 +57,34 @@ namespace serial_scope_wpf.Infrastructure.Logging
 
         private static void UpdateLogFilePath()
         {
-            var fileName = $"app_{DateTime.Now:yyyyMMdd}.log";
+            var fileName = $"app_{DateTime.Now:yyyyMMdd_HHmmss}.log";
             _logFilePath = Path.Combine(_logDirectory, fileName);
         }
 
         private static void RotateIfNeeded()
         {
-            UpdateLogFilePath();
-            if (!File.Exists(_logFilePath))
-            {
-                return;
-            }
+            // UpdateLogFilePath();
+            // if (!File.Exists(_logFilePath))
+            // {
+            //     return;
+            // }
 
-            var info = new FileInfo(_logFilePath);
-            if (info.Length < _maxFileSizeMb * 1024L * 1024L)
-            {
-                return;
-            }
+            // var info = new FileInfo(_logFilePath);
+            // if (info.Length < _maxFileSizeMb * 1024L * 1024L)
+            // {
+            //     return;
+            // }
 
-            var index = 1;
-            string rotated;
-            do
-            {
-                rotated = Path.Combine(_logDirectory, $"app_{DateTime.Now:yyyyMMdd}_{index}.log");
-                index++;
-            }
-            while (File.Exists(rotated));
+            // var index = 1;
+            // string rotated;
+            // do
+            // {
+            //     rotated = Path.Combine(_logDirectory, $"app_{DateTime.Now:yyyyMMdd_HHmmss}.log");
+            //     index++;
+            // }
+            // while (File.Exists(rotated));
 
-            File.Move(_logFilePath, rotated);
+            // File.Move(_logFilePath, rotated);
         }
     }
 }

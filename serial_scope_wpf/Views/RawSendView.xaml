@@ -4,13 +4,12 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:models="clr-namespace:serial_scope_wpf.Models"
-             MinHeight="600"
+             MinHeight="300"
              mc:Ignorable="d">
     <Grid Margin="6">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="2*" />
-            <RowDefinition Height="3*" />
+            <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
         <!-- ═══ 数据发送配置 ═══ -->
@@ -94,30 +93,6 @@
             </DataGrid>
         </Border>
 
-        <!-- ═══ 数据显示区域 ═══ -->
-        <Border Grid.Row="2" Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="8" Margin="0,0,0,6" MinHeight="200">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-
-                <!-- 显示模式选择 -->
-                <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                    <TextBlock Text="显示模式:" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <RadioButton Content="ASCII" IsChecked="{Binding IsDisplayAsciiMode, Mode=TwoWay}" VerticalAlignment="Center" Margin="0,0,16,0" GroupName="DisplayFormat" />
-                    <RadioButton Content="HEX" IsChecked="{Binding IsDisplayAsciiMode, Mode=TwoWay, Converter={StaticResource BooleanToInverseConverter}}" VerticalAlignment="Center" GroupName="DisplayFormat" />
-                    <Separator Margin="16,0" />
-                    <Button Content="清空显示" Command="{Binding ClearDisplayCommand}" Width="80" />
-                </StackPanel>
-
-                <!-- 数据显示区域 -->
-                <TextBox Grid.Row="1" Text="{Binding DisplayData, Mode=OneWay}" 
-                         FontFamily="Consolas" FontSize="11" 
-                         IsReadOnly="True" VerticalScrollBarVisibility="Auto" 
-                         HorizontalScrollBarVisibility="Auto" 
-                         AcceptsReturn="True" TextWrapping="Wrap" />
-            </Grid>
-        </Border>
+        <!-- ═══ 数据显示区域已移除（RawSend DisplayData 不再使用） ═══ -->
     </Grid>
 </UserControl>

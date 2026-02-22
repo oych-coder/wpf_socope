@@ -24,11 +24,11 @@ namespace serial_scope_wpf.ViewModels
     /// </summary>
     public sealed class TraceViewModel : ObservableObject, IClearable, ITimeDisplayProvider
     {
-        private const int MaxTraceEntries = 100_000;
-        private const int TraceTrimBatch = 1_000;
+    private const int MaxTraceEntries = 5_000;
+    private const int TraceTrimBatch = 200;
         private const int MaxEntryPoolSize = 5_000;
 
-        private bool _isAutoScroll = true;
+    private bool _isAutoScroll = true;
         private bool _isPaused;
         private TimeFormat _timeDisplayFormat = TimeFormat.Relative;
         private readonly DispatcherTimer _highlightFadeTimer;
@@ -38,9 +38,13 @@ namespace serial_scope_wpf.ViewModels
     private readonly Stack<TraceEntryViewModel> _entryPool = new Stack<TraceEntryViewModel>();
     private readonly object _entryPoolLock = new object();
 
-        // ── 智能滚动状态 ──
-        private bool _userHasScrolled = false;  // 用户是否手动滚动过
-        private bool _isNearBottom = true;      // 当前是否在底部附近
+    // ── 智能滚动状态 ──
+    private bool _userHasScrolled = false;  // 用户是否手动滚动过
+    private bool _isNearBottom = true;      // 当前是否在底部附近
+    private DateTime _lastAutoScrollTime = DateTime.MinValue;
+    private int _pendingAutoScrollCount = 0;
+    private const int AutoScrollMinIntervalMs = 100;
+    private const int AutoScrollMinBatch = 20;
 
         public ObservableCollection<TraceEntryViewModel> TraceEntries { get; }
 
@@ -119,8 +123,9 @@ namespace serial_scope_wpf.ViewModels
             {
                 Interval = TimeSpan.FromMilliseconds(100)
             };
-            _highlightFadeTimer.Tick += OnHighlightFadeTimerTick;
-            _highlightFadeTimer.Start();
+            // 临时关闭高亮褪色计时器，排查Trace刷新停顿问题
+            // _highlightFadeTimer.Tick += OnHighlightFadeTimerTick;
+            // _highlightFadeTimer.Start();
         }
 
         /// <summary>
@@ -165,18 +170,7 @@ namespace serial_scope_wpf.ViewModels
         {
             if (IsPaused) return;
 
-            // 处理高亮效果
-            if (entry.RawData != null && !string.IsNullOrEmpty(entry.FrameId))
-            {
-                // 检查是否有同帧ID的历史数据
-                if (_lastFrameData.TryGetValue(entry.FrameId, out byte[]? lastData))
-                {
-                    entry.UpdateHighlight(entry.RawData);
-                }
-
-                // 更新历史数据
-                _lastFrameData[entry.FrameId] = (byte[])entry.RawData.Clone();
-            }
+            // 临时关闭高亮逻辑，降低UI刷新开销
 
             // 设置时间显示格式
             entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
@@ -189,7 +183,7 @@ namespace serial_scope_wpf.ViewModels
             // 智能自动滚动：只有在自动滚动启用且用户没有手动滚动过的情况下才滚动
             if (IsAutoScroll && !UserHasScrolled)
             {
-                ScrollToEndAction?.Invoke();
+                TryAutoScroll(1);
             }
         }
 
@@ -200,15 +194,7 @@ namespace serial_scope_wpf.ViewModels
 
             foreach (var entry in entries)
             {
-                if (entry.RawData != null && !string.IsNullOrEmpty(entry.FrameId))
-                {
-                    if (_lastFrameData.TryGetValue(entry.FrameId, out byte[]? lastData))
-                    {
-                        entry.UpdateHighlight(entry.RawData);
-                    }
-
-                    _lastFrameData[entry.FrameId] = (byte[])entry.RawData.Clone();
-                }
+                // 临时关闭高亮逻辑，降低UI刷新开销
 
                 entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
                 TraceEntries.Add(entry);
@@ -218,7 +204,29 @@ namespace serial_scope_wpf.ViewModels
 
             if (IsAutoScroll && !UserHasScrolled)
             {
-                ScrollToEndAction?.Invoke();
+                TryAutoScroll(entries.Count);
+            }
+        }
+
+        /// <summary>
+        /// 自动滚动节流：按时间间隔或累计条数触发滚动，降低ScrollIntoView频率
+        /// </summary>
+        private void TryAutoScroll(int addedCount)
+        {
+            if (ScrollToEndAction == null)
+            {
+                return;
+            }
+
+            _pendingAutoScrollCount += addedCount;
+            var now = DateTime.UtcNow;
+            var elapsedMs = (now - _lastAutoScrollTime).TotalMilliseconds;
+
+            if (_pendingAutoScrollCount >= AutoScrollMinBatch || elapsedMs >= AutoScrollMinIntervalMs)
+            {
+                _pendingAutoScrollCount = 0;
+                _lastAutoScrollTime = now;
+                ScrollToEndAction.Invoke();
             }
         }
 
@@ -274,6 +282,8 @@ namespace serial_scope_wpf.ViewModels
             // 重置用户滚动状态，恢复自动滚动
             UserHasScrolled = false;
             IsNearBottom = true;
+            _pendingAutoScrollCount = 0;
+            _lastAutoScrollTime = DateTime.UtcNow;
         }
 
         /// <summary>更新基准时间（用于回放模式）</summary>

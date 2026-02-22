@@ -1,5 +1,7 @@
 using System;
 using System.Collections.ObjectModel;
+using System.Collections.Generic;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -130,12 +132,18 @@ namespace serial_scope_wpf.ViewModels
         // ── 布局模式 ──
         private string _layoutMode = "DataControl";
 
-        // ── 配置文件路径 ──
-        private string _configFilePath = "未选择配置文件";
+    // ── 配置文件路径 ──
+    private string _configFilePath = "未选择配置文件";
+
+    /// <summary>Trace 刷新批量上限（每个Tick最多处理多少条）</summary>
+    private const int TraceFlushBatchLimit = 200;
 
     // ── 串口刷新定时器 ──
     private readonly DispatcherTimer _portRefreshTimer;
     private readonly DateTime _baseTime; // 系统时间基准时间
+    private readonly DispatcherTimer _traceFlushTimer;
+    private readonly DispatcherTimer _rxIndicatorTimer;
+    private DateTime _lastRxIndicatorUpdate = DateTime.MinValue;
 
         // ── 服务 ──
         private readonly ISerialService _serialService;
@@ -143,7 +151,9 @@ namespace serial_scope_wpf.ViewModels
         private readonly SignalMappingService _mappingService;
         private readonly ExternalFileManager _externalFileManager;
         private readonly IDbcSender _dbcSender;
-        private readonly ILogFileService _logFileService;
+    private readonly ILogFileService _logFileService;
+    private readonly ConcurrentQueue<TraceEntry> _traceEntryQueue = new();
+    private bool _useRawSerialTrace = false;
     private readonly ISendListConfigService _sendListConfigService;
     // 串口协议帧日志文件路径（仅记录满足协议帧格式的数据）
     private string _serialFrameLogFilePath;
@@ -303,6 +313,25 @@ namespace serial_scope_wpf.ViewModels
             };
             _portRefreshTimer.Tick += (s, e) => RefreshAvailablePorts();
             _portRefreshTimer.Start();
+
+            // Trace 微批量刷新定时器（10ms），仅用于 Trace 刷新
+            _traceFlushTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(10)
+            };
+            _traceFlushTimer.Tick += (s, e) => FlushTraceQueue();
+            _traceFlushTimer.Start();
+
+            // Rx 指示灯节流定时器（避免高频闪烁导致UI卡顿）
+            _rxIndicatorTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(100)
+            };
+            _rxIndicatorTimer.Tick += (s, e) =>
+            {
+                RxIndicator = Brushes.Gray;
+                _rxIndicatorTimer.Stop();
+            };
         }
 
 
@@ -652,6 +681,11 @@ namespace serial_scope_wpf.ViewModels
         {
             try
             {
+                if (_useRawSerialTrace)
+                {
+                    // 使用原始串口日志输出，跳过解析Trace
+                    return;
+                }
                 // 如果全局暂停，则丢弃数据，不更新UI
                 if (IsPausedAll)
                 {
@@ -672,7 +706,23 @@ namespace serial_scope_wpf.ViewModels
                     frame.Timestamp,
                     SerialFrameLogMaxBytes);
 
-                AppLogger.Info($"MainViewModel.OnDataReceived: Processing {frame.RawData.Length} bytes: {BitConverter.ToString(frame.RawData)}");
+                // 高频接收时避免日志IO阻塞（如需排查可临时开启）
+                // AppLogger.Info($"MainViewModel.OnDataReceived: Processing {frame.RawData.Length} bytes: {BitConverter.ToString(frame.RawData)}");
+
+                // 创建Trace条目并入队（由10ms定时器批量刷新到UI）
+                var traceEntry = new TraceEntry
+                {
+                    RealTimeStamp = DateTime.Now.ToString("HH:mm:ss:fff"),
+                    TimeStamp = $"{(DateTime.Now - _baseTime).TotalSeconds:F3}",
+                    FrameId = $"0x{frame.Cmd:X2}",
+                    FrameName = GetFrameNameById(frame.Cmd), // 使用DBC消息名称
+                    Direction = "Rx",
+                    Length = frame.Length.ToString(),
+                    Data = BitConverter.ToString(frame.Data).Replace("-", " "),
+                    CheckStatus = "OK",
+                    RawData = frame.Data
+                };
+                _traceEntryQueue.Enqueue(traceEntry);
 
                 var dispatcher = System.Windows.Application.Current?.Dispatcher;
                 if (dispatcher != null)
@@ -680,84 +730,49 @@ namespace serial_scope_wpf.ViewModels
                     // 合并UI更新为单次Dispatcher调用，减少跨线程切换
                     dispatcher.BeginInvoke(() =>
                     {
-                        // 接收指示器闪烁
-                        RxIndicator = Brushes.Green;
-                        Task.Delay(100).ContinueWith(_ =>
+                        // 接收指示器节流闪烁（避免高频更新导致UI卡顿）
+                        if ((DateTime.UtcNow - _lastRxIndicatorUpdate).TotalMilliseconds >= 200)
                         {
-                            dispatcher.BeginInvoke(() => RxIndicator = Brushes.Gray);
-                        });
+                            _lastRxIndicatorUpdate = DateTime.UtcNow;
+                            RxIndicator = Brushes.Green;
+                            _rxIndicatorTimer.Stop();
+                            _rxIndicatorTimer.Start();
+                        }
 
                         RxCount += frame.RawData.Length;
 
-                        // 更新RawSend显示区域（显示所有接收到的数据）
-                        AppLogger.Info($"MainViewModel.OnDataReceived: SendReplayViewModel.RawSendViewModel is null: {SendReplayViewModel.RawSendViewModel == null}");
-                        if (SendReplayViewModel.RawSendViewModel != null)
-                        {
-                            AppLogger.Info($"MainViewModel.OnDataReceived: Calling SendReplayViewModel.RawSendViewModel.AddReceivedData");
-                            SendReplayViewModel.RawSendViewModel.AddReceivedData(frame.RawData);
-                            AppLogger.Info($"MainViewModel.OnDataReceived: SendReplayViewModel.RawSendViewModel.AddReceivedData completed");
-                        }
-                        else
-                        {
-                            AppLogger.Error($"MainViewModel.OnDataReceived: SendReplayViewModel.RawSendViewModel is null!");
-                        }
+                        // 临时禁用RawSend显示更新，排查Trace更新卡顿
+                        // SendReplayViewModel.RawSendViewModel?.AddReceivedData(frame.RawData);
 
-                        // 更新Plot时间为当前相对时间（同时提供绝对基准以显示真实时间刻度）
+                        // 恢复 Plot 更新（相对时间 + 信号解码）
                         if (!PlotViewModel.AbsoluteTimeBase.HasValue)
                         {
                             PlotViewModel.AbsoluteTimeBase = _baseTime;
                         }
                         PlotViewModel.CurrentTime = (DateTime.Now - _baseTime).TotalSeconds;
-
-                        // 创建Trace条目
-                        var traceEntry = new TraceEntry
-                        {
-                            RealTimeStamp = DateTime.Now.ToString("HH:mm:ss:fff"),
-                            TimeStamp = $"{(DateTime.Now - _baseTime).TotalSeconds:F3}",
-                            FrameId = $"0x{frame.Cmd:X2}",
-                            FrameName = GetFrameNameById(frame.Cmd), // 使用DBC消息名称
-                            Direction = "Rx",
-                            Length = frame.Length.ToString(),
-                            Data = BitConverter.ToString(frame.Data).Replace("-", " "),
-                            CheckStatus = "OK",
-                            RawData = frame.Data
-                        };
-
-                        var traceEntryVm = TraceViewModel.CreateTraceEntryViewModel(traceEntry);
-                        TraceViewModel.AddTraceEntry(traceEntryVm);
-
-                        // 解码信号并更新Plot
                         DecodeAndUpdateSignals(frame);
                     });
                 }
                 else
                 {
                     // 无Dispatcher时直接更新（用于非UI线程场景）
-                    RxIndicator = Brushes.Green;
+                    if ((DateTime.UtcNow - _lastRxIndicatorUpdate).TotalMilliseconds >= 200)
+                    {
+                        _lastRxIndicatorUpdate = DateTime.UtcNow;
+                        RxIndicator = Brushes.Green;
+                        _rxIndicatorTimer.Stop();
+                        _rxIndicatorTimer.Start();
+                    }
                     RxCount += frame.RawData.Length;
-                    SendReplayViewModel.RawSendViewModel?.AddReceivedData(frame.RawData);
+                    // 临时禁用RawSend显示更新，排查Trace更新卡顿
+                    // SendReplayViewModel.RawSendViewModel?.AddReceivedData(frame.RawData);
 
+                    // 恢复 Plot 更新（相对时间 + 信号解码）
                     if (!PlotViewModel.AbsoluteTimeBase.HasValue)
                     {
                         PlotViewModel.AbsoluteTimeBase = _baseTime;
                     }
                     PlotViewModel.CurrentTime = (DateTime.Now - _baseTime).TotalSeconds;
-
-                    var traceEntry = new TraceEntry
-                    {
-                        RealTimeStamp = DateTime.Now.ToString("HH:mm:ss:fff"),
-                        TimeStamp = $"{(DateTime.Now - _baseTime).TotalSeconds:F3}",
-                        FrameId = $"0x{frame.Cmd:X2}",
-                        FrameName = GetFrameNameById(frame.Cmd),
-                        Direction = "Rx",
-                        Length = frame.Length.ToString(),
-                        Data = BitConverter.ToString(frame.Data).Replace("-", " "),
-                        CheckStatus = "OK",
-                        RawData = frame.Data
-                    };
-
-                    var traceEntryVm = TraceViewModel.CreateTraceEntryViewModel(traceEntry);
-                    TraceViewModel.AddTraceEntry(traceEntryVm);
                     DecodeAndUpdateSignals(frame);
                 }
             }
@@ -792,10 +807,39 @@ namespace serial_scope_wpf.ViewModels
 
                 TxCount += frame.RawData.Length;
 
-                // 更新RawSend显示区域（显示所有发送的数据）
-                AppLogger.Info($"MainViewModel.OnDataSent: Calling SendReplayViewModel.RawSendViewModel.AddSentData");
-                SendReplayViewModel.RawSendViewModel?.AddSentData(frame.RawData);
+                // 临时禁用RawSend显示更新，排查Trace更新卡顿
+                // SendReplayViewModel.RawSendViewModel?.AddSentData(frame.RawData);
             });
+        }
+
+        /// <summary>
+        /// Trace 队列批量刷新（由 DispatcherTimer 每10ms 调用）
+        /// </summary>
+        private void FlushTraceQueue()
+        {
+            if (_traceEntryQueue.IsEmpty)
+            {
+                return;
+            }
+
+            if (TraceViewModel == null)
+            {
+                return;
+            }
+
+            var batch = new List<TraceEntryViewModel>(TraceFlushBatchLimit);
+            int count = 0;
+            while (count < TraceFlushBatchLimit && _traceEntryQueue.TryDequeue(out var entry))
+            {
+                var vm = TraceViewModel.CreateTraceEntryViewModel(entry);
+                batch.Add(vm);
+                count++;
+            }
+
+            if (batch.Count > 0)
+            {
+                TraceViewModel.AddTraceEntries(batch);
+            }
         }
 
 

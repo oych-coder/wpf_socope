@@ -19,8 +19,6 @@ namespace serial_scope_wpf.ViewModels
     /// </summary>
     public sealed class RawSendViewModel : ObservableObject
     {
-        /// <summary>最大显示长度</summary>
-        private const int MaxDisplayLength = 10000;
 
         private readonly ISerialService _serialService;
     private readonly ISendListConfigService _sendListConfigService;
@@ -124,29 +122,6 @@ namespace serial_scope_wpf.ViewModels
             }
         }
 
-        // 显示控制
-        private bool _isDisplayAsciiMode = true;
-        private string _displayData = string.Empty;
-
-        /// <summary>显示模式是否为ASCII</summary>
-        public bool IsDisplayAsciiMode
-        {
-            get => _isDisplayAsciiMode;
-            set
-            {
-                if (SetProperty(ref _isDisplayAsciiMode, value))
-                {
-                    UpdateDisplayData();
-                }
-            }
-        }
-
-        /// <summary>显示的数据内容</summary>
-        public string DisplayData
-        {
-            get => _displayData;
-            set => SetProperty(ref _displayData, value);
-        }
 
         // ── 命令 ──
         public RelayCommand AddToListCommand { get; }
@@ -156,7 +131,6 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand MoveDownCommand { get; }
         public RelayCommand DeleteSelectedCommand { get; }
         public RelayCommand ClearListCommand { get; }
-        public RelayCommand ClearDisplayCommand { get; }
         public AsyncRelayCommand SendSingleItemCommand { get; }
 
         public RawSendViewModel(ISerialService serialService, ISendListConfigService sendListConfigService)
@@ -171,7 +145,6 @@ namespace serial_scope_wpf.ViewModels
             MoveDownCommand = new RelayCommand(_ => MoveDown());
             DeleteSelectedCommand = new RelayCommand(_ => DeleteSelected());
             ClearListCommand = new RelayCommand(_ => ClearList());
-            ClearDisplayCommand = new RelayCommand(_ => ClearDisplay());
             SendSingleItemCommand = new AsyncRelayCommand(async param => await SendSingleItemAsync(param as SendItem));
 
             // 监听发送列表变化
@@ -701,99 +674,6 @@ namespace serial_scope_wpf.ViewModels
         private void OnSendTimerTick(object? sender, EventArgs e)
         {
             // TODO: 实现定时发送逻辑
-        }
-
-        /// <summary>清空显示</summary>
-        private void ClearDisplay()
-        {
-            DisplayData = string.Empty;
-        }
-
-        /// <summary>更新显示数据</summary>
-        private void UpdateDisplayData()
-        {
-            // TODO: 根据当前显示模式重新格式化已有的数据
-            // 这里可以实现显示模式的切换逻辑
-        }
-
-        /// <summary>添加接收数据到显示</summary>
-        public void AddReceivedData(byte[] data)
-        {
-            // 注意：此方法已在UI线程调用，无需Dispatcher.Invoke
-            AppLogger.Info($"RawSendViewModel.AddReceivedData: Received {data.Length} bytes: {BitConverter.ToString(data)}");
-
-            string formattedData;
-            if (IsDisplayAsciiMode)
-            {
-                formattedData = System.Text.Encoding.ASCII.GetString(data);
-                // 过滤不可见字符
-                formattedData = new string(formattedData.Where(c => c >= 32 || c == 10 || c == 13).ToArray());
-                AppLogger.Info($"RawSendViewModel.AddReceivedData: ASCII formatted: '{formattedData}'");
-            }
-            else
-            {
-                formattedData = BitConverter.ToString(data).Replace("-", " ");
-                AppLogger.Info($"RawSendViewModel.AddReceivedData: HEX formatted: {formattedData}");
-            }
-
-            // 添加时间戳和方向标识
-            string timestamp = DateTime.Now.ToString("[HH:mm:ss.fff] ");
-            string direction = "[Rx] ";
-            string newData = timestamp + direction + formattedData + Environment.NewLine;
-
-            // 限制显示长度
-            DisplayData += newData;
-            if (DisplayData.Length > MaxDisplayLength)
-            {
-                int startIndex = DisplayData.Length - MaxDisplayLength;
-                int newlineIndex = DisplayData.IndexOf('\n', startIndex);
-                if (newlineIndex > 0)
-                {
-                    DisplayData = DisplayData.Substring(newlineIndex + 1);
-                }
-            }
-
-            AppLogger.Info($"RawSendViewModel.AddReceivedData: DisplayData updated, current length: {DisplayData.Length}");
-        }
-
-        /// <summary>添加发送数据到显示</summary>
-        public void AddSentData(byte[] data)
-        {
-            // 注意：此方法已在UI线程调用，无需Dispatcher.Invoke
-            AppLogger.Info($"RawSendViewModel.AddSentData: Sent {data.Length} bytes: {BitConverter.ToString(data)}");
-
-            string formattedData;
-            if (IsDisplayAsciiMode)
-            {
-                formattedData = System.Text.Encoding.ASCII.GetString(data);
-                // 过滤不可见字符
-                formattedData = new string(formattedData.Where(c => c >= 32 || c == 10 || c == 13).ToArray());
-                AppLogger.Info($"RawSendViewModel.AddSentData: ASCII formatted: '{formattedData}'");
-            }
-            else
-            {
-                formattedData = BitConverter.ToString(data).Replace("-", " ");
-                AppLogger.Info($"RawSendViewModel.AddSentData: HEX formatted: {formattedData}");
-            }
-
-            // 添加时间戳和方向标识
-            string timestamp = DateTime.Now.ToString("[HH:mm:ss.fff] ");
-            string direction = "[Tx] ";
-            string newData = timestamp + direction + formattedData + Environment.NewLine;
-
-            // 限制显示长度
-            DisplayData += newData;
-            if (DisplayData.Length > MaxDisplayLength)
-            {
-                int startIndex = DisplayData.Length - MaxDisplayLength;
-                int newlineIndex = DisplayData.IndexOf('\n', startIndex);
-                if (newlineIndex > 0)
-                {
-                    DisplayData = DisplayData.Substring(newlineIndex + 1);
-                }
-            }
-
-            AppLogger.Info($"RawSendViewModel.AddSentData: DisplayData updated, current length: {DisplayData.Length}");
         }
 
         /// <summary>解析十六进制字符串</summary>
