@@ -84,7 +84,7 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand SendOnceCommand { get; }
         public RelayCommand StartCyclicCommand { get; }
         public RelayCommand StopCyclicCommand { get; }
-        public AsyncRelayCommand ToggleListLoopCommand { get; }
+    public RelayCommand ToggleListLoopCommand { get; }
         public RelayCommand AddSendFrameCommand { get; }
         public RelayCommand RemoveSelectedFrameCommand { get; }
         public RelayCommand ClearAllFramesCommand { get; }
@@ -103,7 +103,7 @@ namespace serial_scope_wpf.ViewModels
             SendOnceCommand = new RelayCommand(_ => SendOnce());
             StartCyclicCommand = new RelayCommand(_ => StartCyclic());
             StopCyclicCommand = new RelayCommand(_ => StopCyclic());
-            ToggleListLoopCommand = new AsyncRelayCommand(async _ => await ToggleListLoopAsync());
+            ToggleListLoopCommand = new RelayCommand(_ => ToggleListLoop());
             AddSendFrameCommand = new RelayCommand(AddSendFrame);
             RemoveSelectedFrameCommand = new RelayCommand(_ => RemoveSelectedFrame());
             ClearAllFramesCommand = new RelayCommand(_ => ClearAllFrames());
@@ -122,16 +122,15 @@ namespace serial_scope_wpf.ViewModels
         }
 
         /// <summary>合并发送/停止为一个切换命令</summary>
-        private async Task ToggleListLoopAsync()
+        private void ToggleListLoop()
         {
             if (IsListLoopSending)
             {
                 StopListLoop();
+                return;
             }
-            else
-            {
-                await SendListLoopAsync();
-            }
+
+            _ = SendListLoopAsync();
         }
 
         private async Task LoadSavedSendFramesAsync()

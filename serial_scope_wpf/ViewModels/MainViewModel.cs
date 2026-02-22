@@ -763,6 +763,19 @@ namespace serial_scope_wpf.ViewModels
         /// </summary>
         private void OnDataSent(object? sender, SerialFrame frame)
         {
+            // 创建Trace条目并入队（由10ms定时器批量刷新到UI）
+            var now = DateTime.Now;
+            var txEntry = new TraceEntry
+            {
+                TimeStamp = $"{(now - _baseTime).TotalSeconds:F3}",
+                FrameId = $"0x{frame.Cmd:X2}",
+                Direction = "Tx",
+                Length = frame.Length.ToString(),
+                Data = BitConverter.ToString(frame.Data ?? Array.Empty<byte>()).Replace("-", " "),
+                RawData = frame.Data ?? Array.Empty<byte>()
+            };
+            _traceEntryQueue.Enqueue(txEntry);
+
             // 记录协议帧到日志文件（后台队列，按时间戳排序写入）
             _logFileService.EnqueueSerialFrameRecord(
                 "TX",
