@@ -152,7 +152,6 @@ namespace serial_scope_wpf.ViewModels
         private readonly IDbcSender _dbcSender;
     private readonly ILogFileService _logFileService;
     private readonly ConcurrentQueue<TraceEntry> _traceEntryQueue = new();
-    private bool _useRawSerialTrace = false;
     private readonly ISendListConfigService _sendListConfigService;
     // 串口协议帧日志文件路径（仅记录满足协议帧格式的数据）
     private string _serialFrameLogFilePath;
@@ -671,11 +670,9 @@ namespace serial_scope_wpf.ViewModels
         {
             try
             {
-                if (_useRawSerialTrace)
-                {
-                    // 使用原始串口日志输出，跳过解析Trace
-                    return;
-                }
+                var now = DateTime.Now;
+                var nowUtc = DateTime.UtcNow;
+
                 // 如果全局暂停，则丢弃数据，不更新UI
                 if (IsPausedAll)
                 {
@@ -685,7 +682,6 @@ namespace serial_scope_wpf.ViewModels
                 // 只有在Serial模式下才处理串口数据
                 if (DataSourceMode != DataSourceMode.Serial)
                 {
-                    AppLogger.Info($"MainViewModel.OnDataReceived: Ignoring serial data because DataSourceMode is {DataSourceMode}");
                     return;
                 }
                 // 记录协议帧到日志文件（后台队列，按时间戳排序写入）
@@ -701,12 +697,12 @@ namespace serial_scope_wpf.ViewModels
                 // 创建Trace条目并入队（由10ms定时器批量刷新到UI）
                 var traceEntry = new TraceEntry
                 {
-                    TimeStamp = $"{(DateTime.Now - _baseTime).TotalSeconds:F3}",
+                    TimeStamp = $"{(now - _baseTime).TotalSeconds:F3}",
                     FrameId = $"0x{frame.Cmd:X2}",
                     Direction = "Rx",
                     Length = frame.Length.ToString(),
-                    Data = BitConverter.ToString(frame.Data).Replace("-", " "),
-                    RawData = frame.Data
+                    Data = BitConverter.ToString(frame.Data ?? Array.Empty<byte>()).Replace("-", " "),
+                    RawData = frame.Data ?? Array.Empty<byte>()
                 };
                 _traceEntryQueue.Enqueue(traceEntry);
 
@@ -717,9 +713,9 @@ namespace serial_scope_wpf.ViewModels
                     dispatcher.BeginInvoke(() =>
                     {
                         // 接收指示器节流闪烁（避免高频更新导致UI卡顿）
-                        if ((DateTime.UtcNow - _lastRxIndicatorUpdate).TotalMilliseconds >= 200)
+                        if ((nowUtc - _lastRxIndicatorUpdate).TotalMilliseconds >= 200)
                         {
-                            _lastRxIndicatorUpdate = DateTime.UtcNow;
+                            _lastRxIndicatorUpdate = nowUtc;
                             RxIndicator = Brushes.Green;
                             _rxIndicatorTimer.Stop();
                             _rxIndicatorTimer.Start();
@@ -727,38 +723,32 @@ namespace serial_scope_wpf.ViewModels
 
                         RxCount += frame.RawData.Length;
 
-                        // 临时禁用RawSend显示更新，排查Trace更新卡顿
-                        // SendReplayViewModel.RawSendViewModel?.AddReceivedData(frame.RawData);
-
                         // 恢复 Plot 更新（相对时间 + 信号解码）
                         if (!PlotViewModel.AbsoluteTimeBase.HasValue)
                         {
                             PlotViewModel.AbsoluteTimeBase = _baseTime;
                         }
-                        PlotViewModel.CurrentTime = (DateTime.Now - _baseTime).TotalSeconds;
+                        PlotViewModel.CurrentTime = (now - _baseTime).TotalSeconds;
                         DecodeAndUpdateSignals(frame);
                     });
                 }
                 else
                 {
                     // 无Dispatcher时直接更新（用于非UI线程场景）
-                    if ((DateTime.UtcNow - _lastRxIndicatorUpdate).TotalMilliseconds >= 200)
+                    if ((nowUtc - _lastRxIndicatorUpdate).TotalMilliseconds >= 200)
                     {
-                        _lastRxIndicatorUpdate = DateTime.UtcNow;
+                        _lastRxIndicatorUpdate = nowUtc;
                         RxIndicator = Brushes.Green;
                         _rxIndicatorTimer.Stop();
                         _rxIndicatorTimer.Start();
                     }
                     RxCount += frame.RawData.Length;
-                    // 临时禁用RawSend显示更新，排查Trace更新卡顿
-                    // SendReplayViewModel.RawSendViewModel?.AddReceivedData(frame.RawData);
-
                     // 恢复 Plot 更新（相对时间 + 信号解码）
                     if (!PlotViewModel.AbsoluteTimeBase.HasValue)
                     {
                         PlotViewModel.AbsoluteTimeBase = _baseTime;
                     }
-                    PlotViewModel.CurrentTime = (DateTime.Now - _baseTime).TotalSeconds;
+                    PlotViewModel.CurrentTime = (now - _baseTime).TotalSeconds;
                     DecodeAndUpdateSignals(frame);
                 }
             }
@@ -792,9 +782,6 @@ namespace serial_scope_wpf.ViewModels
                 });
 
                 TxCount += frame.RawData.Length;
-
-                // 临时禁用RawSend显示更新，排查Trace更新卡顿
-                // SendReplayViewModel.RawSendViewModel?.AddSentData(frame.RawData);
             });
         }
 
@@ -835,11 +822,6 @@ namespace serial_scope_wpf.ViewModels
         /// </summary>
         private void DecodeAndUpdateSignals(SerialFrame frame)
         {
-            // 添加帧数据调试信息
-            var hexData = BitConverter.ToString(frame.Data).Replace("-", " ");
-            DebugLog.WriteLine( 
-                $"[MainViewModel] Processing frame CMD 0x{frame.Cmd:X2}, Data: {hexData}\n");
-
             var fields = _mappingService.GetFieldsForCmd(frame.Cmd);
             foreach (var field in fields)
             {
@@ -849,10 +831,6 @@ namespace serial_scope_wpf.ViewModels
                     var decodedValue = SignalMappingService.DecodeField(frame.Data, field);
                     signal.Value = decodedValue ?? "decode error";
                     signal.Unit = field.Unit;
-                    
-                    // 添加调试信息
-                    DebugLog.WriteLine( 
-                        $"[MainViewModel] Updated signal '{field.Signal}' at offset {field.Offset}, bit {field.Bit}, value: {decodedValue ?? "null"}, frame.Data.Length: {frame.Data.Length}\n");
                 }
             }
         }
