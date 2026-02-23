@@ -50,6 +50,22 @@ namespace serial_scope_wpf.ViewModels
         private Brush _txIndicator = Brushes.Gray;
         private Brush _rxIndicator = Brushes.Gray;
         private string _statusMessage = "就绪";
+    private string _appVersion = string.Empty;
+    private string _appCopyright = string.Empty;
+
+        /// <summary>应用版本（从程序集或csproj读取）</summary>
+        public string AppVersion
+        {
+            get => _appVersion;
+            set => SetProperty(ref _appVersion, value);
+        }
+
+        /// <summary>版权信息（从程序集或csproj读取）</summary>
+        public string AppCopyright
+        {
+            get => _appCopyright;
+            set => SetProperty(ref _appCopyright, value);
+        }
 
 
         // ── 数据源模式 ──
@@ -220,6 +236,18 @@ namespace serial_scope_wpf.ViewModels
 
             // 加载应用配置
             LoadAppSettings();
+
+            // 读取程序集信息（版本与版权）
+            try
+            {
+                var asm = System.Reflection.Assembly.GetEntryAssembly() ?? System.Reflection.Assembly.GetExecutingAssembly();
+                var fileVer = asm.GetCustomAttributes(false).OfType<System.Reflection.AssemblyFileVersionAttribute>().FirstOrDefault()?.Version;
+                var ver = fileVer ?? asm.GetName().Version?.ToString() ?? "1.0.0";
+                AppVersion = $"v{ver}";
+                var cr = asm.GetCustomAttributes(false).OfType<System.Reflection.AssemblyCopyrightAttribute>().FirstOrDefault()?.Copyright;
+                AppCopyright = cr ?? string.Empty;
+            }
+            catch { }
 
             EnsureConfigFilePath();
 

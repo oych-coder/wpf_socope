@@ -110,6 +110,15 @@
                 </TextBlock>
             </StatusBarItem>
             <Separator />
+            <StatusBarItem>
+                <TextBlock FontSize="11">
+                    <Run Text="版本: " />
+                    <Run Text="{Binding AppVersion}" FontWeight="Bold" />
+                    <Run Text="  " />
+                    <Run Text="{Binding AppCopyright}" />
+                </TextBlock>
+            </StatusBarItem>
+            <Separator />
             <StatusBarItem HorizontalAlignment="Right">
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="{Binding StatusMessage}" FontSize="11" Margin="0,0,12,0" Foreground="Blue" />
