@@ -97,9 +97,15 @@
                 <!-- 左侧：进度条 + 时间 -->
                 <StackPanel>
                     <!-- 自定义进度条：已播放部分蓝色，未播放部分灰色 -->
-                    <Border Height="20" Background="#E1E5E9" CornerRadius="2" Margin="0,0,0,4">
-                        <Border Height="20" Background="#0078D4" CornerRadius="2" HorizontalAlignment="Left"
-                                Width="{Binding Progress, Converter={StaticResource PercentageConverter}, ConverterParameter=200}" />
+                    <Border x:Name="ProgressBackground" Height="20" Background="#E1E5E9" CornerRadius="2" Margin="0,0,0,4">
+                        <Border Height="20" Background="#0078D4" CornerRadius="2" HorizontalAlignment="Left">
+                            <Border.Width>
+                                <MultiBinding Converter="{StaticResource ProgressWidthConverter}">
+                                    <Binding Path="Progress" />
+                                    <Binding ElementName="ProgressBackground" Path="ActualWidth" />
+                                </MultiBinding>
+                            </Border.Width>
+                        </Border>
                     </Border>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                         <TextBlock Text="{Binding CurrentTime}" FontFamily="Consolas" FontSize="11" />

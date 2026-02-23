@@ -37,8 +37,8 @@ namespace serial_scope_wpf.ViewModels
         private bool _fixedUiFpsEnabled = true;
         private int _fixedUiFps = 60;
         private TimeSpan _fixedUiFrameInterval = TimeSpan.FromMilliseconds(16);
-    // 回放不丢帧模式：提高批处理上限，关闭采样与丢弃
-    private int _maxUiFramesPerBatch = 2000;
+        // 回放不丢帧模式：提高批处理上限，关闭采样与丢弃
+        private int _maxUiFramesPerBatch = 2000;
         private const int UiStrideThreshold1 = int.MaxValue;
         private const int UiStrideThreshold2 = int.MaxValue;
         private const int UiStrideThreshold3 = int.MaxValue;
@@ -177,6 +177,9 @@ namespace serial_scope_wpf.ViewModels
         private ReplayFileViewModel? _currentPlayingFile; // 当前正在播放的文件
         private int _traceEntryCount = 0; // 序号计数器
         private DateTime? _startTime; // 回放开始时间
+        private DateTime? _fileStartTimestamp; // 文件内第一帧时间戳（用于时间进度计算）
+        private TimeSpan _fileTotalDuration = TimeSpan.Zero; // 文件总时长
+        private List<serial_scope_wpf.Services.SerialFrame>? _allFrames; // 完整帧列表（用于精确进度计算）
 
         public ReplayViewModel(ObservableCollection<ReplayFileViewModel> replayFiles, TraceViewModel traceViewModel, PlotViewModel? plotViewModel, serial_scope_wpf.Services.SignalMappingService mappingService)
         {
@@ -343,9 +346,35 @@ namespace serial_scope_wpf.ViewModels
                     {
                         await _replayService.LoadAsync(file.FilePath);
                         DebugLog.WriteLine($"[ReplayViewModel.PlayCommand] File loaded successfully\n");
-
                         // 设置总帧数用于进度计算
                         TotalFrames = _replayService.GetFrameCount();
+
+                        // 解析回放文件以获取总体时长（用于基于时间的进度），优先使用时间进度以解决丢帧/采样导致的进度偏差
+                        try
+                        {
+                            var parser2 = new serial_scope_wpf.Services.SerialLogParser();
+                            _allFrames = parser2.ParseLogFile(file.FilePath);
+                            if (_allFrames != null && _allFrames.Count > 0)
+                            {
+                                _fileStartTimestamp = _allFrames[0].Timestamp;
+                                var lastTs = _allFrames[_allFrames.Count - 1].Timestamp;
+                                _fileTotalDuration = lastTs - _fileStartTimestamp.Value;
+                                TotalTime = _fileTotalDuration.ToString(@"hh\:mm\:ss\.fff");
+                            }
+                            else
+                            {
+                                _fileStartTimestamp = null;
+                                _fileTotalDuration = TimeSpan.Zero;
+                                _allFrames = null;
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            DebugLog.WriteLine($"[ReplayViewModel] Failed to parse file for duration: {ex.Message}");
+                            _fileStartTimestamp = null;
+                            _fileTotalDuration = TimeSpan.Zero;
+                            _allFrames = null;
+                        }
                         DebugLog.WriteLine($"[ReplayViewModel.PlayCommand] TotalFrames: {TotalFrames}, SpeedMultiplier: {SpeedMultiplier}\n");
 
                         _replayService.SetSpeed(SpeedMultiplier);
@@ -436,15 +465,21 @@ namespace serial_scope_wpf.ViewModels
 
             _fixedUiFrameInterval = TimeSpan.FromMilliseconds(1000.0 / _fixedUiFps);
 
-            // 刷新调速 + 回放同步（以 60fps 为 1x 基准）
-            double newSpeed = Math.Round(_fixedUiFps / 60.0, 2);
-            if (newSpeed <= 0)
+            // 刷新调速 + 回放同步（以 60fps 为 1x 基准)
+            // 仅在启用固定UI帧率时，将 UI 帧率映射为回放速度；
+            // 当回放处于“不丢帧模式”或用户已通过配置/档位设置速度（如批量800x）时，
+            // 不应被此方法覆盖。
+            if (FixedUiFpsEnabled)
             {
-                newSpeed = 1.0;
-            }
+                double newSpeed = Math.Round(_fixedUiFps / 60.0, 2);
+                if (newSpeed <= 0)
+                {
+                    newSpeed = 1.0;
+                }
 
-            SpeedMultiplier = newSpeed;
-            _replayService?.SetSpeed(newSpeed);
+                SpeedMultiplier = newSpeed;
+                _replayService?.SetSpeed(newSpeed);
+            }
 
             if (_uiDrainTimer == null)
             {
@@ -883,10 +918,48 @@ namespace serial_scope_wpf.ViewModels
                 {
                     var currentTime = lastFrame.Timestamp - _startTime.Value;
                     CurrentTime = currentTime.ToString(@"hh\:mm\:ss\.fff");
-
-                    if (TotalFrames > 0)
+                    // 优先使用基于日志索引的进度：在预解析的帧列表中查找当前帧时间戳的索引，
+                    // 用索引/总帧数计算进度，这样可以避免 UI 采样/丢帧导致的进度偏差，同时
+                    // 也不会简单把长时间空档算到已播放进度里。
+                    if (_allFrames != null && _allFrames.Count > 0)
                     {
-                        Progress = Math.Min((_traceEntryCount / (double)TotalFrames) * 100, 100);
+                        int idx = FindFrameIndexByTimestamp(lastFrame.Timestamp, _allFrames);
+                        double pct = ((double)(idx + 1) / Math.Max(1, _allFrames.Count)) * 100.0;
+                        pct = Math.Max(0, Math.Min(100, pct));
+
+                        // 如果 CurrentTime 已经接近或等于文件总时长，则强制将进度设为 100%
+                        if (_fileTotalDuration.TotalMilliseconds > 0 && _startTime.HasValue)
+                        {
+                            // reuse existing local 'currentTime' defined above
+                            if (currentTime.TotalMilliseconds >= _fileTotalDuration.TotalMilliseconds - 1)
+                            {
+                                pct = 100.0;
+                            }
+                        }
+
+                        if (IsPlaying)
+                        {
+                            Progress = pct;
+                        }
+                    }
+                    else if (_fileStartTimestamp.HasValue && _fileTotalDuration.TotalMilliseconds > 0)
+                    {
+                        // 退回到时间比例计算（现有实现）
+                        var absoluteElapsed = lastFrame.Timestamp - _fileStartTimestamp.Value;
+                        double pct = (absoluteElapsed.TotalMilliseconds / _fileTotalDuration.TotalMilliseconds) * 100.0;
+                        pct = Math.Max(0, Math.Min(100, pct));
+                        if (IsPlaying)
+                        {
+                            Progress = pct;
+                        }
+                    }
+                    else
+                    {
+                        // 回退到基于帧计数的进度（最保守）
+                        if (TotalFrames > 0 && IsPlaying)
+                        {
+                            Progress = Math.Min((_traceEntryCount / (double)TotalFrames) * 100, 100);
+                        }
                     }
                 }
 
@@ -934,6 +1007,40 @@ namespace serial_scope_wpf.ViewModels
             }
 
             return lookup;
+        }
+
+        /// <summary>
+        /// 在已解析的帧列表中按时间戳查找最靠近且不大于 target 的帧索引（若所有帧时间都大于 target，则返回 0）
+        /// 使用二分查找实现，复杂度 O(logN)
+        /// </summary>
+        private int FindFrameIndexByTimestamp(DateTime target, List<serial_scope_wpf.Services.SerialFrame> list)
+        {
+            int low = 0;
+            int high = list.Count - 1;
+            int result = 0;
+            while (low <= high)
+            {
+                int mid = (low + high) / 2;
+                var t = list[mid].Timestamp;
+                if (t == target)
+                {
+                    // 如果有相同时间戳，向后移动到最后一个相同时间戳的位置，保证进度不回退
+                    int j = mid;
+                    while (j + 1 < list.Count && list[j + 1].Timestamp == target) j++;
+                    return j;
+                }
+                else if (t < target)
+                {
+                    result = mid; // mid 是一个候选（<= target）
+                    low = mid + 1;
+                }
+                else
+                {
+                    high = mid - 1;
+                }
+            }
+
+            return result;
         }
 
         /// <summary>
