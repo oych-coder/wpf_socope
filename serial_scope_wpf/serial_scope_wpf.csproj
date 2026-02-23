@@ -18,6 +18,7 @@
     <PublishWizardCompleted>true</PublishWizardCompleted>
     <ApplicationVersion>1.0.0.0</ApplicationVersion>
     <ApplicationRevision>0</ApplicationRevision>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <ApplicationIcon>Resources\Icons\app.ico</ApplicationIcon>
   </PropertyGroup>
 
