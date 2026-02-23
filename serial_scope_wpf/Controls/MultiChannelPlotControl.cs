@@ -169,7 +169,15 @@ namespace serial_scope_wpf.Controls
         public static readonly DependencyProperty IsListModeProperty =
             DependencyProperty.Register(nameof(IsListMode), typeof(bool),
                 typeof(MultiChannelPlotControl),
-                new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender));
+                new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender,
+                    (d, e) =>
+                    {
+                        if (d is MultiChannelPlotControl c && e.NewValue is bool isListMode && !isListMode)
+                        {
+                            c.ApplyOverlayYRangeFromVisibleData();
+                            c.InvalidateVisual();
+                        }
+                    }));
 
         public static readonly DependencyProperty SignalsProperty =
             DependencyProperty.Register(nameof(Signals), typeof(ObservableCollection<SignalItemViewModel>),
@@ -773,10 +781,17 @@ namespace serial_scope_wpf.Controls
             AutoFitX();
 
             // Y 轴自适应（所有可见通道）
-            foreach (var ch in _channels)
+            if (IsListMode)
             {
-                if (ch.IsVisible)
-                    ch.AutoFitY();
+                foreach (var ch in _channels)
+                {
+                    if (ch.IsVisible)
+                        ch.AutoFitY();
+                }
+            }
+            else
+            {
+                ApplyOverlayYRangeFromVisibleData();
             }
 
             InvalidateVisual();
@@ -854,6 +869,28 @@ namespace serial_scope_wpf.Controls
             }
 
             DebugLog.WriteLine($"[InitChannelsFromSignals] Total channels created: {_channels.Count}\n");
+
+            if (!IsListMode)
+            {
+                ApplyOverlayYRangeFromVisibleData();
+            }
+        }
+
+        private List<PlotChannel> GetVisibleChannels()
+        {
+            var visibleChannels = new List<PlotChannel>();
+            for (int i = 0; i < _channels.Count; i++)
+            {
+                var channel = _channels[i];
+                bool isVisible = true;
+                if (Signals != null && i < Signals.Count)
+                {
+                    isVisible = Signals[i].IsVisible;
+                    channel.Color = ((SolidColorBrush)Signals[i].Color).Color;
+                }
+                if (isVisible) visibleChannels.Add(channel);
+            }
+            return visibleChannels;
         }
 
         // ═══════════════════════════════════════════════════
@@ -872,20 +909,7 @@ namespace serial_scope_wpf.Controls
             dc.DrawRectangle(_bgBrush, null, new Rect(0, 0, w, h));
 
             // 计算可见通道
-            var visibleChannels = new List<PlotChannel>();
-            for (int i = 0; i < _channels.Count; i++)
-            {
-                var channel = _channels[i];
-                // 根据Signals集合中的IsVisible属性决定通道是否可见
-                bool isVisible = true;
-                if (Signals != null && i < Signals.Count)
-                {
-                    isVisible = Signals[i].IsVisible;
-                    // 同步颜色
-                    channel.Color = ((SolidColorBrush)Signals[i].Color).Color;
-                }
-                if (isVisible) visibleChannels.Add(channel);
-            }
+            var visibleChannels = GetVisibleChannels();
             if (visibleChannels.Count == 0) return;
 
             string? selectedName = SelectedSignalName;
@@ -1942,38 +1966,61 @@ namespace serial_scope_wpf.Controls
         private static double Snap(double value) => Math.Round(value) + 0.5;
 
         /// <summary>
-        /// 合并模式：根据当前数据动态计算全局Y轴范围
+        /// 合并模式：使用共享 Y 轴范围绘制
         /// </summary>
         private (double min, double max) GetGlobalDataRange(List<PlotChannel> channels)
         {
-            // 如果存在理论范围，取所有信号的最小/最大值
-            double limitMinAll = double.MaxValue;
-            double limitMaxAll = double.MinValue;
-            bool foundLimit = false;
+            return GetSharedOverlayYRange(channels);
+        }
+
+        private void ApplyOverlayYRangeFromVisibleData()
+        {
+            var visibleChannels = GetVisibleChannels();
+            if (visibleChannels.Count == 0) return;
+
+            if (!TryGetVisibleDataRange(visibleChannels, out var min, out var max))
+            {
+                return;
+            }
+
+            ApplyOverlayYRange(visibleChannels, min, max);
+        }
+
+        private static void ApplyOverlayYRange(List<PlotChannel> channels, double yMin, double yMax)
+        {
+            for (int i = 0; i < channels.Count; i++)
+            {
+                channels[i].YMin = yMin;
+                channels[i].YMax = yMax;
+            }
+        }
+
+        private static (double min, double max) GetSharedOverlayYRange(List<PlotChannel> channels)
+        {
+            double min = double.MaxValue;
+            double max = double.MinValue;
+
             for (int i = 0; i < channels.Count; i++)
             {
                 var channel = channels[i];
-                if (!channel.LimitMin.HasValue || !channel.LimitMax.HasValue) continue;
-
-                double limitMin = channel.LimitMin.Value;
-                double limitMax = channel.LimitMax.Value;
-                if (limitMin > limitMax)
-                {
-                    (limitMin, limitMax) = (limitMax, limitMin);
-                }
-
-                if (limitMin < limitMinAll) limitMinAll = limitMin;
-                if (limitMax > limitMaxAll) limitMaxAll = limitMax;
-                foundLimit = true;
+                if (double.IsNaN(channel.YMin) || double.IsNaN(channel.YMax)) continue;
+                if (channel.YMin < min) min = channel.YMin;
+                if (channel.YMax > max) max = channel.YMax;
             }
 
-            if (foundLimit)
+            if (min == double.MaxValue || max == double.MinValue || max <= min)
             {
-                return (limitMinAll, limitMaxAll);
+                return (-1, 1);
             }
 
-            double globalMin = double.MaxValue;
-            double globalMax = double.MinValue;
+            return (min, max);
+        }
+
+        private static bool TryGetVisibleDataRange(List<PlotChannel> channels, out double min, out double max)
+        {
+            min = double.MaxValue;
+            max = double.MinValue;
+
             for (int i = 0; i < channels.Count; i++)
             {
                 var channel = channels[i];
@@ -1982,21 +2029,56 @@ namespace serial_scope_wpf.Controls
                 for (int j = 0; j < channel.ValueData.Count; j++)
                 {
                     double v = channel.ValueData[j];
-                    if (v < globalMin) globalMin = v;
-                    if (v > globalMax) globalMax = v;
+                    if (v < min) min = v;
+                    if (v > max) max = v;
                 }
             }
 
-            if (globalMin == double.MaxValue || globalMax == double.MinValue)
+            if (min == double.MaxValue || max == double.MinValue)
             {
-                return (-1, 1);
+                return false;
             }
 
-            double range = globalMax - globalMin;
+            double range = max - min;
             if (range <= 0) range = 1;
-            double margin = Math.Max(1.0, range * 0.1);
+            double margin = Math.Max(1.0, range * 0.05);
 
-            return (globalMin - margin, globalMax + margin);
+            min -= margin;
+            max += margin;
+            return true;
+        }
+
+        private static void ClampYRangeToVisibleData(List<PlotChannel> channels, ref double yMin, ref double yMax)
+        {
+            if (!TryGetVisibleDataRange(channels, out var minBound, out var maxBound))
+            {
+                return;
+            }
+
+            double range = yMax - yMin;
+            if (range <= 0) return;
+
+            double boundRange = maxBound - minBound;
+            if (range >= boundRange)
+            {
+                yMin = minBound;
+                yMax = maxBound;
+                return;
+            }
+
+            if (yMin < minBound)
+            {
+                yMax += (minBound - yMin);
+                yMin = minBound;
+            }
+            if (yMax > maxBound)
+            {
+                yMin -= (yMax - maxBound);
+                yMax = maxBound;
+            }
+
+            if (yMin < minBound) yMin = minBound;
+            if (yMax > maxBound) yMax = maxBound;
         }
 
         /// <summary>
@@ -2054,20 +2136,32 @@ namespace serial_scope_wpf.Controls
             {
                 int chIdx = HitTestChannel(pos.Y);
                 if (chIdx < 0 || _cachedVisibleChannels == null) return;
-                if (!IsListMode) return;
-
                 var channel = _cachedVisibleChannels[chIdx];
 
                 double factor = e.Delta > 0 ? 0.85 : 1.0 / 0.85; // 更平滑的步进，可调
 
-                double drawTop    = _cachedPlotTop + chIdx * _cachedTrackHeight + TrackPaddingTop;
-                double drawBottom = drawTop + _cachedTrackHeight - TrackPaddingTop - TrackPaddingBottom;
+                double drawTop = IsListMode
+                    ? _cachedPlotTop + chIdx * _cachedTrackHeight + TrackPaddingTop
+                    : _cachedPlotTop + TrackPaddingTop;
+                double drawBottom = IsListMode
+                    ? drawTop + _cachedTrackHeight - TrackPaddingTop - TrackPaddingBottom
+                    : _cachedPlotBottom - TrackPaddingBottom;
                 double mouseRatio = (pos.Y - drawTop) / (drawBottom - drawTop);
                 mouseRatio = Math.Clamp(mouseRatio, 0.0, 1.0);
 
-                double oldMin   = channel.YMin;
-                double oldMax   = channel.YMax;
+                double oldMin;
+                double oldMax;
+                if (IsListMode)
+                {
+                    oldMin = channel.YMin;
+                    oldMax = channel.YMax;
+                }
+                else
+                {
+                    (oldMin, oldMax) = GetSharedOverlayYRange(_cachedVisibleChannels);
+                }
                 double oldRange = oldMax - oldMin;
+                if (oldRange <= 0) return;
 
                 // 鼠标当前对应的数据值（希望缩放后尽量保持不变）
                 double pivot = oldMax - mouseRatio * oldRange;
@@ -2081,7 +2175,14 @@ namespace serial_scope_wpf.Controls
                 double newMax = pivot + (1.0 - fractionFromBottom) * newRange;
 
                 // 限制范围
-                ClampYRangeToLimits(channel, ref newMin, ref newMax);
+                if (IsListMode)
+                {
+                    ClampYRangeToLimits(channel, ref newMin, ref newMax);
+                }
+                else
+                {
+                    ClampYRangeToVisibleData(_cachedVisibleChannels, ref newMin, ref newMax);
+                }
 
                 // 防止范围过小
                 const double MIN_RANGE = 1e-10;
@@ -2092,13 +2193,26 @@ namespace serial_scope_wpf.Controls
                     newMax = mid + MIN_RANGE / 2.0;
                 }
 
-                channel.YMin = newMin;
-                channel.YMax = newMax;
+                if (IsListMode)
+                {
+                    channel.YMin = newMin;
+                    channel.YMax = newMax;
+                }
+                else
+                {
+                    ApplyOverlayYRange(_cachedVisibleChannels, newMin, newMax);
+                }
 
                 InvalidateVisual();
                 e.Handled = true;
             }
-            // 规则5：其他区域（如 Y 轴区域的数字量通道）不响应滚轮
+            else if (IsInXAxisArea(pos.X, pos.Y) || IsInPlotArea(pos.X, pos.Y))
+            {
+                // X 轴缩放
+                ZoomXAtScreenX(pos.X, e.Delta > 0 ? 0.85 : 1.0 / 0.85);
+                e.Handled = true;
+            }
+            // 其他区域不响应滚轮
         }
 
         /// <summary>以指定屏幕 X 坐标为中心缩放 X 轴</summary>
@@ -2149,14 +2263,20 @@ namespace serial_scope_wpf.Controls
                 // Y 轴区域拖拽：平移该通道 Y 轴
                 int chIdx = HitTestChannel(pos.Y);
                 if (chIdx < 0 || _cachedVisibleChannels == null) return;
-                if (!IsListMode) return; // 合并模式不支持Y轴拖拽
                 var channel = _cachedVisibleChannels[chIdx];
 
                 _dragMode = DragMode.PanY;
                 _dragStart = pos;
-                _dragChannelIndex = chIdx;
-                _dragStartYMin = channel.YMin;
-                _dragStartYMax = channel.YMax;
+                _dragChannelIndex = IsListMode ? chIdx : -1;
+                if (IsListMode)
+                {
+                    _dragStartYMin = channel.YMin;
+                    _dragStartYMax = channel.YMax;
+                }
+                else
+                {
+                    (_dragStartYMin, _dragStartYMax) = GetSharedOverlayYRange(_cachedVisibleChannels);
+                }
                 CaptureMouse();
                 Cursor = Cursors.ScrollNS;
             }
@@ -2301,10 +2421,7 @@ namespace serial_scope_wpf.Controls
             else if (_dragMode == DragMode.PanY)
             {
                 // Y 轴平移：鼠标上拖 = 值增大（范围向上平移）
-                if (_dragChannelIndex < 0 || _cachedVisibleChannels == null) return;
-                if (_dragChannelIndex >= _cachedVisibleChannels.Count) return;
-
-                var channel = _cachedVisibleChannels[_dragChannelIndex];
+                if (_cachedVisibleChannels == null || _cachedVisibleChannels.Count == 0) return;
                 double drawHeight = _cachedTrackHeight - TrackPaddingTop - TrackPaddingBottom;
                 if (drawHeight <= 0) return;
 
@@ -2313,9 +2430,19 @@ namespace serial_scope_wpf.Controls
 
                 double newYMin = _dragStartYMin + valueDelta;
                 double newYMax = _dragStartYMax + valueDelta;
-                ClampYRangeToLimits(channel, ref newYMin, ref newYMax);
-                channel.YMin = newYMin;
-                channel.YMax = newYMax;
+                if (IsListMode)
+                {
+                    if (_dragChannelIndex < 0 || _dragChannelIndex >= _cachedVisibleChannels.Count) return;
+                    var channel = _cachedVisibleChannels[_dragChannelIndex];
+                    ClampYRangeToLimits(channel, ref newYMin, ref newYMax);
+                    channel.YMin = newYMin;
+                    channel.YMax = newYMax;
+                }
+                else
+                {
+                    ClampYRangeToVisibleData(_cachedVisibleChannels, ref newYMin, ref newYMax);
+                    ApplyOverlayYRange(_cachedVisibleChannels, newYMin, newYMax);
+                }
 
                 InvalidateVisual();
             }
@@ -2419,7 +2546,14 @@ namespace serial_scope_wpf.Controls
                 if (chIdx < 0 || _cachedVisibleChannels == null) return;
                 var channel = _cachedVisibleChannels[chIdx];
 
-                channel.AutoFitY();
+                if (IsListMode)
+                {
+                    channel.AutoFitY();
+                }
+                else
+                {
+                    ApplyOverlayYRangeFromVisibleData();
+                }
                 InvalidateVisual();
             }
             else if (IsInPlotArea(pos.X, pos.Y))
