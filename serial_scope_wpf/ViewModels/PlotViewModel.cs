@@ -119,6 +119,14 @@ namespace serial_scope_wpf.ViewModels
             set => SetProperty(ref _showDataPoints, value);
         }
 
+        private bool _useMinMaxSampling = true;
+        /// <summary>真实/平滑采样 Toggle，true=像素桶Min/Max，false=步进采样</summary>
+        public bool UseMinMaxSampling
+        {
+            get => _useMinMaxSampling;
+            set => SetProperty(ref _useMinMaxSampling, value);
+        }
+
         private bool _isCursorActive;
         /// <summary>测量光标 Toggle（Skill #12），默认关闭</summary>
         public bool IsCursorActive

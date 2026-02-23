@@ -165,6 +165,12 @@ namespace serial_scope_wpf.Controls
                 typeof(MultiChannelPlotControl),
                 new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
 
+        /// <summary>是否启用像素桶 Min/Max 采样（真实/平滑模式切换）</summary>
+        public static readonly DependencyProperty UseMinMaxSamplingProperty =
+            DependencyProperty.Register(nameof(UseMinMaxSampling), typeof(bool),
+                typeof(MultiChannelPlotControl),
+                new FrameworkPropertyMetadata(true, FrameworkPropertyMetadataOptions.AffectsRender));
+
         /// <summary>Y轴模式：true=列表模式（多通道独立Y轴），false=合并模式（所有信号叠加在一个区域）</summary>
         public static readonly DependencyProperty IsListModeProperty =
             DependencyProperty.Register(nameof(IsListMode), typeof(bool),
@@ -273,6 +279,12 @@ namespace serial_scope_wpf.Controls
         {
             get => (bool)GetValue(ShowDataPointsProperty);
             set => SetValue(ShowDataPointsProperty, value);
+        }
+
+        public bool UseMinMaxSampling
+        {
+            get => (bool)GetValue(UseMinMaxSamplingProperty);
+            set => SetValue(UseMinMaxSamplingProperty, value);
         }
 
         /// <summary>Y轴模式：true=列表模式，false=合并模式</summary>
@@ -1123,34 +1135,41 @@ namespace serial_scope_wpf.Controls
             try
             {
                 // 构建曲线几何
-                var geometry = new StreamGeometry();
-                using (var ctx = geometry.Open())
+                if (UseMinMaxSampling)
                 {
-                    bool started = false;
-                    int step = Math.Max(1, pointCount / MaxDrawPointsPerChannel); // 简单降采样
-
-                    for (int i = startIdx; i <= endIdx; i += step)
+                    DrawMinMaxSampledGeometry(dc, trackRect, timeData, valueData, startIdx, endIdx, yMin, yMax, drawTop, drawBottom, signalPen);
+                }
+                else
+                {
+                    var geometry = new StreamGeometry();
+                    using (var ctx = geometry.Open())
                     {
-                        double t = timeData[i];
-                        double v = valueData[i];
+                        bool started = false;
+                        int step = Math.Max(1, pointCount / MaxDrawPointsPerChannel); // 简单降采样
 
-                        double x = MapX(t, trackRect.Left, trackRect.Right);
-                        double y = MapY(v, yMin, yMax, drawTop, drawBottom);
+                        for (int i = startIdx; i <= endIdx; i += step)
+                        {
+                            double t = timeData[i];
+                            double v = valueData[i];
 
-                        if (!started)
-                        {
-                            ctx.BeginFigure(new Point(x, y), false, false);
-                            started = true;
-                        }
-                        else
-                        {
-                            // 统一按模拟量连续折线绘制
-                            ctx.LineTo(new Point(x, y), true, false);
+                            double x = MapX(t, trackRect.Left, trackRect.Right);
+                            double y = MapY(v, yMin, yMax, drawTop, drawBottom);
+
+                            if (!started)
+                            {
+                                ctx.BeginFigure(new Point(x, y), false, false);
+                                started = true;
+                            }
+                            else
+                            {
+                                // 统一按模拟量连续折线绘制
+                                ctx.LineTo(new Point(x, y), true, false);
+                            }
                         }
                     }
+                    geometry.Freeze();
+                    dc.DrawGeometry(null, signalPen, geometry);
                 }
-                geometry.Freeze();
-                dc.DrawGeometry(null, signalPen, geometry);
 
                 // ── 数据点圆圈（#11 点线切换） ──
                 if (ShowDataPoints)
@@ -1173,6 +1192,95 @@ namespace serial_scope_wpf.Controls
             {
                 dc.Pop();
             }
+        }
+
+        /// <summary>
+        /// 像素桶 Min/Max 采样绘制：每个像素列取最小/最大值，保留峰值
+        /// </summary>
+        private void DrawMinMaxSampledGeometry(
+            DrawingContext dc,
+            Rect trackRect,
+            RingBuffer<float> timeData,
+            RingBuffer<float> valueData,
+            int startIdx,
+            int endIdx,
+            double yMin,
+            double yMax,
+            double drawTop,
+            double drawBottom,
+            Pen signalPen)
+        {
+            double span = _viewXMax - _viewXMin;
+            if (span <= 0) return;
+
+            int pixelWidth = Math.Max(1, (int)Math.Round(trackRect.Width));
+            double pixelsPerSecond = (pixelWidth - 1) / span;
+
+            var geometry = new StreamGeometry();
+            using (var ctx = geometry.Open())
+            {
+                bool started = false;
+                int currentPixel = -1;
+                float bucketMin = 0;
+                float bucketMax = 0;
+                bool hasBucket = false;
+
+                void FlushBucket()
+                {
+                    if (!hasBucket || currentPixel < 0) return;
+
+                    double x = trackRect.Left + currentPixel + 0.5;
+                    double y1 = MapY(bucketMin, yMin, yMax, drawTop, drawBottom);
+                    double y2 = MapY(bucketMax, yMin, yMax, drawTop, drawBottom);
+
+                    if (!started)
+                    {
+                        ctx.BeginFigure(new Point(x, y1), false, false);
+                        ctx.LineTo(new Point(x, y2), true, false);
+                        started = true;
+                    }
+                    else
+                    {
+                        ctx.LineTo(new Point(x, y1), true, false);
+                        ctx.LineTo(new Point(x, y2), true, false);
+                    }
+                }
+
+                for (int i = startIdx; i <= endIdx; i++)
+                {
+                    double t = timeData[i];
+                    double v = valueData[i];
+
+                    int pixel = (int)Math.Floor((t - _viewXMin) * pixelsPerSecond);
+                    if (pixel < 0 || pixel >= pixelWidth) continue;
+
+                    if (!hasBucket)
+                    {
+                        currentPixel = pixel;
+                        bucketMin = (float)v;
+                        bucketMax = (float)v;
+                        hasBucket = true;
+                        continue;
+                    }
+
+                    if (pixel != currentPixel)
+                    {
+                        FlushBucket();
+                        currentPixel = pixel;
+                        bucketMin = (float)v;
+                        bucketMax = (float)v;
+                        continue;
+                    }
+
+                    if (v < bucketMin) bucketMin = (float)v;
+                    if (v > bucketMax) bucketMax = (float)v;
+                }
+
+                FlushBucket();
+            }
+
+            geometry.Freeze();
+            dc.DrawGeometry(null, signalPen, geometry);
         }
 
         // ═══════════════════════════════════════════════════

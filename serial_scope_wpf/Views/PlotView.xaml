@@ -223,6 +223,8 @@
                     <Button Style="{StaticResource ToolIconButton}" Content="&#xE9A6;" ToolTip="自适应显示所有数据 (F)" Command="{Binding AutoFitCommand}" />
                     <!-- #10 网格显示/隐藏 Toggle -->
                     <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding ShowGrid}" Content="&#xE80A;" ToolTip="显示/隐藏网格 (G)" />
+                    <!-- 真实/平滑采样 Toggle -->
+                    <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding UseMinMaxSampling}" Content="MM" ToolTip="真实/平滑采样" />
                     <!-- #11 点线/纯线切换 Toggle -->
                     <ToggleButton Style="{StaticResource ToolIconToggleButton}" IsChecked="{Binding ShowDataPoints}" ToolTip="显示/隐藏数据点 (D)">
                         <Image Source="/Resources/point.png"   Width="16" Height="16" Stretch="Uniform"/>
@@ -245,6 +247,7 @@
                     ShowGrid="{Binding ShowGrid}"
                     IsUpdating="{Binding IsUpdating}"
                     ShowDataPoints="{Binding ShowDataPoints}"
+                    UseMinMaxSampling="{Binding UseMinMaxSampling}"
                     IsListMode="{Binding IsListMode}"
                     IsCursorActive="{Binding IsCursorActive}"
                     IsDiffCursorActive="{Binding IsDiffCursorActive}"
