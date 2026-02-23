@@ -66,6 +66,68 @@ namespace serial_scope_wpf.ViewModels
             set => SetProperty(ref _isPlaybackMode, value);
         }
 
+        private void OnReplayFilesCollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        {
+            if (e.OldItems != null)
+            {
+                foreach (var item in e.OldItems)
+                {
+                    if (item is ReplayFileViewModel oldRv)
+                    {
+                        oldRv.PropertyChanged -= OnReplayFilePropertyChanged;
+                    }
+                }
+            }
+
+            if (e.NewItems != null)
+            {
+                foreach (var item in e.NewItems)
+                {
+                    if (item is ReplayFileViewModel newRv)
+                    {
+                        newRv.PropertyChanged += OnReplayFilePropertyChanged;
+                    }
+                }
+            }
+
+            UpdatePlayCommandCanExecute();
+        }
+
+        private void OnReplayFilePropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (sender is not ReplayFileViewModel rv) return;
+
+            if (e.PropertyName == nameof(ReplayFileViewModel.IsSelected))
+            {
+                // 如果某一项被选中，则取消其他项的选中状态（确保单选）
+                if (rv.IsSelected)
+                {
+                    foreach (var other in ReplayFiles)
+                    {
+                        if (!ReferenceEquals(other, rv) && other.IsSelected)
+                        {
+                            other.IsSelected = false;
+                        }
+                    }
+                }
+            }
+
+            // 刷新播放按钮可用性
+            UpdatePlayCommandCanExecute();
+        }
+
+        private void UpdatePlayCommandCanExecute()
+        {
+            try
+            {
+                TogglePlayStopCommand?.RaiseCanExecuteChanged();
+            }
+            catch
+            {
+                // ignore if command not yet initialized
+            }
+        }
+
         /// <summary>总帧数</summary>
         public int TotalFrames
         {
@@ -124,7 +186,13 @@ namespace serial_scope_wpf.ViewModels
         public bool IsPlaying
         {
             get => _isPlaying;
-            set => SetProperty(ref _isPlaying, value);
+            set
+            {
+                if (SetProperty(ref _isPlaying, value))
+                {
+                    UpdatePlayCommandCanExecute();
+                }
+            }
         }
 
         /// <summary>是否启用固定 UI 帧率渲染</summary>
@@ -184,6 +252,12 @@ namespace serial_scope_wpf.ViewModels
         public ReplayViewModel(ObservableCollection<ReplayFileViewModel> replayFiles, TraceViewModel traceViewModel, PlotViewModel? plotViewModel, serial_scope_wpf.Services.SignalMappingService mappingService)
         {
             ReplayFiles = replayFiles;
+            // 监听文件列表及条目改动，以便在勾选变化时更新播放按钮状态
+            ReplayFiles.CollectionChanged += OnReplayFilesCollectionChanged;
+            foreach (var rf in ReplayFiles)
+            {
+                rf.PropertyChanged += OnReplayFilePropertyChanged;
+            }
             _traceViewModel = traceViewModel;
             _plotViewModel = plotViewModel;
 
@@ -293,7 +367,7 @@ namespace serial_scope_wpf.ViewModels
                 }
 
                 await StartPlaybackAsync();
-            });
+            }, _ => IsPlaying || ReplayFiles.Any(f => f.IsSelected));
             PauseCommand = new RelayCommand(_ =>
             {
                 _replayService?.Pause();
@@ -335,7 +409,8 @@ namespace serial_scope_wpf.ViewModels
             // 简单策略：如果没有加载文件，尝试加载第一个回放文件（示范用途）
             if (_replayService != null && ReplayFiles.Count > 0)
             {
-                var file = ReplayFiles[0];
+                // 优先使用用户勾选的文件（IsSelected），如果没有勾选则使用第一个文件
+                var file = ReplayFiles.FirstOrDefault(f => f.IsSelected) ?? ReplayFiles[0];
                 DebugLog.WriteLine($"[ReplayViewModel.PlayCommand] Selected file: {file.FileName}, Status: {file.SendStatus}, Path: {file.FilePath}\n");
                 // 检查发送状态，只有状态为"就绪"或"完成"时才允许回放
                 if (file.SendStatus == "就绪" || file.SendStatus == "完成")
