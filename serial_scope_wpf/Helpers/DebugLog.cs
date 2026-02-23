@@ -12,7 +12,7 @@ namespace serial_scope_wpf.Helpers
         /// </summary>
         public static void WriteLine(string message)
         {
-            Debug.WriteLine(message);
+           // Debug.WriteLine(message);
         }
     }
 }

@@ -2050,38 +2050,52 @@ namespace serial_scope_wpf.Controls
             base.OnMouseWheel(e);
             var pos = e.GetPosition(this);
 
-            if (IsInYAxisArea(pos.X, pos.Y))
+           if (IsInYAxisArea(pos.X, pos.Y))
             {
-                // ── 规则2：Y 轴区域滚轮 → 以鼠标 Y 位置为中心缩放该通道 Y 轴 ──
                 int chIdx = HitTestChannel(pos.Y);
                 if (chIdx < 0 || _cachedVisibleChannels == null) return;
-                if (!IsListMode) return; // 合并模式不支持Y轴缩放
+                if (!IsListMode) return;
+
                 var channel = _cachedVisibleChannels[chIdx];
 
-                double factor = e.Delta > 0 ? 0.8 : 1.25; // 滚轮上=放大(缩小范围), 下=缩小(扩大范围)
+                double factor = e.Delta > 0 ? 0.85 : 1.0 / 0.85; // 更平滑的步进，可调
 
-                // 以鼠标所在 Y 值为中心缩放
-                double drawTop = _cachedPlotTop + chIdx * _cachedTrackHeight + TrackPaddingTop;
+                double drawTop    = _cachedPlotTop + chIdx * _cachedTrackHeight + TrackPaddingTop;
                 double drawBottom = drawTop + _cachedTrackHeight - TrackPaddingTop - TrackPaddingBottom;
                 double mouseRatio = (pos.Y - drawTop) / (drawBottom - drawTop);
-                mouseRatio = Math.Clamp(mouseRatio, 0, 1);
-                double centerValue = channel.YMax - mouseRatio * (channel.YMax - channel.YMin);
+                mouseRatio = Math.Clamp(mouseRatio, 0.0, 1.0);
 
-                double newHalfRange = (channel.YMax - channel.YMin) * factor * 0.5;
-                double newYMin = centerValue - newHalfRange;
-                double newYMax = centerValue + newHalfRange;
-                ClampYRangeToData(channel, ref newYMin, ref newYMax);
-                ClampYRangeToLimits(channel, ref newYMin, ref newYMax);
-                channel.YMin = newYMin;
-                channel.YMax = newYMax;
+                double oldMin   = channel.YMin;
+                double oldMax   = channel.YMax;
+                double oldRange = oldMax - oldMin;
+
+                // 鼠标当前对应的数据值（希望缩放后尽量保持不变）
+                double pivot = oldMax - mouseRatio * oldRange;
+
+                double newRange = oldRange * factor;
+
+                // 保持 pivot 位置不变的写法
+                double fractionFromBottom = (pivot - oldMin) / oldRange; // 0=在下界，1=在上界
+
+                double newMin = pivot - fractionFromBottom * newRange;
+                double newMax = pivot + (1.0 - fractionFromBottom) * newRange;
+
+                // 限制范围
+                ClampYRangeToLimits(channel, ref newMin, ref newMax);
+
+                // 防止范围过小
+                const double MIN_RANGE = 1e-10;
+                if (newMax - newMin < MIN_RANGE)
+                {
+                    double mid = (newMin + newMax) / 2.0;
+                    newMin = mid - MIN_RANGE / 2.0;
+                    newMax = mid + MIN_RANGE / 2.0;
+                }
+
+                channel.YMin = newMin;
+                channel.YMax = newMax;
 
                 InvalidateVisual();
-                e.Handled = true;
-            }
-            else if (IsInXAxisArea(pos.X, pos.Y) || IsInPlotArea(pos.X, pos.Y))
-            {
-                // ── 规则1+4：X 轴区域 或 绘图区域滚轮 → 以鼠标 X 位置为中心缩放 X 轴 ──
-                ZoomXAtScreenX(pos.X, e.Delta > 0 ? 0.8 : 1.25);
                 e.Handled = true;
             }
             // 规则5：其他区域（如 Y 轴区域的数字量通道）不响应滚轮
@@ -2299,7 +2313,6 @@ namespace serial_scope_wpf.Controls
 
                 double newYMin = _dragStartYMin + valueDelta;
                 double newYMax = _dragStartYMax + valueDelta;
-                ClampYRangeToData(channel, ref newYMin, ref newYMax);
                 ClampYRangeToLimits(channel, ref newYMin, ref newYMax);
                 channel.YMin = newYMin;
                 channel.YMax = newYMax;
@@ -2372,56 +2385,6 @@ namespace serial_scope_wpf.Controls
                 else
                     Cursor = Cursors.Arrow;
             }
-        }
-
-        private void ClampYRangeToData(PlotChannel channel, ref double yMin, ref double yMax)
-        {
-            if (channel.ValueData.Count == 0) return;
-
-            double dataMin = double.MaxValue;
-            double dataMax = double.MinValue;
-            for (int i = 0; i < channel.ValueData.Count; i++)
-            {
-                double v = channel.ValueData[i];
-                if (v < dataMin) dataMin = v;
-                if (v > dataMax) dataMax = v;
-            }
-
-            if (dataMin == double.MaxValue || dataMax == double.MinValue) return;
-
-            double dataRange = dataMax - dataMin;
-            if (dataRange <= 0) dataRange = 1;
-            double margin = Math.Max(1.0, dataRange * 0.1);
-
-            double minBound = dataMin - margin;
-            double maxBound = dataMax + margin;
-
-            double range = yMax - yMin;
-            if (range <= 0) return;
-
-            double boundRange = maxBound - minBound;
-            if (range >= boundRange)
-            {
-                yMin = minBound;
-                yMax = maxBound;
-                return;
-            }
-
-            if (yMin < minBound)
-            {
-                yMax += (minBound - yMin);
-                yMin = minBound;
-            }
-            if (yMax > maxBound)
-            {
-                yMin -= (yMax - maxBound);
-                yMax = maxBound;
-            }
-
-            if (yMin < minBound) yMin = minBound;
-            if (yMax > maxBound) yMax = maxBound;
-
-            ClampYRangeToLimits(channel, ref yMin, ref yMax);
         }
 
         private static void ClampYRangeToLimits(PlotChannel channel, ref double yMin, ref double yMax)
