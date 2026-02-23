@@ -25,6 +25,16 @@ namespace serial_scope_wpf.Infrastructure.Config
     public sealed class ReplayConfig
     {
         public string DefaultSpeed { get; set; } = "1x";
+        /// <summary>默认回放速度倍率（用于批量回放）</summary>
+        public double DefaultSpeedMultiplier { get; set; } = 200;
+        /// <summary>默认回放步长（毫秒，>0 为批量窗口）</summary>
+        public int DefaultStepMilliseconds { get; set; } = 200;
+        /// <summary>UI 每批处理的帧数上限（批量回放用）</summary>
+        public int DefaultUiBatchSize { get; set; } = 20000;
+        /// <summary>UI 每批处理的时间预算（毫秒）</summary>
+        public int DefaultUiDrainBudgetMs { get; set; } = 20;
+        /// <summary>UI 批处理触发间隔（毫秒）</summary>
+        public int DefaultUiDrainIntervalMs { get; set; } = 4;
         public bool AutoStart { get; set; }
         public int GapFastForwardThresholdMs { get; set; } = 2000;
     }

@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Windows.Threading;
 
 namespace serial_scope_wpf.ViewModels
@@ -36,8 +37,8 @@ namespace serial_scope_wpf.ViewModels
         private bool _fixedUiFpsEnabled = true;
         private int _fixedUiFps = 60;
         private TimeSpan _fixedUiFrameInterval = TimeSpan.FromMilliseconds(16);
-        // 回放不丢帧模式：提高批处理上限，关闭采样与丢弃
-        private const int MaxUiFramesPerBatch = 2000;
+    // 回放不丢帧模式：提高批处理上限，关闭采样与丢弃
+    private int _maxUiFramesPerBatch = 2000;
         private const int UiStrideThreshold1 = int.MaxValue;
         private const int UiStrideThreshold2 = int.MaxValue;
         private const int UiStrideThreshold3 = int.MaxValue;
@@ -188,8 +189,6 @@ namespace serial_scope_wpf.ViewModels
             _replayService.FrameReady += OnFrameReady;
             _replayService.PlaybackStopped += OnPlaybackStopped;
 
-            ApplyReplaySettings();
-
             // 回放不丢帧模式：关闭固定帧率限制，允许更高刷新吞吐
             FixedUiFpsEnabled = false;
             FixedUiFps = 60;
@@ -205,6 +204,9 @@ namespace serial_scope_wpf.ViewModels
                 new ReplaySpeedOption("16x", 16, 200)
             };
             SelectedSpeedOption = SpeedOptions.Count > 1 ? SpeedOptions[1] : null;
+
+            // 加载回放配置（包含批量回放默认参数）
+            ApplyReplaySettings();
 
             // 复用主ViewModel的映射服务，确保回放解码与当前配置一致
             _mappingService = mappingService ?? throw new ArgumentNullException(nameof(mappingService));
@@ -664,8 +666,8 @@ namespace serial_scope_wpf.ViewModels
 
             try
             {
-                var batchFrames = new List<serial_scope_wpf.Services.SerialFrame>(MaxUiFramesPerBatch);
-                while (processed < MaxUiFramesPerBatch && _pendingFrames.TryDequeue(out var frame))
+                var batchFrames = new List<serial_scope_wpf.Services.SerialFrame>(_maxUiFramesPerBatch);
+                while (processed < _maxUiFramesPerBatch && _pendingFrames.TryDequeue(out var frame))
                 {
                     _uiFrameCounter++;
                     bool shouldProcess = stride <= 1 || (_uiFrameCounter % stride == 0);
@@ -1052,11 +1054,86 @@ namespace serial_scope_wpf.ViewModels
                     thresholdMs = 0;
                 }
                 _replayService.SetGapFastForwardThresholdMs(thresholdMs);
+
+                // 批量回放参数（默认尽快回放完成）
+                int batchSize = settings.Replay.DefaultUiBatchSize;
+                if (batchSize < 1000)
+                {
+                    batchSize = 1000;
+                }
+                _maxUiFramesPerBatch = batchSize;
+
+                int budgetMs = settings.Replay.DefaultUiDrainBudgetMs;
+                if (budgetMs < 4) budgetMs = 4;
+                if (budgetMs > 60) budgetMs = 60;
+                _uiDrainBudgetMs = budgetMs;
+
+                int intervalMs = settings.Replay.DefaultUiDrainIntervalMs;
+                if (intervalMs < 1) intervalMs = 1;
+                if (intervalMs > 100) intervalMs = 100;
+                _uiDrainInterval = TimeSpan.FromMilliseconds(intervalMs);
+                if (_uiDrainTimer != null)
+                {
+                    _uiDrainTimer.Interval = _uiDrainInterval;
+                }
+
+                // 默认速度倍率（优先读取 DefaultSpeed，例如 "200x"）
+                double speedMultiplier = settings.Replay.DefaultSpeedMultiplier;
+                if (!TryParseSpeed(settings.Replay.DefaultSpeed, out var parsedSpeed))
+                {
+                    parsedSpeed = speedMultiplier;
+                }
+                if (parsedSpeed <= 0)
+                {
+                    parsedSpeed = 1.0;
+                }
+
+                int stepMs = settings.Replay.DefaultStepMilliseconds;
+                if (stepMs < 0)
+                {
+                    stepMs = 0;
+                }
+
+                // 确保速度档位存在，并选中默认批量档
+                if (SpeedOptions != null)
+                {
+                    var option = SpeedOptions.FirstOrDefault(o => Math.Abs(o.SpeedMultiplier - parsedSpeed) < 0.01 && o.StepMilliseconds == stepMs);
+                    if (option == null)
+                    {
+                        string label = parsedSpeed >= 50 ? $"批量 {parsedSpeed:0.#}x" : $"{parsedSpeed:0.#}x";
+                        option = new ReplaySpeedOption(label, parsedSpeed, stepMs);
+                        SpeedOptions.Add(option);
+                    }
+                    SelectedSpeedOption = option;
+                }
+
+                _replayService.SetSpeed(parsedSpeed);
+                _replayService.SetStepMilliseconds(stepMs);
             }
             catch
             {
                 // 忽略配置加载失败
             }
+        }
+
+        /// <summary>
+        /// 解析回放速度字符串，例如 "200x" / "16" / "16x "
+        /// </summary>
+        private bool TryParseSpeed(string? speedText, out double speed)
+        {
+            speed = 0;
+            if (string.IsNullOrWhiteSpace(speedText))
+            {
+                return false;
+            }
+
+            var trimmed = speedText.Trim().ToLowerInvariant();
+            if (trimmed.EndsWith("x"))
+            {
+                trimmed = trimmed.Substring(0, trimmed.Length - 1);
+            }
+
+            return double.TryParse(trimmed, out speed);
         }
 
     }
