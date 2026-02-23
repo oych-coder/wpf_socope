@@ -15,6 +15,12 @@ description: 处理数据发送功能。当用户涉及发送数据、DBC发送�
 - Raw 模式：输入格式转换 → 发送 → 记录到 Trace
 - 发送列表支持定时循环，支持启停控制
 
+## 关键实现参数
+- DBC 周期发送默认间隔：100ms（CyclicPeriodMs）
+- Raw 发送默认间隔：0ms（SendInterval）
+- 列表循环次数默认值：1（LoopCount）
+- 发送并发互斥：SemaphoreSlim 防止列表发送与单项发送并发
+
 ## 两种发送模式
 
 ### 模式 1：类 DBC 发送（按帧定义发送）
