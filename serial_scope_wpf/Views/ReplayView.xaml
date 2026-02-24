@@ -18,9 +18,10 @@
             </Grid.RowDefinitions>
 
             <Border Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
-                <ListView ItemsSource="{Binding ReplayFiles}" BorderThickness="0"
+                <ListView x:Name="ReplayListView" ItemsSource="{Binding ReplayFiles}" BorderThickness="0"
                           VirtualizingStackPanel.IsVirtualizing="True"
-                          VirtualizingStackPanel.VirtualizationMode="Recycling">
+                          VirtualizingStackPanel.VirtualizationMode="Recycling"
+                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListView.View>
                         <GridView AllowsColumnReorder="False">
                             <GridViewColumn Width="230">
@@ -39,7 +40,14 @@
                             <GridViewColumn Header="起始时间" Width="150" DisplayMemberBinding="{Binding StartTime}" />
                             <GridViewColumn Header="结束时间" Width="150" DisplayMemberBinding="{Binding EndTime}" />
                             <GridViewColumn Header="发送状态" Width="90" DisplayMemberBinding="{Binding SendStatus}" />
-                            <GridViewColumn Header="文件路径" Width="360" DisplayMemberBinding="{Binding FilePath}" />
+                            <GridViewColumn Header="文件路径"
+                                            Width="{Binding ElementName=ReplayListView, Path=ActualWidth, Converter={StaticResource RemainingWidthConverter}, ConverterParameter=640}">
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding FilePath}" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
                         </GridView>
                     </ListView.View>
                 </ListView>

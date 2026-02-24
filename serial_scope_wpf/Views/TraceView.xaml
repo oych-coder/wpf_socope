@@ -15,8 +15,8 @@
         <Border Background="#EFF3F8" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Padding="4" Margin="0,0,0,4">
             <StackPanel Orientation="Horizontal">
                 <!-- 本地暂停控件已移除，使用主工具栏的全局暂停/恢复控制 -->
-                <Button Content="↕" ToolTip="滚动到底部" Command="{Binding ScrollToEndCommand}"
-                        Width="24" Height="25" FontSize="10" Margin="4,0" Padding="0" />
+                <Button FontFamily="Segoe MDL2 Assets" Content="&#xE896;" ToolTip="滚动到底部"  
+                        Command="{Binding ScrollToEndCommand}"  Width="30" Height="25" />
                 <!-- 新增：过滤帧ID输入框 -->
                 <TextBox Width="120" Height="25" Margin="8,0,0,0" VerticalAlignment="Center"
                          ToolTip="输入帧ID，格式如0x15或15，多个用逗号隔开"
@@ -31,28 +31,21 @@
                       VirtualizingStackPanel.IsVirtualizing="True"
                       VirtualizingStackPanel.IsVirtualizingWhenGrouping="True"
                       VirtualizingStackPanel.VirtualizationMode="Standard"
-                      ScrollViewer.IsDeferredScrollingEnabled="True">
+                      ScrollViewer.IsDeferredScrollingEnabled="True"
+                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListView.View>
                     <GridView AllowsColumnReorder="False">
                         <GridViewColumn Header="日志时间" Width="160" DisplayMemberBinding="{Binding TimeStamp}" />
                         <GridViewColumn Header="帧ID" Width="70" DisplayMemberBinding="{Binding FrameId}" />
                         <GridViewColumn Header="方向" Width="50" DisplayMemberBinding="{Binding Direction}" />
                         <GridViewColumn Header="长度" Width="50" DisplayMemberBinding="{Binding Length}" />
-                        <GridViewColumn Header="数据">
+                        <GridViewColumn Header="数据"
+                                        Width="{Binding ElementName=TraceListView, Path=ActualWidth, Converter={StaticResource RemainingWidthConverter}, ConverterParameter=360}">
                             <GridViewColumn.CellTemplate>
                                 <DataTemplate>
-                                    <ItemsControl ItemsSource="{Binding ByteItems}">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <WrapPanel Orientation="Horizontal" />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate>
-                                                <TextBlock Text="{Binding Text}" Opacity="{Binding Opacity}" FontFamily="Consolas" FontSize="11" Margin="0,0,6,0" />
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                                    <controls:ByteRunTextBlock ItemsSource="{Binding ByteItems}"
+                                                               FontFamily="Consolas" FontSize="11"
+                                                               TextTrimming="CharacterEllipsis" />
                                 </DataTemplate>
                             </GridViewColumn.CellTemplate>
                         </GridViewColumn>
