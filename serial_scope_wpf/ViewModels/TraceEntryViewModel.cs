@@ -1,4 +1,5 @@
 using serial_scope_wpf.Models;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 
 namespace serial_scope_wpf.ViewModels
@@ -12,6 +13,8 @@ namespace serial_scope_wpf.ViewModels
         private TraceEntry _model;
         private string _displayTime;
         private TimeFormat _currentTimeFormat = TimeFormat.Relative;
+    // 褪色等级映射（0~3）
+    private static readonly double[] FadeLevelOpacity = { 1.0, 0.75, 0.5, 0.2 };
 
         public TraceEntryViewModel(TraceEntry model)
         {
@@ -27,6 +30,7 @@ namespace serial_scope_wpf.ViewModels
             _model = model;
             _displayTime = _model.TimeStamp;
             _currentTimeFormat = TimeFormat.Relative;
+            ByteItems.Clear();
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -43,77 +47,50 @@ namespace serial_scope_wpf.ViewModels
         public string Length => _model.Length;
         public string Data => _model.Data;
 
+    /// <summary>逐字节显示集合</summary>
+    public ObservableCollection<TraceByteViewModel> ByteItems { get; } = new();
+
         // ── 高亮变化效果相关 ──
         public byte[]? RawData => _model.RawData;
         public byte[]? LastRawData => _model.LastRawData;
         public bool[]? HighlightMask => _model.HighlightMask;
         public double[]? HighlightOpacity => _model.HighlightOpacity;
 
-        /// <summary>更新高亮状态（当新数据到来时调用）</summary>
-        public void UpdateHighlight(byte[] newData)
+        /// <summary>
+        /// 更新高亮状态（与同帧ID上一包对比，仅在新数据到来时刷新）
+        /// </summary>
+        public void UpdateHighlightWithStreaks(byte[]? lastData, int[] streaks)
         {
-            if (_model.LastRawData != null && _model.LastRawData.Length == newData.Length)
+            var newData = _model.RawData ?? Array.Empty<byte>();
+            _model.LastRawData = lastData != null ? (byte[])lastData.Clone() : null;
+            _model.HighlightMask = new bool[newData.Length];
+            _model.HighlightOpacity = new double[newData.Length];
+
+            // 初始化逐字节显示
+            EnsureByteItems(newData.Length);
+
+            for (int i = 0; i < newData.Length; i++)
             {
-                // 与上次数据对比，找出变化的字节
-                _model.HighlightMask = new bool[newData.Length];
-                _model.HighlightOpacity = new double[newData.Length];
-                bool hasChanges = false;
-
-                for (int i = 0; i < newData.Length; i++)
-                {
-                    if (_model.LastRawData[i] != newData[i])
-                    {
-                        _model.HighlightMask[i] = true;
-                        _model.HighlightOpacity[i] = 1.0; // 完全不透明
-                        hasChanges = true;
-                    }
-                    else
-                    {
-                        _model.HighlightMask[i] = false;
-                        _model.HighlightOpacity[i] = 0.0; // 透明
-                    }
-                }
-
-                if (hasChanges)
-                {
-                    _model.HighlightStartTime = DateTime.Now;
-                    OnPropertyChanged(nameof(HighlightMask));
-                    OnPropertyChanged(nameof(HighlightOpacity));
-                }
+                bool changed = lastData == null || lastData.Length != newData.Length || lastData[i] != newData[i];
+                _model.HighlightMask[i] = changed;
+                int level = Math.Min(3, streaks.Length > i ? streaks[i] : 0);
+                double opacity = FadeLevelOpacity[level];
+                _model.HighlightOpacity[i] = opacity;
+                ByteItems[i].Text = newData[i].ToString("X2");
+                ByteItems[i].Opacity = opacity;
             }
-
-            // 更新历史数据
-            _model.LastRawData = (byte[])newData.Clone();
-            _model.RawData = (byte[])newData.Clone();
         }
 
         /// <summary>更新高亮透明度（褪色动画）</summary>
-        public void UpdateHighlightOpacity()
+        private void EnsureByteItems(int length)
         {
-            if (_model.HighlightOpacity == null) return;
-
-            bool hasChanges = false;
-            TimeSpan elapsed = DateTime.Now - _model.HighlightStartTime;
-
-            // 每100ms减少0.05透明度
-            double fadeAmount = (elapsed.TotalMilliseconds / 100.0) * 0.05;
-
-            for (int i = 0; i < _model.HighlightOpacity.Length; i++)
+            while (ByteItems.Count < length)
             {
-                if (_model.HighlightOpacity[i] > 0)
-                {
-                    double newOpacity = Math.Max(0, 1.0 - fadeAmount);
-                    if (newOpacity != _model.HighlightOpacity[i])
-                    {
-                        _model.HighlightOpacity[i] = newOpacity;
-                        hasChanges = true;
-                    }
-                }
+                ByteItems.Add(new TraceByteViewModel());
             }
-
-            if (hasChanges)
+            while (ByteItems.Count > length)
             {
-                OnPropertyChanged(nameof(HighlightOpacity));
+                ByteItems.RemoveAt(ByteItems.Count - 1);
             }
         }
 

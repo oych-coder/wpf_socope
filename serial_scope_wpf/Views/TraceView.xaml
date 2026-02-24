@@ -41,7 +41,18 @@
                         <GridViewColumn Header="数据">
                             <GridViewColumn.CellTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding Data}" FontFamily="Consolas" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                    <ItemsControl ItemsSource="{Binding ByteItems}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel Orientation="Horizontal" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Text}" Opacity="{Binding Opacity}" FontFamily="Consolas" FontSize="11" Margin="0,0,6,0" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                 </DataTemplate>
                             </GridViewColumn.CellTemplate>
                         </GridViewColumn>

@@ -29,6 +29,7 @@ namespace serial_scope_wpf.ViewModels
         private TimeFormat _timeDisplayFormat = TimeFormat.Relative;
         private readonly DispatcherTimer _highlightFadeTimer;
         private readonly Dictionary<string, byte[]> _lastFrameData; // 按帧ID存储上次数据
+    private readonly Dictionary<string, int[]> _unchangedStreaks; // 按帧ID存储逐字节未变化次数
         private DateTime _baseTime; // 系统时间基准时间
         private readonly Stack<TraceEntryViewModel> _entryPool = new Stack<TraceEntryViewModel>();
         private readonly object _entryPoolLock = new object();
@@ -99,6 +100,7 @@ namespace serial_scope_wpf.ViewModels
         {
             TraceEntries = traceEntries;
             _lastFrameData = new Dictionary<string, byte[]>();
+            _unchangedStreaks = new Dictionary<string, int[]>();
             _baseTime = baseTime;
 
             ClearCommand = new RelayCommand(_ => ClearTrace());
@@ -115,7 +117,7 @@ namespace serial_scope_wpf.ViewModels
             {
                 Interval = TimeSpan.FromMilliseconds(100)
             };
-            // 临时关闭高亮褪色计时器，排查Trace刷新停顿问题
+            // 禁用定时褪色：只在新数据到来时更新褪色状态
             // _highlightFadeTimer.Tick += OnHighlightFadeTimerTick;
             // _highlightFadeTimer.Start();
         }
@@ -164,6 +166,8 @@ namespace serial_scope_wpf.ViewModels
 
             // 设置时间显示格式
             entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
+            // 按帧ID与上一包数据比较，初始化逐字节淡化
+            PrepareFrameHighlight(entry);
 
             // 新增：存储到全量列表
             _allEntries.Add(entry);
@@ -189,6 +193,7 @@ namespace serial_scope_wpf.ViewModels
             foreach (var entry in entries)
             {
                 entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
+                PrepareFrameHighlight(entry);
                 _allEntries.Add(entry);
                 if (_activeFrameIdSet.Count == 0 || IsFrameIdMatch(entry.FrameId))
                     TraceEntries.Add(entry);
@@ -265,9 +270,43 @@ namespace serial_scope_wpf.ViewModels
             }
             TraceEntries.Clear();
             _lastFrameData.Clear();
+            _unchangedStreaks.Clear();
             _allEntries.Clear();
             _activeFrameIdSet.Clear();
             FilterFrameIds = string.Empty;
+        }
+
+        /// <summary>
+        /// 按帧ID对比上一包数据，初始化逐字节淡化
+        /// </summary>
+        private void PrepareFrameHighlight(TraceEntryViewModel entry)
+        {
+            if (entry.RawData == null || entry.RawData.Length == 0) return;
+
+            _lastFrameData.TryGetValue(entry.FrameId, out var lastData);
+            // 维护逐字节未变化计数（只在新帧到来时更新）
+            if (!_unchangedStreaks.TryGetValue(entry.FrameId, out var streaks)
+                || streaks.Length != entry.RawData.Length)
+            {
+                streaks = new int[entry.RawData.Length];
+                _unchangedStreaks[entry.FrameId] = streaks;
+            }
+
+            for (int i = 0; i < entry.RawData.Length; i++)
+            {
+                bool changed = lastData == null || lastData.Length != entry.RawData.Length || lastData[i] != entry.RawData[i];
+                if (changed)
+                {
+                    streaks[i] = 0;
+                }
+                else
+                {
+                    streaks[i] = Math.Min(3, streaks[i] + 1);
+                }
+            }
+
+            entry.UpdateHighlightWithStreaks(lastData, streaks);
+            _lastFrameData[entry.FrameId] = (byte[])entry.RawData.Clone();
         }
 
         /// <summary>切换时间显示格式</summary>
@@ -323,10 +362,7 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>高亮褪色定时器回调</summary>
         private void OnHighlightFadeTimerTick(object? sender, EventArgs e)
         {
-            foreach (var entry in TraceEntries)
-            {
-                entry.UpdateHighlightOpacity();
-            }
+            // 已禁用定时褪色，仅保留占位
 
             // 如果没有活跃的高亮效果，可以考虑停止定时器以节省资源
             // 但为了简单起见，保持定时器一直运行
