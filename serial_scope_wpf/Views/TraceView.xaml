@@ -16,7 +16,12 @@
             <StackPanel Orientation="Horizontal">
                 <!-- 本地暂停控件已移除，使用主工具栏的全局暂停/恢复控制 -->
                 <Button Content="↕" ToolTip="滚动到底部" Command="{Binding ScrollToEndCommand}"
-                        Width="24" Height="20" FontSize="10" Margin="4,0" Padding="0" />
+                        Width="24" Height="25" FontSize="10" Margin="4,0" Padding="0" />
+                <!-- 新增：过滤帧ID输入框 -->
+                <TextBox Width="120" Height="25" Margin="8,0,0,0" VerticalAlignment="Center"
+                         ToolTip="输入帧ID，格式如0x15或15，多个用逗号隔开"
+                         Text="{Binding FilterFrameIds, UpdateSourceTrigger=PropertyChanged}" />
+                <Button Content="过滤" Width="45" Height="25" Margin="4,0,0,0" Command="{Binding ApplyFilterCommand}" />
             </StackPanel>
         </Border>
 
@@ -29,7 +34,7 @@
                       ScrollViewer.IsDeferredScrollingEnabled="True">
                 <ListView.View>
                     <GridView AllowsColumnReorder="False">
-                        <GridViewColumn Header="日志时间" Width="100" DisplayMemberBinding="{Binding TimeStamp}" />
+                        <GridViewColumn Header="日志时间" Width="160" DisplayMemberBinding="{Binding TimeStamp}" />
                         <GridViewColumn Header="帧ID" Width="70" DisplayMemberBinding="{Binding FrameId}" />
                         <GridViewColumn Header="方向" Width="50" DisplayMemberBinding="{Binding Direction}" />
                         <GridViewColumn Header="长度" Width="50" DisplayMemberBinding="{Binding Length}" />

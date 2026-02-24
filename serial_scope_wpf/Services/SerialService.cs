@@ -12,7 +12,7 @@ namespace serial_scope_wpf.Services
     public sealed class SerialService : ISerialService, IDisposable
     {
         private const int AutoResponseDelayMs = 10; // 自动响应最小延时
-        private const int IdleFrameGapMs = 5; // 空闲超过5ms视为一帧结束
+    private const int IdleFrameGapMs = 20; // 空闲超过20ms视为一帧结束
         private SerialPort? _serialPort;
         private readonly object _lock = new();
         private readonly ConcurrentQueue<AutoResponseItem> _autoResponseQueue = new();
@@ -289,6 +289,7 @@ namespace serial_scope_wpf.Services
         {
             try
             {
+                List<byte[]>? completedFrames = null;
                 lock (_lock)
                 {
                     if (_serialPort == null || !_serialPort.IsOpen)
@@ -311,10 +312,31 @@ namespace serial_scope_wpf.Services
                             _receiveBuffer.Clear();
                             return;
                         }
+
+                        // 新增：收到数据后立即尝试组包
+                        completedFrames = ExtractCompleteFrames(_receiveBuffer);
                     }
                     else
                     {
                         // DebugLog.WriteLine($"SerialService.SerialPort_DataReceived: DataReceived event triggered but no bytes to read");
+                    }
+                }
+
+                if (completedFrames != null && completedFrames.Count > 0)
+                {
+                    foreach (var frameBytes in completedFrames)
+                    {
+                        var frame = BuildSerialFrame(frameBytes, "Rx");
+                        if (frame != null)
+                        {
+                            // 收到指定指令后立即响应（0x45/0x16）
+                            TrySendAutoResponse(frame);
+                            DataReceived?.Invoke(this, frame);
+                        }
+                        else
+                        {
+                            DebugLog.WriteLine("SerialService.SerialPort_DataReceived: Parsed frame did not match protocol, discarded");
+                        }
                     }
                 }
             }
@@ -352,7 +374,7 @@ namespace serial_scope_wpf.Services
         }
 
         /// <summary>
-        /// 监控空闲间隔并输出帧（无新字节超过5ms即结束当前帧）
+        /// 监控空闲间隔并输出帧（无新字节超过20ms即结束当前帧）
         /// </summary>
         private async Task IdleFrameMonitorAsync(CancellationToken token)
         {
@@ -368,7 +390,8 @@ namespace serial_scope_wpf.Services
                     break;
                 }
 
-                byte[]? idleFrameBytes = null;
+                List<byte[]>? completedFrames = null;
+                bool shouldDropRemainder = false;
                 lock (_lock)
                 {
                     if (_serialPort == null || !_serialPort.IsOpen)
@@ -387,23 +410,37 @@ namespace serial_scope_wpf.Services
                         continue;
                     }
 
-                    idleFrameBytes = _receiveBuffer.ToArray();
-                    _receiveBuffer.Clear();
+                    // 空闲达到阈值，最后尝试组包
+                    completedFrames = ExtractCompleteFrames(_receiveBuffer);
+                    // 若仍有残余未成包数据，超过20ms后丢弃
+                    if (_receiveBuffer.Count > 0)
+                    {
+                        shouldDropRemainder = true;
+                        _receiveBuffer.Clear();
+                    }
                 }
 
-                if (idleFrameBytes != null && idleFrameBytes.Length > 0)
+                if (completedFrames != null && completedFrames.Count > 0)
                 {
-                    var frame = BuildSerialFrame(idleFrameBytes, "Rx");
-                    if (frame != null)
+                    foreach (var frameBytes in completedFrames)
                     {
-                        // 收到指定指令后立即响应（0x45/0x16）
-                        TrySendAutoResponse(frame);
-                        DataReceived?.Invoke(this, frame);
+                        var frame = BuildSerialFrame(frameBytes, "Rx");
+                        if (frame != null)
+                        {
+                            // 收到指定指令后立即响应（0x45/0x16）
+                            TrySendAutoResponse(frame);
+                            DataReceived?.Invoke(this, frame);
+                        }
+                        else
+                        {
+                            DebugLog.WriteLine("SerialService.IdleFrameMonitor: Parsed frame did not match protocol, discarded");
+                        }
                     }
-                    else
-                    {
-                        DebugLog.WriteLine("SerialService.IdleFrameMonitor: Idle frame did not match protocol, discarded");
-                    }
+                }
+
+                if (shouldDropRemainder)
+                {
+                    DebugLog.WriteLine("SerialService.IdleFrameMonitor: Residual bytes not forming a frame after 20ms, discarded");
                 }
             }
         }

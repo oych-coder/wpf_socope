@@ -38,6 +38,22 @@ namespace serial_scope_wpf.ViewModels
 
         public ObservableCollection<TraceEntryViewModel> TraceEntries { get; }
 
+        // 新增：过滤帧ID相关属性和命令
+        private string _filterFrameIds = string.Empty;
+        public string FilterFrameIds
+        {
+            get => _filterFrameIds;
+            set => SetProperty(ref _filterFrameIds, value);
+        }
+
+        public RelayCommand ApplyFilterCommand { get; }
+
+        // 存储当前过滤ID集合
+        private HashSet<string> _activeFrameIdSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // 原始未过滤条目（用于恢复）
+        private List<TraceEntryViewModel> _allEntries = new List<TraceEntryViewModel>();
+
         /// <summary>是否暂停更新</summary>
         public bool IsPaused
         {
@@ -93,6 +109,7 @@ namespace serial_scope_wpf.ViewModels
             });
             ToggleTimeDisplayModeCommand = new RelayCommand(_ => ToggleTimeDisplayFormat());
             ScrollToEndCommand = new RelayCommand(_ => ScrollToEnd());
+            ApplyFilterCommand = new RelayCommand(_ => ApplyFrameIdFilter());
             // 高亮褪色定时器（每100ms更新一次）
             _highlightFadeTimer = new DispatcherTimer
             {
@@ -145,12 +162,14 @@ namespace serial_scope_wpf.ViewModels
         {
             if (IsPaused) return;
 
-            // 临时关闭高亮逻辑，降低UI刷新开销
-
             // 设置时间显示格式
             entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
 
-            TraceEntries.Add(entry);
+            // 新增：存储到全量列表
+            _allEntries.Add(entry);
+            // 判断是否需要过滤
+            if (_activeFrameIdSet.Count == 0 || IsFrameIdMatch(entry.FrameId))
+                TraceEntries.Add(entry);
 
             // 超过上限时，批量移除最旧记录，避免内存持续增长
             TrimTraceEntries();
@@ -169,10 +188,10 @@ namespace serial_scope_wpf.ViewModels
 
             foreach (var entry in entries)
             {
-                // 临时关闭高亮逻辑，降低UI刷新开销
-
                 entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
-                TraceEntries.Add(entry);
+                _allEntries.Add(entry);
+                if (_activeFrameIdSet.Count == 0 || IsFrameIdMatch(entry.FrameId))
+                    TraceEntries.Add(entry);
             }
 
             TrimTraceEntries();
@@ -181,6 +200,37 @@ namespace serial_scope_wpf.ViewModels
             {
                 ScrollToEndAction?.Invoke();
             }
+        }
+        // 新增：应用过滤逻辑
+        private void ApplyFrameIdFilter()
+        {
+            // 解析输入的ID，支持逗号分隔，0x前缀或十进制
+            var ids = FilterFrameIds.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(id => id.Trim().ToLower())
+                .Where(id => !string.IsNullOrEmpty(id))
+                .ToList();
+            _activeFrameIdSet.Clear();
+            foreach (var id in ids)
+            {
+                // 统一格式：去除0x前缀，转小写
+                var norm = id.StartsWith("0x") ? id.Substring(2) : id;
+                _activeFrameIdSet.Add(norm);
+            }
+            // 重新过滤显示
+            TraceEntries.Clear();
+            foreach (var entry in _allEntries)
+            {
+                if (_activeFrameIdSet.Count == 0 || IsFrameIdMatch(entry.FrameId))
+                    TraceEntries.Add(entry);
+            }
+        }
+
+        // 判断帧ID是否匹配过滤集合
+        private bool IsFrameIdMatch(string frameId)
+        {
+            var id = frameId.Trim().ToLower();
+            var norm = id.StartsWith("0x") ? id.Substring(2) : id;
+            return _activeFrameIdSet.Contains(norm);
         }
 
         private void TrimTraceEntries()
@@ -215,6 +265,9 @@ namespace serial_scope_wpf.ViewModels
             }
             TraceEntries.Clear();
             _lastFrameData.Clear();
+            _allEntries.Clear();
+            _activeFrameIdSet.Clear();
+            FilterFrameIds = string.Empty;
         }
 
         /// <summary>切换时间显示格式</summary>
