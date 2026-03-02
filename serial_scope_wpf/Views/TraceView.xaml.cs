@@ -27,6 +27,7 @@ namespace serial_scope_wpf.Views
             {
                 // 注入滚动到底部的委托，实现 ViewModel → Control 的方法调用桥接
                 vm.ScrollToEndAction = () => ScrollToLatestItem();
+                vm.ScrollToTopAction = () => ScrollToFirstItem();
             }
         }
 
@@ -71,6 +72,26 @@ namespace serial_scope_wpf.Views
                 var lastItem = TraceListView.Items[TraceListView.Items.Count - 1];
                 TraceListView.ScrollIntoView(lastItem);
                 _isProgrammaticScroll = false; // 重置标记
+            }
+        }
+
+        /// <summary>滚动到第一条</summary>
+        private void ScrollToFirstItem()
+        {
+            if (TraceListView.Items.Count > 0)
+            {
+                _isProgrammaticScroll = true;
+                var firstItem = TraceListView.Items[0];
+                TraceListView.ScrollIntoView(firstItem);
+                _isProgrammaticScroll = false;
+            }
+        }
+
+        private void OnBlockSliderMouseUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
+        {
+            if (DataContext is TraceViewModel vm)
+            {
+                vm.CommitPendingBlockIndex();
             }
         }
 

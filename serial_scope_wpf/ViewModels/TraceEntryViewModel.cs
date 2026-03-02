@@ -31,6 +31,8 @@ namespace serial_scope_wpf.ViewModels
             _displayTime = _model.TimeStamp;
             _currentTimeFormat = TimeFormat.Relative;
             ByteItems.Clear();
+            _model.Index = 0;
+            _model.TimeDelta = "0";
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;
@@ -41,11 +43,23 @@ namespace serial_scope_wpf.ViewModels
         }
 
         // ── 基础属性 ──
+    public int Index => _model.Index;
+    public string TimeDelta => _model.TimeDelta;
+    public string RawTimeStamp => _model.TimeStamp;
         public string TimeStamp => _displayTime;
         public string FrameId => _model.FrameId;
         public string Direction => _model.Direction;
         public string Length => _model.Length;
         public string Data => _model.Data;
+
+        /// <summary>更新序号与时间差</summary>
+        public void UpdateSequenceInfo(int index, string timeDelta)
+        {
+            _model.Index = index;
+            _model.TimeDelta = timeDelta;
+            OnPropertyChanged(nameof(Index));
+            OnPropertyChanged(nameof(TimeDelta));
+        }
 
     /// <summary>逐字节显示集合</summary>
     public ObservableCollection<TraceByteViewModel> ByteItems { get; } = new();

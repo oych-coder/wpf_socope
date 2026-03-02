@@ -1,6 +1,7 @@
 using serial_scope_wpf.Models;
 using serial_scope_wpf.ViewModels.Base;
 using System.Collections.ObjectModel;
+using System.Linq;
 using System.Windows.Threading;
 
 namespace serial_scope_wpf.ViewModels
@@ -24,6 +25,7 @@ namespace serial_scope_wpf.ViewModels
         private const int MaxTraceEntries = 5_000;
         private const int TraceTrimBatch = 200;
         private const int MaxEntryPoolSize = 5_000;
+        private const int PageSize = 1000;
 
         private bool _isPaused;
         private TimeFormat _timeDisplayFormat = TimeFormat.Relative;
@@ -33,6 +35,15 @@ namespace serial_scope_wpf.ViewModels
         private DateTime _baseTime; // 系统时间基准时间
         private readonly Stack<TraceEntryViewModel> _entryPool = new Stack<TraceEntryViewModel>();
         private readonly object _entryPoolLock = new object();
+    private int _sequenceIndex;
+    private double? _lastTimeSeconds;
+
+    private int _currentBlockIndex;
+    private double _pendingBlockIndex;
+    private int _blockCount;
+    private int _blockScrollMaximum;
+    private double _blockScrollHeight = 120;
+    private bool _isBlockScrollVisible;
 
         // ── 智能滚动状态 ──
         private bool _userHasScrolled = false;  // 用户是否手动滚动过
@@ -92,9 +103,81 @@ namespace serial_scope_wpf.ViewModels
         // ── 控件操作委托（由 TraceView.xaml.cs 注入，实现 MVVM 与控件方法的桥接） ──
         /// <summary>滚动到最新条目的委托</summary>
         public Action? ScrollToEndAction { get; set; }
+    /// <summary>滚动到顶部的委托</summary>
+    public Action? ScrollToTopAction { get; set; }
 
         /// <summary>主ViewModel引用，用于数据源模式切换</summary>
-        public MainViewModel? MainViewModel { get; set; }
+        private MainViewModel? _mainViewModel;
+        public MainViewModel? MainViewModel
+        {
+            get => _mainViewModel;
+            set
+            {
+                if (_mainViewModel == value) return;
+                if (_mainViewModel != null)
+                {
+                    _mainViewModel.PropertyChanged -= OnMainViewModelPropertyChanged;
+                    if (_mainViewModel.SendReplayViewModel?.ReplayViewModel != null)
+                    {
+                        _mainViewModel.SendReplayViewModel.ReplayViewModel.PropertyChanged -= OnReplayViewModelPropertyChanged;
+                    }
+                }
+
+                _mainViewModel = value;
+                if (_mainViewModel != null)
+                {
+                    _mainViewModel.PropertyChanged += OnMainViewModelPropertyChanged;
+                    if (_mainViewModel.SendReplayViewModel?.ReplayViewModel != null)
+                    {
+                        _mainViewModel.SendReplayViewModel.ReplayViewModel.PropertyChanged += OnReplayViewModelPropertyChanged;
+                    }
+                }
+
+                UpdateBlockScrollVisibility();
+            }
+        }
+
+        /// <summary>左侧分块滑条是否显示</summary>
+        public bool IsBlockScrollVisible
+        {
+            get => _isBlockScrollVisible;
+            private set => SetProperty(ref _isBlockScrollVisible, value);
+        }
+
+        /// <summary>滑条块数</summary>
+        public int BlockCount
+        {
+            get => _blockCount;
+            private set => SetProperty(ref _blockCount, value);
+        }
+
+        /// <summary>滑条最大值</summary>
+        public int BlockScrollMaximum
+        {
+            get => _blockScrollMaximum;
+            private set => SetProperty(ref _blockScrollMaximum, value);
+        }
+
+        /// <summary>滑条高度</summary>
+        public double BlockScrollHeight
+        {
+            get => _blockScrollHeight;
+            private set => SetProperty(ref _blockScrollHeight, value);
+        }
+
+        /// <summary>当前块索引（生效值）</summary>
+        public int CurrentBlockIndex
+        {
+            get => _currentBlockIndex;
+            private set => SetProperty(ref _currentBlockIndex, value);
+        }
+
+        /// <summary>拖拽中的块索引（仅在松手后生效）</summary>
+        public double PendingBlockIndex
+        {
+            get => _pendingBlockIndex;
+            set => SetProperty(ref _pendingBlockIndex, value);
+        }
 
         public TraceViewModel(ObservableCollection<TraceEntryViewModel> traceEntries, DateTime baseTime)
         {
@@ -120,6 +203,9 @@ namespace serial_scope_wpf.ViewModels
             // 禁用定时褪色：只在新数据到来时更新褪色状态
             // _highlightFadeTimer.Tick += OnHighlightFadeTimerTick;
             // _highlightFadeTimer.Start();
+
+            UpdateBlockScrollVisibility();
+            RefreshPaging(followLatest: true, resetPending: true);
         }
 
         /// <summary>
@@ -164,6 +250,8 @@ namespace serial_scope_wpf.ViewModels
         {
             if (IsPaused) return;
 
+            ApplySequenceAndTimeDelta(entry);
+
             // 设置时间显示格式
             entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
             // 按帧ID与上一包数据比较，初始化逐字节淡化
@@ -171,18 +259,11 @@ namespace serial_scope_wpf.ViewModels
 
             // 新增：存储到全量列表
             _allEntries.Add(entry);
-            // 判断是否需要过滤
-            if (_activeFrameIdSet.Count == 0 || IsFrameIdMatch(entry.FrameId))
-                TraceEntries.Add(entry);
 
             // 超过上限时，批量移除最旧记录，避免内存持续增长
             TrimTraceEntries();
 
-            // 自动滚动：用户未手动滚动时，始终滚动到底部
-            if (!UserHasScrolled)
-            {
-                ScrollToEndAction?.Invoke();
-            }
+            RefreshPaging(followLatest: !IsBlockScrollVisible);
         }
 
         /// <summary>批量添加Trace条目，减少滚动/裁剪频率</summary>
@@ -192,19 +273,15 @@ namespace serial_scope_wpf.ViewModels
 
             foreach (var entry in entries)
             {
+                ApplySequenceAndTimeDelta(entry);
                 entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
                 PrepareFrameHighlight(entry);
                 _allEntries.Add(entry);
-                if (_activeFrameIdSet.Count == 0 || IsFrameIdMatch(entry.FrameId))
-                    TraceEntries.Add(entry);
             }
 
             TrimTraceEntries();
 
-            if (!UserHasScrolled)
-            {
-                ScrollToEndAction?.Invoke();
-            }
+            RefreshPaging(followLatest: !IsBlockScrollVisible);
         }
         // 新增：应用过滤逻辑
         private void ApplyFrameIdFilter()
@@ -221,13 +298,7 @@ namespace serial_scope_wpf.ViewModels
                 var norm = id.StartsWith("0x") ? id.Substring(2) : id;
                 _activeFrameIdSet.Add(norm);
             }
-            // 重新过滤显示
-            TraceEntries.Clear();
-            foreach (var entry in _allEntries)
-            {
-                if (_activeFrameIdSet.Count == 0 || IsFrameIdMatch(entry.FrameId))
-                    TraceEntries.Add(entry);
-            }
+            RefreshPaging(followLatest: false, resetPending: true);
         }
 
         // 判断帧ID是否匹配过滤集合
@@ -291,6 +362,11 @@ namespace serial_scope_wpf.ViewModels
             _allEntries.Clear();
             _activeFrameIdSet.Clear();
             FilterFrameIds = string.Empty;
+            _sequenceIndex = 0;
+            _lastTimeSeconds = null;
+            CurrentBlockIndex = 0;
+            PendingBlockIndex = 0;
+            RefreshPaging(followLatest: false, resetPending: true);
         }
 
         /// <summary>
@@ -326,6 +402,142 @@ namespace serial_scope_wpf.ViewModels
             _lastFrameData[entry.FrameId] = (byte[])entry.RawData.Clone();
         }
 
+        /// <summary>设置序号与时间差（相对时间差）</summary>
+        private void ApplySequenceAndTimeDelta(TraceEntryViewModel entry)
+        {
+            int index = _sequenceIndex++;
+            double deltaSeconds = 0.0;
+            if (double.TryParse(entry.RawTimeStamp, out var currentSeconds))
+            {
+                deltaSeconds = _lastTimeSeconds.HasValue
+                    ? Math.Abs(currentSeconds - _lastTimeSeconds.Value)
+                    : 0.0;
+                _lastTimeSeconds = currentSeconds;
+            }
+            entry.UpdateSequenceInfo(index, deltaSeconds.ToString("F3"));
+        }
+
+        /// <summary>拖拽松开时提交块索引</summary>
+        public void CommitPendingBlockIndex()
+        {
+            int target = (int)Math.Round(PendingBlockIndex);
+            if (target < 0) target = 0;
+            if (target > BlockScrollMaximum) target = BlockScrollMaximum;
+            if (target == CurrentBlockIndex) return;
+            CurrentBlockIndex = target;
+            PendingBlockIndex = CurrentBlockIndex;
+            RefreshPaging(followLatest: false);
+            ScrollToTopAction?.Invoke();
+            UserHasScrolled = true;
+        }
+
+        private void RefreshPaging(bool followLatest, bool resetPending = false)
+        {
+            var filtered = GetFilteredEntries();
+            int total = filtered.Count;
+            int blocks = Math.Max(1, (int)Math.Ceiling(total / (double)PageSize));
+            BlockCount = blocks;
+            BlockScrollMaximum = Math.Max(0, blocks - 1);
+            BlockScrollHeight = Math.Max(80, Math.Min(320, blocks * 18));
+
+            if (followLatest)
+            {
+                CurrentBlockIndex = Math.Max(0, blocks - 1);
+                PendingBlockIndex = CurrentBlockIndex;
+            }
+
+            if (CurrentBlockIndex > blocks - 1)
+            {
+                CurrentBlockIndex = Math.Max(0, blocks - 1);
+            }
+
+            if (resetPending)
+            {
+                PendingBlockIndex = CurrentBlockIndex;
+            }
+
+            int start = CurrentBlockIndex * PageSize;
+            int end = Math.Min(start + PageSize, total);
+
+            TraceEntries.Clear();
+            for (int i = start; i < end; i++)
+            {
+                TraceEntries.Add(filtered[i]);
+            }
+
+            RecalculateVisibleTimeDelta();
+
+            if (followLatest && !UserHasScrolled)
+            {
+                ScrollToEndAction?.Invoke();
+            }
+        }
+
+        private void RecalculateVisibleTimeDelta()
+        {
+            double? prevSeconds = null;
+            foreach (var entry in TraceEntries)
+            {
+                double delta = 0.0;
+                if (double.TryParse(entry.RawTimeStamp, out var currentSeconds))
+                {
+                    delta = prevSeconds.HasValue
+                        ? Math.Abs(currentSeconds - prevSeconds.Value)
+                        : 0.0;
+                    prevSeconds = currentSeconds;
+                }
+                entry.UpdateSequenceInfo(entry.Index, delta.ToString("F3"));
+            }
+        }
+
+        private List<TraceEntryViewModel> GetFilteredEntries()
+        {
+            if (_activeFrameIdSet.Count == 0)
+            {
+                return _allEntries.ToList();
+            }
+
+            return _allEntries.Where(e => IsFrameIdMatch(e.FrameId)).ToList();
+        }
+
+        private void UpdateBlockScrollVisibility()
+        {
+            bool visible = false;
+            if (_mainViewModel != null)
+            {
+                if (_mainViewModel.DataSourceMode == DataSourceMode.Playback)
+                {
+                    bool playing = _mainViewModel.SendReplayViewModel?.ReplayViewModel?.IsPlaying ?? false;
+                    visible = !playing;
+                }
+                else
+                {
+                    visible = !_mainViewModel.IsConnected;
+                }
+            }
+
+            IsBlockScrollVisible = visible;
+        }
+
+        private void OnMainViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(MainViewModel.IsConnected)
+                || e.PropertyName == nameof(MainViewModel.DataSourceMode))
+            {
+                UpdateBlockScrollVisibility();
+                RefreshPaging(followLatest: !IsBlockScrollVisible, resetPending: true);
+            }
+        }
+
+        private void OnReplayViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == "IsPlaying")
+            {
+                UpdateBlockScrollVisibility();
+                RefreshPaging(followLatest: !IsBlockScrollVisible, resetPending: true);
+            }
+        }
+
         /// <summary>切换时间显示格式</summary>
         public void ToggleTimeDisplayFormat()
         {
@@ -356,9 +568,9 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>更新所有条目的相对时间</summary>
         public void UpdateAllRelativeTimes()
         {
-            for (int i = 0; i < TraceEntries.Count; i++)
+            for (int i = 0; i < _allEntries.Count; i++)
             {
-                var entry = TraceEntries[i];
+                var entry = _allEntries[i];
                 // 计算从基准时间开始的相对秒数
                 double relativeSeconds = (entry.RawData != null && entry.RawData.Length >= 8)
                     ? BitConverter.ToDouble(entry.RawData, 0) // 如果有存储的时间戳数据
@@ -370,7 +582,7 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>更新所有条目的时间显示</summary>
         public void UpdateAllTimeDisplays()
         {
-            foreach (var entry in TraceEntries)
+            foreach (var entry in _allEntries)
             {
                 entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
             }

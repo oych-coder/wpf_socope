@@ -6,6 +6,8 @@ namespace serial_scope_wpf.Models
     /// </summary>
     public sealed class TraceEntry
     {
+        public int Index { get; set; }
+        public string TimeDelta { get; set; } = string.Empty;
         public string TimeStamp { get; set; } = string.Empty;
         public string FrameId { get; set; } = string.Empty;
         public string Direction { get; set; } = string.Empty;
