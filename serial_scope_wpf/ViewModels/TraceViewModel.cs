@@ -240,6 +240,22 @@ namespace serial_scope_wpf.ViewModels
 
         private void TrimTraceEntries()
         {
+            // 优先限制全量列表，避免内存无限增长
+            if (_allEntries.Count > MaxTraceEntries)
+            {
+                int removeAllCount = _allEntries.Count - MaxTraceEntries;
+                for (int i = 0; i < removeAllCount; i++)
+                {
+                    var removed = _allEntries[0];
+                    _allEntries.RemoveAt(0);
+                    if (TraceEntries.Contains(removed))
+                    {
+                        TraceEntries.Remove(removed);
+                    }
+                    ReturnEntryToPool(removed);
+                }
+            }
+
             if (TraceEntries.Count <= MaxTraceEntries) return;
 
             int removeCount = TraceEntries.Count - MaxTraceEntries;
@@ -257,6 +273,7 @@ namespace serial_scope_wpf.ViewModels
             {
                 var removed = TraceEntries[0];
                 TraceEntries.RemoveAt(0);
+                _allEntries.Remove(removed);
                 ReturnEntryToPool(removed);
             }
         }
