@@ -2,6 +2,7 @@ using serial_scope_wpf.Models;
 using serial_scope_wpf.ViewModels.Base;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Windows;
 using System.Windows.Threading;
 
 namespace serial_scope_wpf.ViewModels
@@ -433,6 +434,11 @@ namespace serial_scope_wpf.ViewModels
 
         private void RefreshPaging(bool followLatest, bool resetPending = false)
         {
+            if (!EnsureUi(() => RefreshPaging(followLatest, resetPending)))
+            {
+                return;
+            }
+
             var filtered = GetFilteredEntries();
             int total = filtered.Count;
             int blocks = Math.Max(1, (int)Math.Ceiling(total / (double)PageSize));
@@ -502,6 +508,11 @@ namespace serial_scope_wpf.ViewModels
 
         private void UpdateBlockScrollVisibility()
         {
+            if (!EnsureUi(UpdateBlockScrollVisibility))
+            {
+                return;
+            }
+
             bool visible = false;
             if (_mainViewModel != null)
             {
@@ -517,6 +528,18 @@ namespace serial_scope_wpf.ViewModels
             }
 
             IsBlockScrollVisible = visible;
+        }
+
+        private bool EnsureUi(Action action)
+        {
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null || dispatcher.CheckAccess())
+            {
+                return true;
+            }
+
+            dispatcher.Invoke(action);
+            return false;
         }
 
         private void OnMainViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
