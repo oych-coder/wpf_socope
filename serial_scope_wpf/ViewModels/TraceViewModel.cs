@@ -1,4 +1,5 @@
 using serial_scope_wpf.Models;
+using serial_scope_wpf.Services;
 using serial_scope_wpf.ViewModels.Base;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -21,10 +22,8 @@ namespace serial_scope_wpf.ViewModels
     /// 新增高亮变化效果支持
     /// 新增日志保存功能
     /// </summary>
-    public sealed class TraceViewModel : ObservableObject, IClearable, ITimeDisplayProvider
+    public sealed class TraceViewModel : ObservableObject, IClearable, ITimeDisplayProvider, IDisposable
     {
-        private const int MaxTraceEntries = 5_000;
-        private const int TraceTrimBatch = 200;
         private const int MaxEntryPoolSize = 5_000;
         private const int PageSize = 1000;
 
@@ -32,19 +31,24 @@ namespace serial_scope_wpf.ViewModels
         private TimeFormat _timeDisplayFormat = TimeFormat.Relative;
         private readonly DispatcherTimer _highlightFadeTimer;
         private readonly Dictionary<string, byte[]> _lastFrameData; // 按帧ID存储上次数据
-    private readonly Dictionary<string, int[]> _unchangedStreaks; // 按帧ID存储逐字节未变化次数
+        private readonly Dictionary<string, int[]> _unchangedStreaks; // 按帧ID存储逐字节未变化次数
         private DateTime _baseTime; // 系统时间基准时间
         private readonly Stack<TraceEntryViewModel> _entryPool = new Stack<TraceEntryViewModel>();
         private readonly object _entryPoolLock = new object();
-    private int _sequenceIndex;
-    private double? _lastTimeSeconds;
+        private int _sequenceIndex;
+        private double? _lastTimeSeconds;
 
-    private int _currentBlockIndex;
-    private double _pendingBlockIndex;
-    private int _blockCount;
-    private int _blockScrollMaximum;
-    private double _blockScrollHeight = 120;
-    private bool _isBlockScrollVisible;
+        private int _currentBlockIndex;
+        private double _pendingBlockIndex;
+        private int _blockCount;
+        private int _blockScrollMaximum;
+        private double _blockScrollHeight = 120;
+        private bool _isBlockScrollVisible;
+
+        // ── 实时流模式标志 ──
+        // true = 正在接收数据，新条目直接追加到 TraceEntries 尾部（增量更新，零延迟）
+        // false = 浏览历史/过滤模式，从 ChunkStore 加载整页（全量替换）
+        private bool _isStreamingMode = true;
 
         // ── 智能滚动状态 ──
         private bool _userHasScrolled = false;  // 用户是否手动滚动过
@@ -64,8 +68,8 @@ namespace serial_scope_wpf.ViewModels
         // 存储当前过滤ID集合
         private HashSet<string> _activeFrameIdSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        // 原始未过滤条目（用于恢复）
-        private List<TraceEntryViewModel> _allEntries = new List<TraceEntryViewModel>();
+        // 分块虚拟化存储（替代 _allEntries，支持千万级记录）
+        private readonly TraceChunkStore _chunkStore = new();
 
         /// <summary>是否暂停更新</summary>
         public bool IsPaused
@@ -252,19 +256,26 @@ namespace serial_scope_wpf.ViewModels
             if (IsPaused) return;
 
             ApplySequenceAndTimeDelta(entry);
-
-            // 设置时间显示格式
             entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
-            // 按帧ID与上一包数据比较，初始化逐字节淡化
             PrepareFrameHighlight(entry);
 
-            // 新增：存储到全量列表
-            _allEntries.Add(entry);
+            // 存入分块存储（后台持久化）
+            var record = ToTraceRecord(entry);
+            _chunkStore.Append(record);
 
-            // 超过上限时，批量移除最旧记录，避免内存持续增长
-            TrimTraceEntries();
+            if (_isStreamingMode && _activeFrameIdSet.Count == 0)
+            {
+                // 实时流模式：直接追加到 UI 列表，不走 ChunkStore 读取
+                StreamAppendToUi(entry);
+            }
+            else
+            {
+                // 非流模式：回收 ViewModel，等 RefreshPaging 从 ChunkStore 加载
+                ReturnEntryToPool(entry);
+            }
 
-            RefreshPaging(followLatest: !IsBlockScrollVisible);
+            // 仅更新滑条元数据（轻量，不触发 UI 重建）
+            UpdateBlockMetadata();
         }
 
         /// <summary>批量添加Trace条目，减少滚动/裁剪频率</summary>
@@ -272,17 +283,133 @@ namespace serial_scope_wpf.ViewModels
         {
             if (IsPaused || entries == null || entries.Count == 0) return;
 
+            var records = new List<TraceRecord>(entries.Count);
             foreach (var entry in entries)
             {
                 ApplySequenceAndTimeDelta(entry);
                 entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
                 PrepareFrameHighlight(entry);
-                _allEntries.Add(entry);
+                records.Add(ToTraceRecord(entry));
             }
 
-            TrimTraceEntries();
+            _chunkStore.AppendRange(records);
 
-            RefreshPaging(followLatest: !IsBlockScrollVisible);
+            if (_isStreamingMode && _activeFrameIdSet.Count == 0)
+            {
+                // 实时流模式：批量追加到 UI 列表
+                StreamAppendBatchToUi(entries);
+            }
+            else
+            {
+                // 非流模式：回收所有 ViewModel
+                foreach (var entry in entries)
+                {
+                    ReturnEntryToPool(entry);
+                }
+            }
+
+            UpdateBlockMetadata();
+        }
+
+        /// <summary>
+        /// 实时流模式：直接追加单条 VM 到 TraceEntries 尾部
+        /// 超过 PageSize 时移除头部，维持滑动窗口
+        /// </summary>
+        private void StreamAppendToUi(TraceEntryViewModel entry)
+        {
+            TraceEntries.Add(entry);
+
+            // 超过 PageSize 时，移除最旧的条目（FIFO 滑动窗口）
+            while (TraceEntries.Count > PageSize)
+            {
+                var removed = TraceEntries[0];
+                TraceEntries.RemoveAt(0);
+                ReturnEntryToPool(removed);
+            }
+
+            // 自动滚动到底部
+            if (!UserHasScrolled)
+            {
+                ScrollToEndAction?.Invoke();
+            }
+        }
+
+        /// <summary>
+        /// 实时流模式：批量追加 VM，先裁剪头部再追加，减少 CollectionChanged 次数
+        /// </summary>
+        private void StreamAppendBatchToUi(IReadOnlyList<TraceEntryViewModel> entries)
+        {
+            int incoming = entries.Count;
+
+            if (incoming >= PageSize)
+            {
+                // 新数据超过一页：回收全部旧的，只保留新数据的最后 PageSize 条
+                foreach (var old in TraceEntries)
+                {
+                    ReturnEntryToPool(old);
+                }
+                TraceEntries.Clear();
+
+                int skip = incoming - PageSize;
+                for (int i = 0; i < incoming; i++)
+                {
+                    if (i < skip)
+                    {
+                        ReturnEntryToPool(entries[i]);
+                    }
+                    else
+                    {
+                        TraceEntries.Add(entries[i]);
+                    }
+                }
+            }
+            else
+            {
+                // 先移除头部腾出空间，再批量追加
+                int overflow = TraceEntries.Count + incoming - PageSize;
+                for (int i = 0; i < overflow; i++)
+                {
+                    if (TraceEntries.Count == 0) break;
+                    var removed = TraceEntries[0];
+                    TraceEntries.RemoveAt(0);
+                    ReturnEntryToPool(removed);
+                }
+
+                // 追加所有新条目
+                foreach (var entry in entries)
+                {
+                    TraceEntries.Add(entry);
+                }
+            }
+
+            // 自动滚动到底部
+            if (!UserHasScrolled)
+            {
+                ScrollToEndAction?.Invoke();
+            }
+        }
+
+        /// <summary>
+        /// 仅更新滑条元数据（块数/最大值/高度），不触发 UI 内容重建
+        /// </summary>
+        private void UpdateBlockMetadata()
+        {
+            long total = _chunkStore.TotalCount;
+            int blocks = Math.Max(1, (int)Math.Ceiling(total / (double)PageSize));
+
+            if (blocks != BlockCount)
+            {
+                BlockCount = blocks;
+                BlockScrollMaximum = Math.Max(0, blocks - 1);
+                BlockScrollHeight = Math.Max(80, Math.Min(320, blocks * 18));
+            }
+
+            if (_isStreamingMode)
+            {
+                // 流模式下，块索引始终跟随最新
+                CurrentBlockIndex = Math.Max(0, blocks - 1);
+                PendingBlockIndex = CurrentBlockIndex;
+            }
         }
         // 新增：应用过滤逻辑
         private void ApplyFrameIdFilter()
@@ -299,7 +426,10 @@ namespace serial_scope_wpf.ViewModels
                 var norm = id.StartsWith("0x") ? id.Substring(2) : id;
                 _activeFrameIdSet.Add(norm);
             }
-            RefreshPaging(followLatest: false, resetPending: true);
+
+            // 有过滤条件时退出流模式（需要从 ChunkStore 过滤），无过滤时恢复流模式
+            _isStreamingMode = _activeFrameIdSet.Count == 0;
+            RefreshPaging(followLatest: _isStreamingMode, resetPending: true);
         }
 
         // 判断帧ID是否匹配过滤集合
@@ -310,47 +440,10 @@ namespace serial_scope_wpf.ViewModels
             return _activeFrameIdSet.Contains(norm);
         }
 
-        private void TrimTraceEntries()
-        {
-            // 优先限制全量列表，避免内存无限增长
-            if (_allEntries.Count > MaxTraceEntries)
-            {
-                int removeAllCount = _allEntries.Count - MaxTraceEntries;
-                for (int i = 0; i < removeAllCount; i++)
-                {
-                    var removed = _allEntries[0];
-                    _allEntries.RemoveAt(0);
-                    if (TraceEntries.Contains(removed))
-                    {
-                        TraceEntries.Remove(removed);
-                    }
-                    ReturnEntryToPool(removed);
-                }
-            }
+        // TrimTraceEntries 已被 TraceChunkStore 的 LRU 缓存机制替代
+        // ChunkStore 自动将旧块溢出到磁盘，内存占用可控
 
-            if (TraceEntries.Count <= MaxTraceEntries) return;
-
-            int removeCount = TraceEntries.Count - MaxTraceEntries;
-            if (removeCount < TraceTrimBatch)
-            {
-                removeCount = TraceTrimBatch;
-            }
-
-            if (removeCount > TraceEntries.Count)
-            {
-                removeCount = TraceEntries.Count;
-            }
-
-            for (int i = 0; i < removeCount; i++)
-            {
-                var removed = TraceEntries[0];
-                TraceEntries.RemoveAt(0);
-                _allEntries.Remove(removed);
-                ReturnEntryToPool(removed);
-            }
-        }
-
-        /// <summary>清空Trace（同时清空历史数据）</summary>
+        /// <summary>清空Trace（同时清空历史数据和磁盘缓存）</summary>
         private void ClearTrace()
         {
             foreach (var entry in TraceEntries)
@@ -360,14 +453,16 @@ namespace serial_scope_wpf.ViewModels
             TraceEntries.Clear();
             _lastFrameData.Clear();
             _unchangedStreaks.Clear();
-            _allEntries.Clear();
+            _chunkStore.Clear();
             _activeFrameIdSet.Clear();
             FilterFrameIds = string.Empty;
             _sequenceIndex = 0;
             _lastTimeSeconds = null;
             CurrentBlockIndex = 0;
             PendingBlockIndex = 0;
-            RefreshPaging(followLatest: false, resetPending: true);
+            _isStreamingMode = true;
+            UserHasScrolled = false;
+            UpdateBlockMetadata();
         }
 
         /// <summary>
@@ -425,6 +520,9 @@ namespace serial_scope_wpf.ViewModels
             if (target < 0) target = 0;
             if (target > BlockScrollMaximum) target = BlockScrollMaximum;
             if (target == CurrentBlockIndex) return;
+
+            // 用户手动选择了块 → 退出流模式，从 ChunkStore 加载整页
+            _isStreamingMode = false;
             CurrentBlockIndex = target;
             PendingBlockIndex = CurrentBlockIndex;
             RefreshPaging(followLatest: false);
@@ -439,8 +537,11 @@ namespace serial_scope_wpf.ViewModels
                 return;
             }
 
-            var filtered = GetFilteredEntries();
-            int total = filtered.Count;
+            // 从 ChunkStore 获取过滤后的总数
+            long filteredTotal = _chunkStore.GetFilteredCount(
+                _activeFrameIdSet.Count > 0 ? _activeFrameIdSet : null!);
+            int total = (int)Math.Min(filteredTotal, int.MaxValue);
+
             int blocks = Math.Max(1, (int)Math.Ceiling(total / (double)PageSize));
             BlockCount = blocks;
             BlockScrollMaximum = Math.Max(0, blocks - 1);
@@ -462,13 +563,31 @@ namespace serial_scope_wpf.ViewModels
                 PendingBlockIndex = CurrentBlockIndex;
             }
 
-            int start = CurrentBlockIndex * PageSize;
-            int end = Math.Min(start + PageSize, total);
+            int pageStart = CurrentBlockIndex * PageSize;
 
-            TraceEntries.Clear();
-            for (int i = start; i < end; i++)
+            // 从 ChunkStore 读取当前页的 TraceRecord
+            List<TraceRecord> pageRecords;
+            if (_activeFrameIdSet.Count > 0)
             {
-                TraceEntries.Add(filtered[i]);
+                pageRecords = _chunkStore.GetFilteredRange(_activeFrameIdSet, pageStart, PageSize);
+            }
+            else
+            {
+                pageRecords = _chunkStore.GetRange(pageStart, PageSize);
+            }
+
+            // 回收旧的 ViewModel
+            foreach (var old in TraceEntries)
+            {
+                ReturnEntryToPool(old);
+            }
+            TraceEntries.Clear();
+
+            // 从 TraceRecord 创建 ViewModel 用于显示
+            foreach (var record in pageRecords)
+            {
+                var vm = CreateViewModelFromRecord(record);
+                TraceEntries.Add(vm);
             }
 
             RecalculateVisibleTimeDelta();
@@ -494,16 +613,6 @@ namespace serial_scope_wpf.ViewModels
                 }
                 entry.UpdateSequenceInfo(entry.Index, delta.ToString("F3"));
             }
-        }
-
-        private List<TraceEntryViewModel> GetFilteredEntries()
-        {
-            if (_activeFrameIdSet.Count == 0)
-            {
-                return _allEntries.ToList();
-            }
-
-            return _allEntries.Where(e => IsFrameIdMatch(e.FrameId)).ToList();
         }
 
         private void UpdateBlockScrollVisibility()
@@ -538,7 +647,7 @@ namespace serial_scope_wpf.ViewModels
                 return true;
             }
 
-            dispatcher.Invoke(action);
+            dispatcher.BeginInvoke(action, DispatcherPriority.Background);
             return false;
         }
 
@@ -548,7 +657,18 @@ namespace serial_scope_wpf.ViewModels
                 || e.PropertyName == nameof(MainViewModel.DataSourceMode))
             {
                 UpdateBlockScrollVisibility();
-                RefreshPaging(followLatest: !IsBlockScrollVisible, resetPending: true);
+
+                // 连接时恢复流模式，断开时保持当前模式
+                if (_mainViewModel?.IsConnected == true)
+                {
+                    _isStreamingMode = true;
+                    UserHasScrolled = false;
+                }
+                else
+                {
+                    // 断开时刷新一次以确保滑条正确
+                    RefreshPaging(followLatest: false, resetPending: true);
+                }
             }
         }
 
@@ -557,7 +677,17 @@ namespace serial_scope_wpf.ViewModels
             if (e.PropertyName == "IsPlaying")
             {
                 UpdateBlockScrollVisibility();
-                RefreshPaging(followLatest: !IsBlockScrollVisible, resetPending: true);
+
+                bool isPlaying = _mainViewModel?.SendReplayViewModel?.ReplayViewModel?.IsPlaying ?? false;
+                if (isPlaying)
+                {
+                    _isStreamingMode = true;
+                    UserHasScrolled = false;
+                }
+                else
+                {
+                    RefreshPaging(followLatest: false, resetPending: true);
+                }
             }
         }
 
@@ -572,43 +702,115 @@ namespace serial_scope_wpf.ViewModels
             };
         }
 
-        /// <summary>滚动到底部（重置智能滚动状态）</summary>
+        /// <summary>滚动到底部（重置智能滚动状态，恢复流模式）</summary>
         private void ScrollToEnd()
         {
-            ScrollToEndAction?.Invoke();
-            // 重置用户滚动状态，恢复自动滚动
+            // 恢复流模式：回到最新数据追踪
+            _isStreamingMode = true;
             UserHasScrolled = false;
+
+            // 刷新一次以加载最新页
+            RefreshPaging(followLatest: true, resetPending: true);
+
+            ScrollToEndAction?.Invoke();
         }
 
         /// <summary>更新基准时间（用于回放模式）</summary>
         public void UpdateBaseTime(DateTime newBaseTime)
         {
             _baseTime = newBaseTime;
-            UpdateAllRelativeTimes(); // 先更新相对时间
-            UpdateAllTimeDisplays(); // 再更新显示格式
+            // 分块虚拟化后，只更新当前显示页的时间格式
+            UpdateVisibleTimeDisplays();
         }
 
-        /// <summary>更新所有条目的相对时间</summary>
+        /// <summary>更新所有条目的相对时间（分块虚拟化后已不适用，保留兼容接口）</summary>
         public void UpdateAllRelativeTimes()
         {
-            for (int i = 0; i < _allEntries.Count; i++)
-            {
-                var entry = _allEntries[i];
-                // 计算从基准时间开始的相对秒数
-                double relativeSeconds = (entry.RawData != null && entry.RawData.Length >= 8)
-                    ? BitConverter.ToDouble(entry.RawData, 0) // 如果有存储的时间戳数据
-                    : i * 0.1; // 简单估算，否则使用索引乘以0.1秒
-                entry.UpdateRelativeTime(relativeSeconds);
-            }
+            // 分块虚拟化后，TraceRecord 中的 TimeStamp 在写入时已确定
+            // 只需刷新当前页显示即可
         }
 
-        /// <summary>更新所有条目的时间显示</summary>
+        /// <summary>更新所有条目的时间显示（分块虚拟化后只刷新当前页）</summary>
         public void UpdateAllTimeDisplays()
         {
-            foreach (var entry in _allEntries)
+            UpdateVisibleTimeDisplays();
+        }
+
+        /// <summary>更新当前可见页的时间显示格式</summary>
+        private void UpdateVisibleTimeDisplays()
+        {
+            foreach (var entry in TraceEntries)
             {
                 entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
             }
+        }
+
+        /// <summary>
+        /// 将 TraceEntryViewModel 转换为轻量 TraceRecord（用于持久化存储）
+        /// </summary>
+        private static TraceRecord ToTraceRecord(TraceEntryViewModel vm)
+        {
+            double timeSeconds = 0.0;
+            if (double.TryParse(vm.RawTimeStamp, out var ts))
+            {
+                timeSeconds = ts;
+            }
+
+            return new TraceRecord
+            {
+                Index = vm.Index,
+                TimeSeconds = timeSeconds,
+                TimeStamp = vm.RawTimeStamp,
+                FrameId = vm.FrameId,
+                Direction = vm.Direction,
+                Length = vm.Length,
+                Data = vm.Data,
+                RawData = vm.RawData?.ToArray(),
+            };
+        }
+
+        /// <summary>
+        /// 从 TraceRecord 创建 TraceEntryViewModel（用于 UI 显示）
+        /// 使用对象池减少 GC 压力
+        /// </summary>
+        private TraceEntryViewModel CreateViewModelFromRecord(TraceRecord record)
+        {
+            var model = new TraceEntry
+            {
+                Index = record.Index,
+                TimeStamp = record.TimeStamp,
+                FrameId = record.FrameId,
+                Direction = record.Direction,
+                Length = record.Length,
+                Data = record.Data,
+                RawData = record.RawData,
+            };
+
+            var vm = CreateTraceEntryViewModel(model);
+            vm.UpdateSequenceInfo(record.Index, "0.000");
+            vm.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
+
+            // 恢复高亮效果（从 lastFrameData 重建）
+            if (record.RawData != null && record.RawData.Length > 0)
+            {
+                _lastFrameData.TryGetValue(record.FrameId, out var lastData);
+                if (!_unchangedStreaks.TryGetValue(record.FrameId, out var streaks)
+                    || streaks.Length != record.RawData.Length)
+                {
+                    // 对于从磁盘加载的历史数据，默认最低亮度
+                    streaks = new int[record.RawData.Length];
+                    for (int i = 0; i < streaks.Length; i++) streaks[i] = 3;
+                }
+                vm.UpdateHighlightWithStreaks(lastData, streaks);
+            }
+
+            return vm;
+        }
+
+        /// <summary>释放 ChunkStore 资源（清理临时文件）</summary>
+        public void Dispose()
+        {
+            _chunkStore.Dispose();
         }
 
         /// <summary>高亮褪色定时器回调</summary>

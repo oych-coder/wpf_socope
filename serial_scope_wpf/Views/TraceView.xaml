@@ -51,8 +51,9 @@
                 <ListView x:Name="TraceListView" ItemsSource="{Binding TraceEntries}" BorderThickness="0"
                           VirtualizingStackPanel.IsVirtualizing="True"
                           VirtualizingStackPanel.IsVirtualizingWhenGrouping="True"
-                          VirtualizingStackPanel.VirtualizationMode="Standard"
+                          VirtualizingStackPanel.VirtualizationMode="Recycling"
                           ScrollViewer.IsDeferredScrollingEnabled="False"
+                          ScrollViewer.CanContentScroll="True"
                           ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListView.View>
                         <GridView AllowsColumnReorder="False">

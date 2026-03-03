@@ -328,10 +328,10 @@ namespace serial_scope_wpf.ViewModels
 
             ApplySignalPalette();
 
-            // Trace 微批量刷新定时器（10ms），仅用于 Trace 刷新
+            // Trace 微批量刷新定时器（50ms），仅用于 Trace 刷新
             _traceFlushTimer = new DispatcherTimer
             {
-                Interval = TimeSpan.FromMilliseconds(10)
+                Interval = TimeSpan.FromMilliseconds(50)
             };
             _traceFlushTimer.Tick += (s, e) => FlushTraceQueue();
             _traceFlushTimer.Start();
@@ -1238,10 +1238,11 @@ namespace serial_scope_wpf.ViewModels
         }
 
         /// <summary>
-        /// 清理资源
+        /// 清理资源（包括 Trace 分块存储临时文件）
         /// </summary>
         public void Dispose()
         {
+            TraceViewModel?.Dispose();
         }
 
     }
