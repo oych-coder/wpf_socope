@@ -4,6 +4,7 @@ using serial_scope_wpf.ViewModels;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -64,6 +65,9 @@ namespace serial_scope_wpf.Controls
 
         private readonly List<PlotChannel> _channels = new();
         private readonly DispatcherTimer _refreshTimer;
+
+        // Fix 8b：脏标志——有新数据/交互时置 true，定时器 Tick 仅在 dirty 时刷新
+        private volatile bool _renderDirty = true;
 
         // ═══════════════════════════════════════════════════
         //  视图状态
@@ -483,16 +487,17 @@ namespace serial_scope_wpf.Controls
                         {
                             // 使用CurrentTime而不是_mockTime，这样回放和实时数据都能正确显示
                             channel.AddPoint(CurrentTime, value);
-                            DebugLog.WriteLine($"[MultiChannelPlotControl] Added point to channel '{channel.Name}': time={CurrentTime:F3}, value={value}\n");
+                            _renderDirty = true; // Fix 8b：有新数据，标记需要重绘
+                           // DebugLog.WriteLine($"[MultiChannelPlotControl] Added point to channel '{channel.Name}': time={CurrentTime:F3}, value={value}\n");
                         }
                         else
                         {
-                            DebugLog.WriteLine($"[MultiChannelPlotControl] Failed to parse value '{signal.Value}' for signal '{signal.Name}'\n");
+                           // DebugLog.WriteLine($"[MultiChannelPlotControl] Failed to parse value '{signal.Value}' for signal '{signal.Name}'\n");
                         }
                     }
                     else
                     {
-                        DebugLog.WriteLine($"[MultiChannelPlotControl] No channel found for signal '{signal.Name}'\n");
+                       // DebugLog.WriteLine($"[MultiChannelPlotControl] No channel found for signal '{signal.Name}'\n");
                     }
                 }
                 else if (e.PropertyName == nameof(SignalItemViewModel.IsVisible) || e.PropertyName == nameof(SignalItemViewModel.Color))
@@ -577,7 +582,15 @@ namespace serial_scope_wpf.Controls
             {
                 Interval = TimeSpan.FromMilliseconds(50)
             };
-            _refreshTimer.Tick += (_, _) => InvalidateVisual();
+            _refreshTimer.Tick += (_, _) =>
+            {
+                // Fix 8b：只有脏标志为 true 时才触发重绘，避免无数据时空转 OnRender
+                if (_renderDirty)
+                {
+                    _renderDirty = false;
+                    InvalidateVisual();
+                }
+            };
 
             // 使用 Clip 防止绘制溢出
             ClipToBounds = true;
@@ -888,9 +901,12 @@ namespace serial_scope_wpf.Controls
             }
         }
 
+        // Fix 8：复用可见通道列表，避免每帧 OnRender 都 new List<PlotChannel>
+        private readonly List<PlotChannel> _visibleChannelsCache = new();
+
         private List<PlotChannel> GetVisibleChannels()
         {
-            var visibleChannels = new List<PlotChannel>();
+            _visibleChannelsCache.Clear();
             for (int i = 0; i < _channels.Count; i++)
             {
                 var channel = _channels[i];
@@ -900,9 +916,9 @@ namespace serial_scope_wpf.Controls
                     isVisible = Signals[i].IsVisible;
                     channel.Color = ((SolidColorBrush)Signals[i].Color).Color;
                 }
-                if (isVisible) visibleChannels.Add(channel);
+                if (isVisible) _visibleChannelsCache.Add(channel);
             }
-            return visibleChannels;
+            return _visibleChannelsCache;
         }
 
         // ═══════════════════════════════════════════════════
@@ -1119,16 +1135,11 @@ namespace serial_scope_wpf.Controls
             double drawHeight = drawBottom - drawTop;
             if (drawHeight <= 0) return;
 
-            // 创建信号画笔
-            var signalBrush = new SolidColorBrush(channel.Color);
-            signalBrush.Freeze();
-            double thickness = 1.0;
-            if (canHighlight && !string.IsNullOrEmpty(selectedName) && channel.Name == selectedName)
-            {
-                thickness = 2.5;
-            }
-            var signalPen = new Pen(signalBrush, thickness);
-            signalPen.Freeze();
+            // Fix 8b：复用 Pen/Brush（Color 不变时不重新分配）
+            channel.EnsurePen();
+            bool isHighlighted = canHighlight && !string.IsNullOrEmpty(selectedName) && channel.Name == selectedName;
+            var signalPen   = isHighlighted ? channel.CachedPen2! : channel.CachedPen1!;
+            var signalBrush = channel.CachedBrush!;
 
             // 仅绘制可视范围内的内容，减少无效绘制
             dc.PushClip(new RectangleGeometry(trackRect));
@@ -1137,11 +1148,12 @@ namespace serial_scope_wpf.Controls
                 // 构建曲线几何
                 if (UseMinMaxSampling)
                 {
-                    DrawMinMaxSampledGeometry(dc, trackRect, timeData, valueData, startIdx, endIdx, yMin, yMax, drawTop, drawBottom, signalPen);
+                    DrawMinMaxSampledGeometry(dc, channel, trackRect, timeData, valueData, startIdx, endIdx, yMin, yMax, drawTop, drawBottom, signalPen);
                 }
                 else
                 {
-                    var geometry = new StreamGeometry();
+                    // Fix 8b：复用 StreamGeometry（Open() 清空旧路径，不 new）
+                    var geometry = channel.CurveGeometry;
                     using (var ctx = geometry.Open())
                     {
                         bool started = false;
@@ -1167,7 +1179,7 @@ namespace serial_scope_wpf.Controls
                             }
                         }
                     }
-                    geometry.Freeze();
+                    // Fix 8b：geometry 复用，不 Freeze
                     dc.DrawGeometry(null, signalPen, geometry);
                 }
 
@@ -1199,6 +1211,7 @@ namespace serial_scope_wpf.Controls
         /// </summary>
         private void DrawMinMaxSampledGeometry(
             DrawingContext dc,
+            PlotChannel channel,
             Rect trackRect,
             RingBuffer<float> timeData,
             RingBuffer<float> valueData,
@@ -1216,7 +1229,8 @@ namespace serial_scope_wpf.Controls
             int pixelWidth = Math.Max(1, (int)Math.Round(trackRect.Width));
             double pixelsPerSecond = (pixelWidth - 1) / span;
 
-            var geometry = new StreamGeometry();
+            // Fix 8b：复用 channel.CurveGeometry，不 new StreamGeometry
+            var geometry = channel.CurveGeometry;
             using (var ctx = geometry.Open())
             {
                 bool started = false;
@@ -1279,7 +1293,7 @@ namespace serial_scope_wpf.Controls
                 FlushBucket();
             }
 
-            geometry.Freeze();
+            // Fix 8b：geometry 复用，不 Freeze（Freeze 后无法 Open() 重写）
             dc.DrawGeometry(null, signalPen, geometry);
         }
 
@@ -1294,13 +1308,11 @@ namespace serial_scope_wpf.Controls
 
             // 注：不再在 Y 轴区域绘制信号名称，信号名称由左侧信号列表面板显示
 
-            // 列表模式：Y轴刻度线与刻度值使用信号颜色，保证与曲线一致
-            var axisBrush = new SolidColorBrush(channel.Color);
-            axisBrush.Freeze();
-            var majorTickPen = new Pen(axisBrush, 1);
-            majorTickPen.Freeze();
-            var minorTickPen = new Pen(axisBrush, 1);
-            minorTickPen.Freeze();
+            // Fix 8b：复用 channel.CachedPen1/CachedBrush（颜色不变时不重新分配）
+            channel.EnsurePen();
+            var axisBrush = channel.CachedBrush!;
+            var majorTickPen = channel.CachedPen1!;
+            var minorTickPen = channel.CachedPen1!;
 
             double drawHeight = Math.Max(0, drawBottom - drawTop);
             double labelHeight = GetTickLabelHeight();
@@ -1390,10 +1402,10 @@ namespace serial_scope_wpf.Controls
             for (int ci = 0; ci < channels.Count; ci++)
             {
                 var channel = channels[ci];
-                var colorBrush = new SolidColorBrush(channel.Color);
-                colorBrush.Freeze();
-                var colorPen = new Pen(colorBrush, 1);
-                colorPen.Freeze();
+                // Fix 8b：复用通道 Pen，颜色不变时不重新分配
+                channel.EnsurePen();
+                var colorBrush = channel.CachedBrush!;
+                var colorPen   = channel.CachedPen1!;
 
                 // 统一数值刻度显示：用彩色短刻度线 + 第一个通道显示刻度值
                 bool showLabel = (ci == labelChannelIndex); // 仅第一个通道显示数值
@@ -1687,10 +1699,15 @@ namespace serial_scope_wpf.Controls
             return (niceMin, niceMax, niceStep, minorStep);
         }
 
+        // Fix 8b：GetTickLabelHeight 结果缓存（字体高度不随数据变化）
+        private double _cachedTickLabelHeight = -1;
+
         private double GetTickLabelHeight()
         {
+            if (_cachedTickLabelHeight > 0) return _cachedTickLabelHeight;
             var text = MakeText("0000", 9, _tickLabelBrush, _monoTypeface);
-            return text.Height + 5;
+            _cachedTickLabelHeight = text.Height + 5;
+            return _cachedTickLabelHeight;
         }
 
         private static double NiceNumber(double value, bool round)
@@ -2057,16 +2074,41 @@ namespace serial_scope_wpf.Controls
             return seconds.ToString(format, CultureInfo.InvariantCulture);
         }
 
-        /// <summary>创建 FormattedText（带最大宽度裁切）</summary>
+        // Fix 8b：FormattedText 缓存（刻度标签字符串有限，按 (text+fontSize) 缓存复用）
+        // 对于 _tickLabelBrush 路径直接用字符串 key；对于彩色通道 Brush，用 brush 实例地址作 key 前缀
+        private readonly Dictionary<string, FormattedText> _textCache = new(128);
+
+        /// <summary>创建 FormattedText（带最大宽度裁切）。刻度标签会被缓存复用。</summary>
         private FormattedText MakeText(string text, double fontSize, Brush brush, Typeface typeface, double maxWidth = double.MaxValue)
         {
+            // 有 maxWidth 限制的调用不缓存（宽度约束会改变布局）
+            if (maxWidth < double.MaxValue)
+            {
+                var ftu = new FormattedText(
+                    text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+                    typeface, fontSize, brush,
+                    VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                ftu.MaxTextWidth = maxWidth;
+                ftu.Trimming = TextTrimming.CharacterEllipsis;
+                return ftu;
+            }
+
+            // 可缓存路径：Brush 和字体固定，按 (brushAddr_fontSize_text) 为 key
+            // Brush 为 Frozen SolidColorBrush，同一通道每帧引用相同实例，可用地址区分
+            string key = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(brush)
+                         + "\x01" + fontSize.ToString("F0") + "\x01" + text;
+            if (_textCache.TryGetValue(key, out var cached))
+                return cached;
+
+            // 缓存超过上限时清空，防止长期运行中缓存无限增长（刻度标签有限，一般不超过 256 条）
+            if (_textCache.Count > 512) _textCache.Clear();
+
             var ft = new FormattedText(
                 text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
                 typeface, fontSize, brush,
                 VisualTreeHelper.GetDpi(this).PixelsPerDip);
-            if (maxWidth < double.MaxValue)
-                ft.MaxTextWidth = maxWidth;
             ft.Trimming = TextTrimming.CharacterEllipsis;
+            _textCache[key] = ft;
             return ft;
         }
 

@@ -46,8 +46,15 @@ namespace serial_scope_wpf.Views
             if (DataContext is not TraceViewModel vm || _isProgrammaticScroll)
                 return;
 
-            // 检测用户是否手动滚动（垂直方向有变化且不是微小变化）
-            if (Math.Abs(e.VerticalChange) > 1)
+            // 检测用户是否手动滚动：
+            //   条件1：垂直方向有明显位移（>1px）
+            //   条件2：ExtentHeight 没变（排除行内容高度变化导致的被动滚动）
+            //   条件3：ViewportHeight 没变（排除窗口大小调整）
+            // Fix 9：Ring 满杯后 AbsorbFrom 修改 ByteItems 可能触发行高变化 → ExtentHeightChange≠0
+            //         此时不应判定为用户手动滚动，否则 UserHasScrolled=true 后 ScrollToEnd 永远不触发
+            bool isContentDrivenScroll = Math.Abs(e.ExtentHeightChange) > 0.5
+                                      || Math.Abs(e.ViewportHeightChange) > 0.5;
+            if (Math.Abs(e.VerticalChange) > 1 && !isContentDrivenScroll)
             {
                 vm.UserHasScrolled = true;
             }
@@ -63,15 +70,28 @@ namespace serial_scope_wpf.Views
             }
         }
 
-        /// <summary>滚动到最新条目</summary>
+        /// <summary>
+        /// 滚动到最新条目。
+        /// Fix 9b：ScrollToEnd() 是异步的，ScrollChanged 在下一个布局帧才触发。
+        /// 必须用 Dispatcher.BeginInvoke 延迟清除 _isProgrammaticScroll，
+        /// 确保 ScrollChanged 触发时标志仍为 true，防止误判为用户操作。
+        /// </summary>
         private void ScrollToLatestItem()
         {
-            if (TraceListView.Items.Count > 0)
+            if (_scrollViewer != null)
             {
-                _isProgrammaticScroll = true; // 标记为程序滚动
-                var lastItem = TraceListView.Items[TraceListView.Items.Count - 1];
-                TraceListView.ScrollIntoView(lastItem);
-                _isProgrammaticScroll = false; // 重置标记
+                _isProgrammaticScroll = true;
+                _scrollViewer.ScrollToEnd();
+                // 延迟清除：等 ScrollChanged 在下一布局帧触发后再解除标志
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,
+                    () => { _isProgrammaticScroll = false; });
+            }
+            else if (TraceListView.Items.Count > 0)
+            {
+                _isProgrammaticScroll = true;
+                TraceListView.ScrollIntoView(TraceListView.Items[TraceListView.Items.Count - 1]);
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,
+                    () => { _isProgrammaticScroll = false; });
             }
         }
 

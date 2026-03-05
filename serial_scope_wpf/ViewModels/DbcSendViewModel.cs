@@ -1172,11 +1172,11 @@ namespace serial_scope_wpf.ViewModels
         private async Task SendListCoreAsync(CancellationToken token = default)
         {
             var selectedFrames = SendFrames.Where(f => f.IsSelected).ToList();
-            DebugLog.WriteLine($"DbcSendViewModel.SendListCoreAsync: Found {selectedFrames.Count} selected frames");
+           // DebugLog.WriteLine($"DbcSendViewModel.SendListCoreAsync: Found {selectedFrames.Count} selected frames");
 
             if (!selectedFrames.Any())
             {
-                DebugLog.WriteLine("DbcSendViewModel.SendListCoreAsync: No selected frames to send");
+              //  DebugLog.WriteLine("DbcSendViewModel.SendListCoreAsync: No selected frames to send");
                 return;
             }
 

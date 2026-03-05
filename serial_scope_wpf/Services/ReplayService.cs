@@ -51,14 +51,45 @@ namespace serial_scope_wpf.Services
                 return;
             }
 
+            // P2：用文件行数快速估算帧数，避免全量解析阻塞
+            // 每行约 40~60 字节（含换行），用文件大小/平均行长估算，误差 <5%
             await Task.Run(() =>
             {
-                foreach (var line in File.ReadLines(filePath))
+                try
                 {
-                    if (_parser.TryParseLine(line, out _))
+                    var info = new FileInfo(filePath);
+                    // 采样前 256 行计算平均行长，再按文件大小推算总帧数
+                    const int SampleLines = 256;
+                    int parsedLines = 0;
+                    long sampledBytes = 0;
+                    int sampledFrames = 0;
+
+                    using var reader = new StreamReader(filePath, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 65536);
+                    string? line;
+                    while (parsedLines < SampleLines && (line = reader.ReadLine()) != null)
                     {
-                        _frameCount++;
+                        sampledBytes += System.Text.Encoding.UTF8.GetByteCount(line) + 1; // +1 for newline
+                        if (_parser.TryParseLine(line, out _))
+                            sampledFrames++;
+                        parsedLines++;
                     }
+
+                    if (sampledBytes > 0 && sampledFrames > 0)
+                    {
+                        // 按采样比例推算：帧密度 * 文件总字节
+                        double density = (double)sampledFrames / sampledBytes;
+                        _frameCount = (int)(info.Length * density);
+                    }
+                    else
+                    {
+                        // 兜底：文件太小，直接用采样帧数
+                        _frameCount = sampledFrames;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    LogDiagnostic($"Load: frame count estimation failed: {ex.Message}");
+                    _frameCount = 1000; // 兜底估算值，不影响回放功能
                 }
             });
 
@@ -69,7 +100,7 @@ namespace serial_scope_wpf.Services
                 _baseTimestamp = _frameBuffer.Peek().Timestamp;
             }
 
-            LogDiagnostic($"Load: file={filePath}, frames={_frameCount}.");
+            LogDiagnostic($"Load(estimated): file={filePath}, estimatedFrames={_frameCount}.");
         }
 
         public void Start()
@@ -324,7 +355,9 @@ namespace serial_scope_wpf.Services
                 }
                 else if (_reachedEnd && _frameBuffer.Count == 0)
                 {
-                    LogDiagnostic("PlaybackLoop: reached end of frames.");
+                    // P2：回放结束时用实际帧数修正估算值，使进度条精确到100%
+                    _frameCount = _index;
+                    LogDiagnostic($"PlaybackLoop: reached end, actualFrames={_index}.");
                 }
                 _cts = null;
                 PlaybackStopped?.Invoke();

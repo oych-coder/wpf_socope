@@ -113,7 +113,7 @@ namespace serial_scope_wpf.ViewModels
 
         private bool CanExecuteClear()
         {
-            bool traceHas = (TraceEntries?.Count ?? 0) > 0;
+            bool traceHas = (TraceViewModel?.TraceEntries?.Count ?? 0) > 0;
             bool plotHas = (Signals?.Count ?? 0) > 0; // conservative
             return traceHas || plotHas;
         }
@@ -163,6 +163,8 @@ namespace serial_scope_wpf.ViewModels
         private readonly IDbcSender _dbcSender;
         private readonly SerialFrameLogService _serialFrameLogService;
         private readonly ConcurrentQueue<TraceEntry> _traceEntryQueue = new();
+        /// <summary>复用 List，避免 FlushTraceQueue 每 Tick 都 new List（Fix 3）</summary>
+        private readonly List<TraceEntryViewModel> _flushBatch = new(TraceFlushBatchLimit);
         private readonly ISendListConfigService _sendListConfigService;
         // 串口协议帧日志文件路径（仅记录满足协议帧格式的数据）
         private string _serialFrameLogFilePath;
@@ -170,7 +172,8 @@ namespace serial_scope_wpf.ViewModels
 
         // ── 集合 ──
         public ObservableCollection<SignalItemViewModel> Signals { get; } = new();
-        public ObservableCollection<TraceEntryViewModel> TraceEntries { get; } = new();
+        /// <summary>P3：转发到 TraceViewModel 的 RingObservableCollection（初始化后由 TraceViewModel 持有）</summary>
+        public Helpers.RingObservableCollection<TraceEntryViewModel>? TraceEntries => TraceViewModel?.TraceEntries;
         public ObservableCollection<ReplayFileViewModel> ReplayFiles { get; } = new();
         public ObservableCollection<SerialPortInfo> AvailablePorts { get; } = new();
         public ObservableCollection<string> AvailableBaudRates { get; } = new() { "9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600" };
@@ -222,9 +225,8 @@ namespace serial_scope_wpf.ViewModels
             _dbcSender = new DbcSender(_serialService);
             _serialFrameLogService = new SerialFrameLogService();
             _sendListConfigService = new SendListConfigService();
-            // 初始化串口协议帧日志文件路径
-            _serialFrameLogFilePath = _serialFrameLogService.GetDefaultSerialFrameLogFilePath();
-            _serialFrameLogService.InitializeSerialFrameLogPath(_serialFrameLogFilePath);
+            // 初始化日志路径备用（实际写入由 TraceViewModel.SetLogFilePath 在连接时触发）
+            _serialFrameLogFilePath = string.Empty;
 
             // 初始化外部文件管理器
             _externalFileManager = new ExternalFileManager(new DbcParser(), _protocolParser);
@@ -272,7 +274,8 @@ namespace serial_scope_wpf.ViewModels
             LoadReplayFiles();
 
             PlotViewModel = new PlotViewModel(Signals);
-            TraceViewModel = new TraceViewModel(TraceEntries, _baseTime);
+            // P3：TraceViewModel 自持 RingObservableCollection，不再接收外部 ObservableCollection
+            TraceViewModel = new TraceViewModel(_baseTime);
 
             // 设置子ViewModel的MainViewModel引用，用于数据源模式切换
             TraceViewModel.MainViewModel = this;
@@ -304,7 +307,8 @@ namespace serial_scope_wpf.ViewModels
             ToggleTimeDisplayModeCommand = new RelayCommand(_ => ExecuteToggleTimeDisplay(), _ => CanExecuteToggleTimeDisplay());
 
             // 当 TraceEntries 变化时，更新 ClearCommand 的可用性
-            TraceEntries.CollectionChanged += (s, e) => ClearCommand.RaiseCanExecuteChanged();
+            // P3：TraceEntries 是 TraceViewModel 持有的 RingObservableCollection，直接订阅
+            TraceViewModel.TraceEntries.CollectionChanged += (s, e) => ClearCommand.RaiseCanExecuteChanged();
             // 当 Signals 变化时，也触发 ClearCommand 可用性刷新（Plot 可能有数据）
             Signals.CollectionChanged += (s, e) => ClearCommand.RaiseCanExecuteChanged();
 
@@ -624,6 +628,11 @@ namespace serial_scope_wpf.ViewModels
                     _serialService.DataSent += OnDataSent;
                     DebugLog.WriteLine($"MainViewModel.ToggleConnectionAsync: Successfully connected to port {port}");
 
+                    // 生成新日志文件路径并告知 TraceViewModel（P0 Writer 开始写入新文件）
+                    _serialFrameLogFilePath = _serialFrameLogService.GetDefaultSerialFrameLogFilePath();
+                    TraceViewModel?.SetLogFilePath(_serialFrameLogFilePath);
+                    DebugLog.WriteLine($"MainViewModel.ToggleConnectionAsync: Log file path set to {_serialFrameLogFilePath}");
+
                     // 保存串口配置
                     SaveAppSettings();
 
@@ -660,16 +669,11 @@ namespace serial_scope_wpf.ViewModels
                     return;
                 }
                 // 记录协议帧到日志文件（后台队列，按时间戳排序写入）
-                _serialFrameLogService.EnqueueSerialFrameRecord(
-                    "RX",
-                    frame.RawData,
-                    frame.Timestamp,
-                    SerialFrameLogMaxBytes);
-
                 // 高频接收时避免日志IO阻塞（如需排查可临时开启）
                 // DebugLog.WriteLine($"MainViewModel.OnDataReceived: Processing {frame.RawData.Length} bytes: {BitConverter.ToString(frame.RawData)}");
 
                 // 创建Trace条目并入队（由10ms定时器批量刷新到UI）
+                // 注意：日志写入由 TraceViewModel._frameWriter 负责（P0 Writer），此处不再双写
                 var traceEntry = new TraceEntry
                 {
                     TimeStamp = $"{(now - _baseTime).TotalSeconds:F3}",
@@ -751,12 +755,7 @@ namespace serial_scope_wpf.ViewModels
             };
             _traceEntryQueue.Enqueue(txEntry);
 
-            // 记录协议帧到日志文件（后台队列，按时间戳排序写入）
-            _serialFrameLogService.EnqueueSerialFrameRecord(
-                "TX",
-                frame.RawData,
-                frame.Timestamp,
-                SerialFrameLogMaxBytes);
+            // 注意：日志写入由 TraceViewModel._frameWriter 负责（P0 Writer），此处不再双写
 
             // 在UI线程上更新所有UI相关属性
             System.Windows.Application.Current.Dispatcher.Invoke(() =>
@@ -775,6 +774,7 @@ namespace serial_scope_wpf.ViewModels
 
         /// <summary>
         /// Trace 队列批量刷新（由 DispatcherTimer 每10ms 调用）
+        /// Fix 3：复用 _flushBatch，不再每次 new List，消除高频 GC 压力
         /// </summary>
         private void FlushTraceQueue()
         {
@@ -788,18 +788,19 @@ namespace serial_scope_wpf.ViewModels
                 return;
             }
 
-            var batch = new List<TraceEntryViewModel>(TraceFlushBatchLimit);
+            // 复用预分配 List，仅 Clear，不 new（Fix 3）
+            _flushBatch.Clear();
             int count = 0;
             while (count < TraceFlushBatchLimit && _traceEntryQueue.TryDequeue(out var entry))
             {
                 var vm = TraceViewModel.CreateTraceEntryViewModel(entry);
-                batch.Add(vm);
+                _flushBatch.Add(vm);
                 count++;
             }
 
-            if (batch.Count > 0)
+            if (_flushBatch.Count > 0)
             {
-                TraceViewModel.AddTraceEntries(batch);
+                TraceViewModel.AddTraceEntries(_flushBatch);
             }
         }
 

@@ -424,11 +424,11 @@ namespace serial_scope_wpf.ViewModels
             // 在持有锁的情况下进行发送
             // 支持再次发送：收集所有选中项（不局限于 Pending），将非正在发送的项重置为 Pending 再逐个发送
             var selectedItems = SendItems.Where(item => item.IsSelected).ToList();
-            DebugLog.WriteLine($"RawSendViewModel.SendListCoreAsync: Found {selectedItems.Count} selected items");
+           // DebugLog.WriteLine($"RawSendViewModel.SendListCoreAsync: Found {selectedItems.Count} selected items");
 
             if (!selectedItems.Any())
             {
-                DebugLog.WriteLine("RawSendViewModel.SendListCoreAsync: No selected items to send");
+            //    DebugLog.WriteLine("RawSendViewModel.SendListCoreAsync: No selected items to send");
                 return;
             }
 

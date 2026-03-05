@@ -78,11 +78,11 @@ namespace serial_scope_wpf.Services
             var mapping = _root.Mappings.FirstOrDefault(m => m.Cmd == cmd);
             if (mapping != null)
             {
-                DebugLog.WriteLine($"[SignalMappingService] Found {mapping.Fields.Count} fields for CMD 0x{cmd:X2} (byte match)");
+                //DebugLog.WriteLine($"[SignalMappingService] Found {mapping.Fields.Count} fields for CMD 0x{cmd:X2} (byte match)");
                 return mapping.Fields;
             }
 
-            DebugLog.WriteLine($"[SignalMappingService] No mapping found for CMD 0x{cmd:X2}");
+           // DebugLog.WriteLine($"[SignalMappingService] No mapping found for CMD 0x{cmd:X2}");
             return Array.Empty<FieldMapping>();
         }
 
@@ -105,7 +105,7 @@ namespace serial_scope_wpf.Services
         {
             // frameData 包含整个 frame.Data（第0字节为 Cmd），payload 起点在 index 1
             int idx = 1 + field.Offset;
-            DebugLog.WriteLine($"[DecodeField] Decoding field '{field.Signal}' at offset {field.Offset}, type {field.Type}, frameData.Length={frameData.Length}, idx={idx}");
+           // DebugLog.WriteLine($"[DecodeField] Decoding field '{field.Signal}' at offset {field.Offset}, type {field.Type}, frameData.Length={frameData.Length}, idx={idx}");
             try
             {
                 switch (field.Type.ToLowerInvariant())
@@ -115,7 +115,7 @@ namespace serial_scope_wpf.Services
                         {
                             sbyte v = (sbyte)frameData[idx];
                             var result = (v * field.Factor).ToString();
-                            DebugLog.WriteLine($"[DecodeField] int8: raw={v}, factor={field.Factor}, result={result}");
+                            //DebugLog.WriteLine($"[DecodeField] int8: raw={v}, factor={field.Factor}, result={result}");
                             return result;
                         }
                         break;
@@ -124,7 +124,7 @@ namespace serial_scope_wpf.Services
                         {
                             byte v = frameData[idx];
                             var result = (v * field.Factor).ToString();
-                            DebugLog.WriteLine($"[DecodeField] uint8: raw={v}, factor={field.Factor}, result={result}");
+                           // DebugLog.WriteLine($"[DecodeField] uint8: raw={v}, factor={field.Factor}, result={result}");
                             return result;
                         }
                         break;
@@ -136,14 +136,14 @@ namespace serial_scope_wpf.Services
                             int bitLength = field.BitLength.HasValue ? Math.Max(1, field.BitLength.Value) : 1;
                             if (bitLength > 8 || bitOffset + bitLength > 8)
                             {
-                                DebugLog.WriteLine($"[DecodeField] bit: invalid bitLength={bitLength} at offset={bitOffset}, only support within single byte");
+                               // DebugLog.WriteLine($"[DecodeField] bit: invalid bitLength={bitLength} at offset={bitOffset}, only support within single byte");
                                 break;
                             }
 
                             int mask = (1 << bitLength) - 1;
                             int bitValue = (v >> bitOffset) & mask;
                             var result = (bitValue * field.Factor).ToString();
-                            DebugLog.WriteLine($"[DecodeField] bit: byte={v:X2}, bit={bitOffset}, bitLength={bitLength}, bitValue={bitValue}, factor={field.Factor}, result={result}");
+                            //DebugLog.WriteLine($"[DecodeField] bit: byte={v:X2}, bit={bitOffset}, bitLength={bitLength}, bitValue={bitValue}, factor={field.Factor}, result={result}");
                             return result;
                         }
                         break;
@@ -164,12 +164,12 @@ namespace serial_scope_wpf.Services
                             {
                                 short sv = (short)raw;
                                 result = (sv * field.Factor).ToString();
-                                DebugLog.WriteLine($"[DecodeField] int16: raw={raw}({sv}), factor={field.Factor}, result={result}");
+                               // DebugLog.WriteLine($"[DecodeField] int16: raw={raw}({sv}), factor={field.Factor}, result={result}");
                             }
                             else
                             {
                                 result = (raw * field.Factor).ToString();
-                                DebugLog.WriteLine($"[DecodeField] uint16: raw={raw}, factor={field.Factor}, result={result}");
+                               // DebugLog.WriteLine($"[DecodeField] uint16: raw={raw}, factor={field.Factor}, result={result}");
                             }
                             return result;
                         }
@@ -190,12 +190,12 @@ namespace serial_scope_wpf.Services
                             if (field.Type.ToLowerInvariant() == "int32")
                             {
                                 result = (((int)raw) * field.Factor).ToString();
-                                DebugLog.WriteLine($"[DecodeField] int32: raw={raw}({(int)raw}), factor={field.Factor}, result={result}");
+                                //DebugLog.WriteLine($"[DecodeField] int32: raw={raw}({(int)raw}), factor={field.Factor}, result={result}");
                             }
                             else
                             {
                                 result = (raw * field.Factor).ToString();
-                                DebugLog.WriteLine($"[DecodeField] uint32: raw={raw}, factor={field.Factor}, result={result}");
+                               // DebugLog.WriteLine($"[DecodeField] uint32: raw={raw}, factor={field.Factor}, result={result}");
                             }
                             return result;
                         }
@@ -208,7 +208,7 @@ namespace serial_scope_wpf.Services
                             if (field.Endianness?.ToUpperInvariant() == "BE") Array.Reverse(seg);
                             float f = BitConverter.ToSingle(seg, 0);
                             var result = (f * field.Factor).ToString("F3");
-                            DebugLog.WriteLine($"[DecodeField] float32: raw={f}, factor={field.Factor}, result={result}");
+                            //DebugLog.WriteLine($"[DecodeField] float32: raw={f}, factor={field.Factor}, result={result}");
                             return result;
                         }
                         break;
@@ -216,11 +216,11 @@ namespace serial_scope_wpf.Services
             }
             catch (Exception ex)
             {
-                DebugLog.WriteLine($"[DecodeField] Error decoding field '{field.Signal}': {ex.Message}");
+                //DebugLog.WriteLine($"[DecodeField] Error decoding field '{field.Signal}': {ex.Message}");
                 // ignore
             }
 
-            DebugLog.WriteLine($"[DecodeField] Failed to decode field '{field.Signal}'");
+            //DebugLog.WriteLine($"[DecodeField] Failed to decode field '{field.Signal}'");
             return null;
         }
     }

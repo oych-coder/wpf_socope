@@ -424,6 +424,10 @@ namespace serial_scope_wpf.ViewModels
                         // 设置总帧数用于进度计算
                         TotalFrames = _replayService.GetFrameCount();
 
+                        // 将回放文件路径告知 TraceViewModel（P1 MmfStore 建立回放索引）
+                        await _traceViewModel.OpenReplayLogAsync(file.FilePath, null, System.Threading.CancellationToken.None);
+                        DebugLog.WriteLine($"[ReplayViewModel.PlayCommand] TraceViewModel replay log opened: {file.FilePath}\n");
+
                         // 解析回放文件以获取总体时长（用于基于时间的进度），优先使用时间进度以解决丢帧/采样导致的进度偏差
                         try
                         {

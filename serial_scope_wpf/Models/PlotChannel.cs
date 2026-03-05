@@ -3,6 +3,7 @@ using System.Windows.Media;
 
 namespace serial_scope_wpf.Models
 {
+    // Fix 8b：为 StreamGeometry / Pen / Brush 添加通道级缓存，避免每帧 OnRender 重复分配
     /// <summary>
     /// 绘图通道数据模型
     /// 一个通道 = 一条信号曲线，包含数据缓冲区、颜色、Y轴范围等
@@ -57,6 +58,34 @@ namespace serial_scope_wpf.Models
 
         /// <summary>理论最大值（信号定义范围）</summary>
         public double? LimitMax { get; set; }
+
+        // ── 渲染缓存（Fix 8b：复用 StreamGeometry / Pen / Brush，避免每帧堆分配）──
+        /// <summary>曲线几何缓存（每帧 Open() 重写路径，不 new）</summary>
+        public StreamGeometry CurveGeometry { get; } = new StreamGeometry();
+        /// <summary>当前缓存的画笔颜色（Color 变化时重新生成 Pen）</summary>
+        private Color _cachedPenColor = Colors.Transparent;
+        /// <summary>曲线 Pen（1px，按 Color 缓存）</summary>
+        public Pen? CachedPen1 { get; private set; }
+        /// <summary>曲线 Pen（2.5px，选中高亮用，按 Color 缓存）</summary>
+        public Pen? CachedPen2 { get; private set; }
+        /// <summary>画刷缓存（配合 Pen）</summary>
+        public SolidColorBrush? CachedBrush { get; private set; }
+
+        /// <summary>确保 Pen/Brush 与当前 Color 匹配，颜色变化时重新生成并 Freeze</summary>
+        public void EnsurePen()
+        {
+            if (Color == _cachedPenColor && CachedPen1 != null) return;
+            _cachedPenColor = Color;
+            var brush = new SolidColorBrush(Color);
+            brush.Freeze();
+            CachedBrush = brush;
+            var pen1 = new Pen(brush, 1.0);
+            pen1.Freeze();
+            CachedPen1 = pen1;
+            var pen2 = new Pen(brush, 2.5);
+            pen2.Freeze();
+            CachedPen2 = pen2;
+        }
 
         private int _lodCounter;
         private int _lod1Count;
