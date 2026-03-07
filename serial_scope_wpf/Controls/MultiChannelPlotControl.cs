@@ -356,9 +356,8 @@ namespace serial_scope_wpf.Controls
         {
             if (d is MultiChannelPlotControl c)
             {
-                // Update internal mock time used for stamping points and refresh view.
+                // 更新内部时间戳，用于数据点打时间戳和刷新视图
                 c._mockTime = (double)e.NewValue;
-                // Removed debug log
                 // Keep auto-scroll enabled when external time advances unless user paused.
                 if (c._isAutoScroll)
                 {
@@ -488,16 +487,7 @@ namespace serial_scope_wpf.Controls
                             // 使用CurrentTime而不是_mockTime，这样回放和实时数据都能正确显示
                             channel.AddPoint(CurrentTime, value);
                             _renderDirty = true; // Fix 8b：有新数据，标记需要重绘
-                           // DebugLog.WriteLine($"[MultiChannelPlotControl] Added point to channel '{channel.Name}': time={CurrentTime:F3}, value={value}\n");
                         }
-                        else
-                        {
-                           // DebugLog.WriteLine($"[MultiChannelPlotControl] Failed to parse value '{signal.Value}' for signal '{signal.Name}'\n");
-                        }
-                    }
-                    else
-                    {
-                       // DebugLog.WriteLine($"[MultiChannelPlotControl] No channel found for signal '{signal.Name}'\n");
                     }
                 }
                 else if (e.PropertyName == nameof(SignalItemViewModel.IsVisible) || e.PropertyName == nameof(SignalItemViewModel.Color))
@@ -617,9 +607,6 @@ namespace serial_scope_wpf.Controls
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
             _refreshTimer.Stop();
-
-            // 移除定时器事件处理器
-            _refreshTimer.Tick -= (_, _) => { };
 
             // 清理 Signals 订阅
             var signals = Signals;
@@ -861,7 +848,7 @@ namespace serial_scope_wpf.Controls
         }
 
         // ═══════════════════════════════════════════════════
-        //  Mock 数据
+        //  通道初始化
         // ═══════════════════════════════════════════════════
 
         private void InitChannelsFromSignals()
@@ -1845,48 +1832,6 @@ namespace serial_scope_wpf.Controls
         }
 
         /// <summary>
-        /// 绘制跨区间时间戳：当时间轴覆盖多个分钟或小时区间时，左右两端显示完整时间戳
-        /// </summary>
-        private void DrawCrossIntervalTimestamps(DrawingContext dc, double left, double right, double top, string unitLabel)
-        {
-            // 检查是否需要显示跨区间时间戳
-            bool shouldShowTimestamps = false;
-            if (unitLabel == "min:s")
-            {
-                // 检查是否跨越了分钟边界
-                int startMinute = (int)(_viewXMin / 60);
-                int endMinute = (int)(_viewXMax / 60);
-                shouldShowTimestamps = startMinute != endMinute;
-            }
-            else if (unitLabel == "h:min")
-            {
-                // 检查是否跨越了小时边界
-                int startHour = (int)(_viewXMin / 3600);
-                int endHour = (int)(_viewXMax / 3600);
-                shouldShowTimestamps = startHour != endHour;
-            }
-
-            if (!shouldShowTimestamps) return;
-
-            // 获取绝对时间基准（如果有的话）
-            DateTime baseTime = AbsoluteTimeBase.HasValue
-                ? AbsoluteTimeBase.Value
-                : DateTime.Now.Date; // 如果没有绝对时间，使用今天的日期
-
-            // 左侧时间戳（可视范围开始时间）
-            DateTime leftTime = baseTime.AddSeconds(_viewXMin);
-            string leftTimestamp = FormatTimestamp(leftTime, unitLabel);
-            var leftText = MakeText(leftTimestamp, 8, _tickLabelBrush, _monoTypeface);
-            dc.DrawText(leftText, new Point(left + 5, top + 45));
-
-            // 右侧时间戳（可视范围结束时间）
-            DateTime rightTime = baseTime.AddSeconds(_viewXMax);
-            string rightTimestamp = FormatTimestamp(rightTime, unitLabel);
-            var rightText = MakeText(rightTimestamp, 8, _tickLabelBrush, _monoTypeface);
-            dc.DrawText(rightText, new Point(right - rightText.Width - 5, top + 45));
-        }
-
-        /// <summary>
         /// 获取上下文时间戳标签（第二行显示）
         /// 只在时间戳发生变化时显示，避免重复
         /// 秒级[s]：显示完整时间戳，年/月/日 时:分
@@ -1920,15 +1865,6 @@ namespace serial_scope_wpf.Controls
             return string.Empty;
         }
 
-        /// <summary>
-        /// 格式化时间戳显示
-        /// </summary>
-        private string FormatTimestamp(DateTime time, string unitLabel)
-        {
-            // 格式：2025/12/3, 10:46
-            return $"{time.Year}/{time.Month}/{time.Day}, {time.Hour:D2}:{time.Minute:D2}";
-        }
-
         // ═══════════════════════════════════════════════════
         //  光标绘制
         // ═══════════════════════════════════════════════════
@@ -1947,20 +1883,14 @@ namespace serial_scope_wpf.Controls
             if (IsDiffCursorActive)
             {
                 // 光标A
-                if (IsDiffCursorActive)
-                {
-                    double clampedA = Math.Max(_viewXMin, Math.Min(_viewXMax, CursorAPosition));
-                    double xA = MapX(clampedA, left, right);
-                    dc.DrawLine(_cursorAPen, new Point(xA, top), new Point(xA, bottom));
-                }
+                double clampedA = Math.Max(_viewXMin, Math.Min(_viewXMax, CursorAPosition));
+                double xA = MapX(clampedA, left, right);
+                dc.DrawLine(_cursorAPen, new Point(xA, top), new Point(xA, bottom));
 
                 // 光标B
-                if (IsDiffCursorActive)
-                {
-                    double clampedB = Math.Max(_viewXMin, Math.Min(_viewXMax, CursorBPosition));
-                    double xB = MapX(clampedB, left, right);
-                    dc.DrawLine(_cursorBPen, new Point(xB, top), new Point(xB, bottom));
-                }
+                double clampedB = Math.Max(_viewXMin, Math.Min(_viewXMax, CursorBPosition));
+                double xB = MapX(clampedB, left, right);
+                dc.DrawLine(_cursorBPen, new Point(xB, top), new Point(xB, bottom));
             }
         }
 
@@ -2084,12 +2014,6 @@ namespace serial_scope_wpf.Controls
             else decimals = 3;
 
             return Math.Round(value, decimals).ToString("F" + decimals);
-        }
-
-        private static string FormatXValue(double seconds, string format)
-        {
-            if (seconds < 0) seconds = 0;
-            return seconds.ToString(format, CultureInfo.InvariantCulture);
         }
 
         // Fix 8b：FormattedText 缓存（刻度标签字符串有限，按 (text+fontSize) 缓存复用）

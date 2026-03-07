@@ -327,17 +327,7 @@ namespace serial_scope_wpf.ViewModels
         public double CurrentTime
         {
             get => _currentTime;
-            set
-            {
-                if (SetProperty(ref _currentTime, value))
-                {
-                    try
-                    {
-                        // Removed debug log
-                    }
-                    catch { }
-                }
-            }
+            set => SetProperty(ref _currentTime, value);
         }
 
         public PlotViewModel(ObservableCollection<SignalItemViewModel> signals)
@@ -360,16 +350,8 @@ namespace serial_scope_wpf.ViewModels
             AutoFitCommand = new RelayCommand(_ => AutoFitAction?.Invoke());
             ToggleGridCommand = new RelayCommand(_ => ShowGrid = !ShowGrid);
             ToggleDataPointsCommand = new RelayCommand(_ => ShowDataPoints = !ShowDataPoints);
-            ToggleCursorCommand = new RelayCommand(_ =>
-            {
-                // 由于 ToggleButton 的 IsChecked 绑定会自动处理状态切换，
-                // 这里不需要额外操作
-            });
-            ToggleDiffCursorCommand = new RelayCommand(_ =>
-            {
-                // 由于 ToggleButton 的 IsChecked 绑定会自动处理状态切换，
-                // 这里不需要额外操作
-            });
+            ToggleCursorCommand = new RelayCommand(_ => { /* ToggleButton IsChecked 绑定自动处理 */ });
+            ToggleDiffCursorCommand = new RelayCommand(_ => { /* ToggleButton IsChecked 绑定自动处理 */ });
         }
 
         private void ClearCursorReadings()
