@@ -115,10 +115,10 @@ namespace serial_scope_wpf.ViewModels
         // ── 控件操作委托（由 TraceView.xaml.cs 注入，实现 MVVM 与控件方法的桥接） ──
         /// <summary>滚动到最新条目的委托</summary>
         public Action? ScrollToEndAction { get; set; }
-        /// <summary>滚动到顶部的委托</summary>
-        public Action? ScrollToTopAction { get; set; }
-        /// <summary>强制UI刷新委托（由TraceView注入）</summary>
-        public Action? ForceUIRefreshAction { get; set; }        /// <summary>主ViewModel引用，用于数据源模式切换</summary>
+    /// <summary>滚动到顶部的委托</summary>
+    public Action? ScrollToTopAction { get; set; }
+
+        /// <summary>主ViewModel引用，用于数据源模式切换</summary>
         private MainViewModel? _mainViewModel;
         public MainViewModel? MainViewModel
         {
@@ -427,8 +427,7 @@ namespace serial_scope_wpf.ViewModels
                     {
                         oldVm.AbsorbFrom(entry);
                     });
-                    // 强制UI刷新（虚拟化ListView可能需要显式通知）
-                    ForceUIRefreshAction?.Invoke();
+                    // entry 的数据已被 oldVm 接管，归还 entry 到 Pool
                     ReturnEntryToPool(entry);
                 }
             }

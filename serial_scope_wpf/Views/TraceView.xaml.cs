@@ -29,7 +29,6 @@ namespace serial_scope_wpf.Views
                 // 注入滚动到底部的委托，实现 ViewModel → Control 的方法调用桥接
                 vm.ScrollToEndAction = () => ScrollToLatestItem();
                 vm.ScrollToTopAction = () => ScrollToFirstItem();
-                vm.ForceUIRefreshAction = () => ForceUIRefresh();
             }
         }
 
@@ -95,13 +94,6 @@ namespace serial_scope_wpf.Views
                 Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,
                     () => { _isProgrammaticScroll = false; });
             }
-        }
-
-        /// <summary>强制UI刷新（用于虚拟化ListView的显示更新）</summary>
-        private void ForceUIRefresh()
-        {
-            // 强制ListView重新评估布局和数据绑定
-            TraceListView.Items.Refresh();
         }
 
         /// <summary>滚动到第一条</summary>

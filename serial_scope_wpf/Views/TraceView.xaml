@@ -56,7 +56,7 @@
                           VirtualizingStackPanel.IsVirtualizing="True"
                           VirtualizingStackPanel.IsVirtualizingWhenGrouping="True"
                           VirtualizingStackPanel.VirtualizationMode="Recycling"
-                          VirtualizingPanel.CacheLength="50,50"
+                          VirtualizingPanel.CacheLength="10,10"
                           VirtualizingPanel.CacheLengthUnit="Page"
                           ScrollViewer.IsDeferredScrollingEnabled="True"
                           ScrollViewer.CanContentScroll="True"

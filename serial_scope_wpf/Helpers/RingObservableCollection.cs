@@ -115,7 +115,8 @@ namespace serial_scope_wpf.Helpers
             //      = (_head_old + _count) % _cap = _head_old（满时 head+count ≡ head mod cap）✓
             _head = (_head + 1) % _capacity;
 
-            // 不发 CollectionChanged（Ring 结构无变化，内容由 PropertyChanged 驱动刷新）
+            // 发送Reset通知强制虚拟化ListView刷新（PropertyChanged可能不足以触发虚拟化更新）
+            CollectionChanged?.Invoke(this, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
             return recycled;
         }
 
