@@ -14,7 +14,6 @@ namespace serial_scope_wpf.ViewModels
     /// </summary>
     public sealed class DbcSendViewModel : ObservableObject, IDisposable
     {
-        private string _sendPreviewHex = "AA 55 03 78 01 ...";
         private int _cyclicPeriodMs = 100;
         private bool _isCyclicSending;
 
@@ -39,13 +38,6 @@ namespace serial_scope_wpf.ViewModels
         public ObservableCollection<DbcMessageViewModel> DbcMessages { get; } = new();
         public ObservableCollection<DbcSendFrameViewModel> SendFrames { get; } = new();
         public ObservableCollection<DbcSignalItemViewModel> SignalItems { get; } = new();
-
-        /// <summary>发送预览（Hex）</summary>
-        public string SendPreviewHex
-        {
-            get => _sendPreviewHex;
-            set => SetProperty(ref _sendPreviewHex, value);
-        }
 
         /// <summary>周期发送间隔（毫秒）</summary>
         public int CyclicPeriodMs
@@ -316,6 +308,8 @@ namespace serial_scope_wpf.ViewModels
         // 缓存：按帧名 -> (按信号名 -> (RawHex, ActualValue))
         private readonly Dictionary<string, Dictionary<string, (string RawHex, string ActualValue)>> _signalCache
             = new(StringComparer.OrdinalIgnoreCase);
+        // 信号事件处理器列表（用于退订 ActualValueChanged lambda）
+        private readonly List<(DbcSignalItemViewModel item, EventHandler<string> handler)> _signalEventHandlers = new();
 
         /// <summary>
         /// 重新加载DBC消息数据
@@ -468,8 +462,6 @@ namespace serial_scope_wpf.ViewModels
                 }
             }
         }
-
-
 
         /// <summary>
         /// 异步发送选中帧（用于周期发送）
@@ -669,6 +661,8 @@ namespace serial_scope_wpf.ViewModels
         /// </summary>
         private void UpdateSignalItems()
         {
+            // 退订旧信号项的 ActualValueChanged 事件，防止内存泄漏
+            UnsubscribeSignalEvents();
             SignalItems.Clear();
 
             if (_selectedSendFrame == null)
@@ -742,7 +736,12 @@ namespace serial_scope_wpf.ViewModels
                 });
 
                 // 订阅实际值变化（当用户在信号列表修改实际值时，同步到原始值和消息字节）
-                item.ActualValueChanged += (s, newVal) => OnSignalActualValueChanged(item, signalDef, newVal);
+                // 将 lambda 存储到列表，以便切换帧时退订，防止内存泄漏
+                var capturedItem = item;
+                var capturedSigDef = signalDef;
+                EventHandler<string> handler = (s, newVal) => OnSignalActualValueChanged(capturedItem, capturedSigDef, newVal);
+                item.ActualValueChanged += handler;
+                _signalEventHandlers.Add((item, handler));
 
                 SignalItems.Add(item);
             }
@@ -750,6 +749,18 @@ namespace serial_scope_wpf.ViewModels
             // 订阅当前帧的字节变化事件（当上面的消息列表修改字节时，同步回信号列表）
             if (_selectedSendFrame != null)
                 SubscribeToFrameEvents(_selectedSendFrame);
+        }
+
+        /// <summary>
+        /// 退订所有信号项的 ActualValueChanged 事件（防止内存泄漏）
+        /// </summary>
+        private void UnsubscribeSignalEvents()
+        {
+            foreach (var (item, handler) in _signalEventHandlers)
+            {
+                item.ActualValueChanged -= handler;
+            }
+            _signalEventHandlers.Clear();
         }
 
         /// <summary>
@@ -1172,11 +1183,9 @@ namespace serial_scope_wpf.ViewModels
         private async Task SendListCoreAsync(CancellationToken token = default)
         {
             var selectedFrames = SendFrames.Where(f => f.IsSelected).ToList();
-           // DebugLog.WriteLine($"DbcSendViewModel.SendListCoreAsync: Found {selectedFrames.Count} selected frames");
 
             if (!selectedFrames.Any())
             {
-              //  DebugLog.WriteLine("DbcSendViewModel.SendListCoreAsync: No selected frames to send");
                 return;
             }
 
@@ -1230,11 +1239,23 @@ namespace serial_scope_wpf.ViewModels
 
         public void Dispose()
         {
+            // 停止发送
             _listLoopCts?.Cancel();
             _listLoopCts?.Dispose();
             _saveCts?.Cancel();
             _saveCts?.Dispose();
             _sendLock?.Dispose();
+
+            // 退订信号事件（防止 lambda 引用导致内存泄漏）
+            UnsubscribeSignalEvents();
+            // 退订帧字节变化事件
+            UnsubscribeFromFrameEvents();
+            // 退订 SendFrames 集合变化事件和每个帧的属性事件
+            SendFrames.CollectionChanged -= OnSendFramesCollectionChanged;
+            foreach (var frame in SendFrames)
+            {
+                DetachSendFrameHandlers(frame);
+            }
         }
     }
 }

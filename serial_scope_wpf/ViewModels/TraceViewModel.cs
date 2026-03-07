@@ -139,6 +139,8 @@ namespace serial_scope_wpf.ViewModels
             _lastNotifiedCount = 0;
             
             _virtualList = new VirtualLogList(_tempWriteFs!, _lineOffsets, _fileLock);
+            // 初始化时间格式
+            _virtualList.SetTimeFormat(_timeDisplayFormat, _baseTime);
             OnPropertyChanged(nameof(VirtualList));
         }
 
@@ -248,7 +250,8 @@ namespace serial_scope_wpf.ViewModels
                           .Append(entry.FrameId).Append('\t')
                           .Append(entry.Direction).Append('\t')
                           .Append(entry.Length).Append('\t')
-                          .Append(entry.Data).Append('\n');
+                          .Append(entry.Data).Append('\t')
+                          .Append(entry.RawTimeStamp).Append('\n'); // 第8列：原始相对时间秒数，用于时间格式切换
                     }
                     var bytes = Encoding.UTF8.GetBytes(sb.ToString());
                     _tempWriteFs.Write(bytes, 0, bytes.Length);
@@ -302,7 +305,20 @@ namespace serial_scope_wpf.ViewModels
                 _activeFrameIdSet.Add(norm);
             }
 
-            // 过滤条件已更新，TODO: 后续可在 VirtualLogList 中实现过滤
+            // 将过滤条件传递给 VirtualLogList，实际执行过滤
+            if (_virtualList != null)
+            {
+                if (_activeFrameIdSet.Count > 0)
+                {
+                    // 传递副本，避免外部修改影响
+                    _virtualList.SetFilter(new HashSet<string>(_activeFrameIdSet, StringComparer.OrdinalIgnoreCase));
+                }
+                else
+                {
+                    // 清除过滤，显示全部
+                    _virtualList.SetFilter(null);
+                }
+            }
         }
 
         // 判断帧ID是否匹配过滤集合
@@ -388,8 +404,8 @@ namespace serial_scope_wpf.ViewModels
         public void UpdateBaseTime(DateTime newBaseTime)
         {
             _baseTime = newBaseTime;
-            // 分块虚拟化后，只更新当前显示页的时间格式
-            UpdateVisibleTimeDisplays();
+            // 同步更新 VirtualLogList 的基准时间（当显示绝对时间时需要）
+            _virtualList?.SetTimeFormat(_timeDisplayFormat, _baseTime);
         }
 
         /// <summary>更新所有条目的相对时间（分块虚拟化后已不适用，保留兼容接口）</summary>
@@ -405,11 +421,12 @@ namespace serial_scope_wpf.ViewModels
             UpdateVisibleTimeDisplays();
         }
 
-        /// <summary>更新当前可见条目的时间显示格式（VirtualLogList 模式下暂不支持）</summary>
+        /// <summary>更新当前可见条目的时间显示格式（通过 VirtualLogList 清缓存 + Reset 实现）</summary>
         private void UpdateVisibleTimeDisplays()
         {
-            // VirtualLogList 通过临时文件存储，不在内存中保留 ViewModel 集合
-            // 时间格式在 AddTraceEntries 写入时已确定
+            // 通知 VirtualLogList 时间格式已变化，清空页缓存并触发 UI 刷新
+            // LoadPage 时会根据新的 TimeFormat 和 BaseTime 重新格式化第8列原始时间
+            _virtualList?.SetTimeFormat(_timeDisplayFormat, _baseTime);
         }
 
         /// <summary>释放资源</summary>

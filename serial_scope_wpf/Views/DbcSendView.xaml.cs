@@ -9,6 +9,8 @@ namespace serial_scope_wpf.Views
     public partial class DbcSendView : UserControl
     {
         private DbcSendViewModel? _viewModel;
+        // 存储 CollectionChanged 事件处理器，避免 lambda 无法退订
+        private System.Collections.Specialized.NotifyCollectionChangedEventHandler? _sendFramesChangedHandler;
 
         public DbcSendView()
         {
@@ -54,8 +56,9 @@ namespace serial_scope_wpf.Views
                 textBoxStyle.Setters.Add(new Setter(Control.BackgroundProperty, System.Windows.Media.Brushes.Transparent));
                 textBoxStyle.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(2, 2, 2, 2)));
 
-                // 监听SendFrames集合的变化
-                _viewModel.SendFrames.CollectionChanged += (s, args) => GenerateByteColumns(dataGrid, textBlockStyle, textBoxStyle);
+                // 监听SendFrames集合的变化（使用命名方法以支持退订）
+                _sendFramesChangedHandler = (s, args) => GenerateByteColumns(dataGrid, textBlockStyle, textBoxStyle);
+                _viewModel.SendFrames.CollectionChanged += _sendFramesChangedHandler;
 
                 // 初始生成列
                 GenerateByteColumns(dataGrid, textBlockStyle, textBoxStyle);

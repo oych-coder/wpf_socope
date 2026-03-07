@@ -23,9 +23,10 @@
                 
                 <!-- 过滤帧ID输入框 -->
                 <TextBox Width="120" Height="25" Margin="8,0,0,0" VerticalAlignment="Center"
-                         ToolTip="输入帧ID，格式如0x15或15，多个用逗号隔开"
+                         ToolTip="输入帧ID，格式如0x15或15，多个用逗号隔开。清空后点过滤显示全部。"
                          Text="{Binding FilterFrameIds, UpdateSourceTrigger=PropertyChanged}" />
-                <Button Content="过滤" Width="45" Height="25" Margin="4,0,0,0" Command="{Binding ApplyFilterCommand}" />
+                <Button Content="过滤" Width="45" Height="25" Margin="4,0,0,0" Command="{Binding ApplyFilterCommand}" 
+                        ToolTip="应用帧ID过滤（清空输入框后点击可显示全部）" />
             </StackPanel>
         </Border>
 

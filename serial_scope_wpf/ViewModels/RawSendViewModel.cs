@@ -424,11 +424,9 @@ namespace serial_scope_wpf.ViewModels
             // 在持有锁的情况下进行发送
             // 支持再次发送：收集所有选中项（不局限于 Pending），将非正在发送的项重置为 Pending 再逐个发送
             var selectedItems = SendItems.Where(item => item.IsSelected).ToList();
-           // DebugLog.WriteLine($"RawSendViewModel.SendListCoreAsync: Found {selectedItems.Count} selected items");
 
             if (!selectedItems.Any())
             {
-            //    DebugLog.WriteLine("RawSendViewModel.SendListCoreAsync: No selected items to send");
                 return;
             }
 
@@ -669,12 +667,6 @@ namespace serial_scope_wpf.ViewModels
             }
         }
 
-        /// <summary>定时器事件</summary>
-        private void OnSendTimerTick(object? sender, EventArgs e)
-        {
-            // TODO: 实现定时发送逻辑
-        }
-
         /// <summary>解析十六进制字符串</summary>
         private byte[]? ParseHexString(string hexString)
         {
@@ -711,11 +703,20 @@ namespace serial_scope_wpf.ViewModels
 
         public void Dispose()
         {
+            // 停止发送
             _listLoopCts?.Cancel();
             _listLoopCts?.Dispose();
             _saveCts?.Cancel();
             _saveCts?.Dispose();
             _sendLock?.Dispose();
+
+            // 退订 SendItems 集合变化事件
+            SendItems.CollectionChanged -= OnSendItemsCollectionChanged;
+            // 退订每个 SendItem 的属性变化事件
+            foreach (var item in SendItems)
+            {
+                item.PropertyChanged -= OnSendItemPropertyChanged;
+            }
         }
     }
 }
