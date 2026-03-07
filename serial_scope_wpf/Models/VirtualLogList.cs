@@ -8,6 +8,17 @@ using System.Collections;
 
 namespace serial_scope_wpf.Models
 {
+    public class VirtualTraceItem
+    {
+        public int Index { get; set; }
+        public string TimeDelta { get; set; } = string.Empty;
+        public string TimeStamp { get; set; } = string.Empty;
+        public string FrameId { get; set; } = string.Empty;
+        public string Direction { get; set; } = string.Empty;
+        public string Length { get; set; } = string.Empty;
+        public string Data { get; set; } = string.Empty;
+    }
+
     public class VirtualLogList : IList, INotifyCollectionChanged
     {
         private readonly FileStream _fs;
@@ -17,7 +28,7 @@ namespace serial_scope_wpf.Models
         private const int PageSize = 1000;
         private const int MaxPages = 20; // 缓存 20,000 行
         
-        private readonly Dictionary<int, string[]> _pages = new();
+        private readonly Dictionary<int, VirtualTraceItem[]> _pages = new();
         private readonly LinkedList<int> _lru = new();
 
         public event NotifyCollectionChangedEventHandler? CollectionChanged;
@@ -43,14 +54,14 @@ namespace serial_scope_wpf.Models
         {
             get
             {
-                if (index < 0) return string.Empty;
+                if (index < 0) return null;
                 int count = Count;
-                if (index >= count) return string.Empty;
+                if (index >= count) return null;
                 
                 int pageIndex = index / PageSize;
                 int offsetInPage = index % PageSize;
                 
-                string[]? page;
+                VirtualTraceItem[]? page;
                 lock (_fileLock) 
                 {
                     if (!_pages.TryGetValue(pageIndex, out page) || page[offsetInPage] == null)
@@ -75,15 +86,15 @@ namespace serial_scope_wpf.Models
                     }
                 }
                 
-                return page[offsetInPage] ?? string.Empty;
+                return page[offsetInPage] ?? null;
             }
             set => throw new NotSupportedException();
         }
 
-        private string[] LoadPageLocked(int pageIndex)
+        private VirtualTraceItem[] LoadPageLocked(int pageIndex)
         {
             int count = Math.Max(0, _offsets.Count - 1);
-            string[] page = new string[PageSize];
+            VirtualTraceItem[] page = new VirtualTraceItem[PageSize];
             int startIdx = pageIndex * PageSize;
             int endIdx = Math.Min(startIdx + PageSize, count);
 
@@ -110,7 +121,25 @@ namespace serial_scope_wpf.Models
                     if (lineLen >= 2 && buffer[lineStart + lineLen - 2] == '\r' && buffer[lineStart + lineLen - 1] == '\n') lineLen -= 2;
                     else if (lineLen >= 1 && buffer[lineStart + lineLen - 1] == '\n') lineLen -= 1;
                     
-                    page[i - startIdx] = Encoding.UTF8.GetString(buffer, lineStart, lineLen);
+                    string lineStr = Encoding.UTF8.GetString(buffer, lineStart, lineLen);
+                    var parts = lineStr.Split('\t');
+                    var item = new VirtualTraceItem();
+                    if (parts.Length >= 7)
+                    {
+                        int.TryParse(parts[0], out int idx);
+                        item.Index = idx;
+                        item.TimeDelta = parts[1];
+                        item.TimeStamp = parts[2];
+                        item.FrameId = parts[3];
+                        item.Direction = parts[4];
+                        item.Length = parts[5];
+                        item.Data = parts[6];
+                    }
+                    else if (parts.Length > 0)
+                    {
+                        item.Data = lineStr; // Fallback
+                    }
+                    page[i - startIdx] = item;
                 }
             }
             return page;

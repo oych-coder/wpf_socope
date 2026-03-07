@@ -428,11 +428,12 @@ namespace serial_scope_wpf.ViewModels
                 */
                 
                 // 将日志行转成字符串并写入临时文件，同时记录偏移量
+                // Format: Index\tTimeDelta\tTimeStamp\tFrameId\tDirection\tLength\tData
                 lock (_fileLock)
                 {
                     if (_tempWriteFs != null)
                     {
-                        var frameText = $"[{entry.Index:D6}] {entry.TimeStamp} | ID: {entry.FrameId} | {entry.Data}" + Environment.NewLine;
+                        var frameText = $"{entry.Index}\t{entry.TimeDelta}\t{entry.TimeStamp}\t{entry.FrameId}\t{entry.Direction}\t{entry.Length}\t{entry.Data}\n";
                         _tempWriteFs.Seek(0, SeekOrigin.End);
                         var bytes = Encoding.UTF8.GetBytes(frameText);
                         _tempWriteFs.Write(bytes, 0, bytes.Length);

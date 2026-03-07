@@ -44,19 +44,36 @@
             </StackPanel>
         </Border>
 
-    <!-- Trace 表格（临时替换为与测试工程一致的 ListView） -->
+    <!-- Trace 表格（分阶段恢复：当前绑定为 VirtualList，列布局恢复，Data 暂时用 TextBlock 显示避免大内存开销） -->
         <Grid Grid.Row="1">
             <Border Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
                 <ListView x:Name="TraceListView" ItemsSource="{Binding VirtualList}" BorderThickness="0"
-                          FontFamily="Consolas" FontSize="13"
                           VirtualizingStackPanel.IsVirtualizing="True"
+                          VirtualizingStackPanel.IsVirtualizingWhenGrouping="True"
                           VirtualizingStackPanel.VirtualizationMode="Recycling"
-                          ScrollViewer.IsDeferredScrollingEnabled="True">
-                    <ListView.ItemTemplate>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding}" />
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
+                          VirtualizingPanel.CacheLength="1,1"
+                          VirtualizingPanel.CacheLengthUnit="Page"
+                          ScrollViewer.IsDeferredScrollingEnabled="True"
+                          ScrollViewer.CanContentScroll="True"
+                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListView.View>
+                        <GridView AllowsColumnReorder="False">
+                            <GridViewColumn Header="序号" Width="60" DisplayMemberBinding="{Binding Index}" />
+                            <GridViewColumn Header="时间差" Width="80" DisplayMemberBinding="{Binding TimeDelta}" />
+                            <GridViewColumn Header="日志时间" Width="160" DisplayMemberBinding="{Binding TimeStamp}" />
+                            <GridViewColumn Header="帧ID" Width="70" DisplayMemberBinding="{Binding FrameId}" />
+                            <GridViewColumn Header="方向" Width="50" DisplayMemberBinding="{Binding Direction}" />
+                            <GridViewColumn Header="长度" Width="50" DisplayMemberBinding="{Binding Length}" />
+                            <GridViewColumn Header="数据"
+                                            Width="{Binding ElementName=TraceListView, Path=ActualWidth, Converter={StaticResource RemainingWidthConverter}, ConverterParameter=420}">
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Data}" FontFamily="Consolas" FontSize="11" TextTrimming="CharacterEllipsis"/>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                        </GridView>
+                    </ListView.View>
                 </ListView>
             </Border>
         </Grid>
