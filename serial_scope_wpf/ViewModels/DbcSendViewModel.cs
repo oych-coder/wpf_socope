@@ -103,6 +103,14 @@ namespace serial_scope_wpf.ViewModels
             // 监听发送列表变化
             SendFrames.CollectionChanged += OnSendFramesCollectionChanged;
 
+            // 下拉选择模式实时刷新定时器（500ms 间隔，刷新使用下拉模式的信号项）
+            _dropdownRefreshTimer = new System.Windows.Threading.DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(500)
+            };
+            _dropdownRefreshTimer.Tick += OnDropdownRefreshTimerTick;
+            _dropdownRefreshTimer.Start();
+
             // 加载DBC消息数据
             LoadDbcMessages();
 
@@ -307,11 +315,16 @@ namespace serial_scope_wpf.ViewModels
 
         // 当前订阅的发送帧（用于管理事件订阅）
         private DbcSendFrameViewModel? _subscribedSendFrame;
-        // 缓存：按帧名 -> (按信号名 -> (RawHex, ActualValue))
-        private readonly Dictionary<string, Dictionary<string, (string RawHex, string ActualValue)>> _signalCache
-            = new(StringComparer.OrdinalIgnoreCase);
+        // 缓存：按帧实例 -> (按信号名 -> 信号缓存数据)（支持同名帧多实例独立记忆）
+        private readonly Dictionary<DbcSendFrameViewModel, Dictionary<string, SignalCacheEntry>> _signalCache = new();
         // 信号事件处理器列表（用于退订 ActualValueChanged lambda）
         private readonly List<(DbcSignalItemViewModel item, EventHandler<string> handler)> _signalEventHandlers = new();
+
+        /// <summary>信号缓存条目（保存切换帧前的编辑状态）</summary>
+        private sealed record SignalCacheEntry(string RawHex, string ActualValue, bool UseDropdown, string SelectedSignalSource);
+
+        // 下拉选择模式的实时刷新定时器（500ms 间隔）
+        private System.Windows.Threading.DispatcherTimer? _dropdownRefreshTimer;
 
         /// <summary>
         /// 重新加载DBC消息数据
@@ -408,11 +421,8 @@ namespace serial_scope_wpf.ViewModels
                     // 转换为FrameDefinition
                     var frameDef = ConvertToFrameDefinition(frame);
 
-                    // 收集信号值
+                    // 收集信号值（用户通过下拉选择或手动输入的值）
                     var signalValues = CollectSignalValues();
-
-                    // 发送前自动填充依赖接收信号的字段（如 disconnectID）
-                    AutoFillSignalValues(frameDef, signalValues);
 
                     // 使用DBC发送器启动周期发送
                     var success = await _dbcSender.StartPeriodicSendAsync(frameDef, signalValues, CyclicPeriodMs);
@@ -488,11 +498,8 @@ namespace serial_scope_wpf.ViewModels
                     // 转换为FrameDefinition
                     var frameDef = ConvertToFrameDefinition(frame);
 
-                    // 收集信号值
+                    // 收集信号值（用户通过下拉选择或手动输入的值）
                     var signalValues = CollectSignalValues();
-
-                    // 发送前自动填充依赖接收信号的字段（如 disconnectID）
-                    AutoFillSignalValues(frameDef, signalValues);
 
                     // 使用DBC发送器发送
                     var success = await _dbcSender.SendFrameAsync(frameDef, signalValues);
@@ -520,11 +527,8 @@ namespace serial_scope_wpf.ViewModels
                 // 转换为FrameDefinition
                 var frameDef = ConvertToFrameDefinition(frame);
 
-                // 收集信号值
+                // 收集信号值（用户通过下拉选择或手动输入的值）
                 var signalValues = CollectSignalValues();
-
-                // 发送前自动填充依赖接收信号的字段（如 disconnectID）
-                AutoFillSignalValues(frameDef, signalValues);
 
                 // 使用DBC发送器发送
                 var success = await _dbcSender.SendFrameAsync(frameDef, signalValues);
@@ -595,37 +599,6 @@ namespace serial_scope_wpf.ViewModels
             }
 
             return signalValues;
-        }
-
-        /// <summary>
-        /// 发送前自动填充依赖接收信号值的字段。
-        /// 当前规则：DisconnectFromID (0x25) 的 disconnectID 信号
-        /// 自动从接收端 dev1_blm_handle 提取（前提是 dev1_blm_connect_state == 1）。
-        /// </summary>
-        private void AutoFillSignalValues(FrameDefinition frameDef, Dictionary<string, double> signalValues)
-        {
-            if (_signalValueProvider == null) return;
-
-            // DisconnectFromID 帧（CAN ID = 0x25 = 37）
-            if (frameDef.Id == 0x25)
-            {
-                // 检查 dev1 是否已连接
-                var connectState = _signalValueProvider.GetSignalNumericValue("dev1_blm_connect_state");
-                if (connectState is 1.0)
-                {
-                    // 从接收端提取 dev1_blm_handle（8bit），填入 disconnectID
-                    var handle = _signalValueProvider.GetSignalNumericValue("dev1_blm_handle");
-                    if (handle.HasValue)
-                    {
-                        signalValues["disconnectID"] = handle.Value;
-                        DebugLog.WriteLine($"DbcSendViewModel.AutoFill: DisconnectFromID auto-filled disconnectID={handle.Value} from dev1_blm_handle");
-                    }
-                }
-                else
-                {
-                    DebugLog.WriteLine($"DbcSendViewModel.AutoFill: dev1_blm_connect_state={connectState}, skip auto-fill disconnectID");
-                }
-            }
         }
 
         /// <summary>
@@ -756,12 +729,16 @@ namespace serial_scope_wpf.ViewModels
                 // 优先使用缓存值（如果存在）以保留用户编辑或缓存数据
                 string rawHex = computedRawHex;
                 string actualStr = computedActual;
-                if (_selectedSendFrame != null && _signalCache.TryGetValue(_selectedSendFrame.MessageName, out var frameCache))
+                bool cachedUseDropdown = false;
+                string cachedSignalSource = "";
+                if (_selectedSendFrame != null && _signalCache.TryGetValue(_selectedSendFrame, out var frameCache))
                 {
                     if (frameCache.TryGetValue(signalDef.Name, out var cached))
                     {
                         rawHex = cached.RawHex ?? computedRawHex;
                         actualStr = cached.ActualValue ?? computedActual;
+                        cachedUseDropdown = cached.UseDropdown;
+                        cachedSignalSource = cached.SelectedSignalSource ?? "";
                     }
                 }
 
@@ -784,6 +761,15 @@ namespace serial_scope_wpf.ViewModels
                 EventHandler<string> handler = (s, newVal) => OnSignalActualValueChanged(capturedItem, capturedSigDef, newVal);
                 item.ActualValueChanged += handler;
                 _signalEventHandlers.Add((item, handler));
+
+                // 设置信号值提供者（用于下拉选择模式）
+                item.SetSignalValueProvider(_signalValueProvider);
+
+                // 恢复缓存的下拉选择状态（记忆功能）
+                if (!string.IsNullOrEmpty(cachedSignalSource))
+                    item.SelectedSignalSource = cachedSignalSource;
+                if (cachedUseDropdown)
+                    item.UseDropdown = true;
 
                 SignalItems.Add(item);
             }
@@ -813,13 +799,15 @@ namespace serial_scope_wpf.ViewModels
             if (frame == null) return;
             if (SignalItems == null || SignalItems.Count == 0) return;
 
-            var map = new Dictionary<string, (string RawHex, string ActualValue)>(StringComparer.OrdinalIgnoreCase);
+            var map = new Dictionary<string, SignalCacheEntry>(StringComparer.OrdinalIgnoreCase);
             foreach (var si in SignalItems)
             {
-                map[si.Name] = (si.RawHex ?? "", si.ActualValue ?? "");
+                map[si.Name] = new SignalCacheEntry(
+                    si.RawHex ?? "", si.ActualValue ?? "",
+                    si.UseDropdown, si.SelectedSignalSource ?? "");
             }
 
-            _signalCache[frame.MessageName] = map;
+            _signalCache[frame] = map;
         }
 
         /// <summary>
@@ -860,7 +848,7 @@ namespace serial_scope_wpf.ViewModels
             foreach (var sigDef in frameDef.Signals)
             {
                 // 如果该信号在缓存中存在（用户曾保存/编辑），则跳过由字节驱动的覆盖，保留缓存值
-                if (_selectedSendFrame != null && _signalCache.TryGetValue(_selectedSendFrame.MessageName, out var frameCache) && frameCache.ContainsKey(sigDef.Name))
+                if (_selectedSendFrame != null && _signalCache.TryGetValue(_selectedSendFrame, out var frameCache) && frameCache.ContainsKey(sigDef.Name))
                 {
                     continue;
                 }
@@ -956,12 +944,14 @@ namespace serial_scope_wpf.ViewModels
             // 将用户编辑或程序计算得到的信号值缓存，避免随后被字节更新覆盖（除非缓存被清除）
             if (_selectedSendFrame != null)
             {
-                if (!_signalCache.TryGetValue(_selectedSendFrame.MessageName, out var frameMap))
+                if (!_signalCache.TryGetValue(_selectedSendFrame, out var frameMap))
                 {
-                    frameMap = new Dictionary<string, (string RawHex, string ActualValue)>(StringComparer.OrdinalIgnoreCase);
-                    _signalCache[_selectedSendFrame.MessageName] = frameMap;
+                    frameMap = new Dictionary<string, SignalCacheEntry>(StringComparer.OrdinalIgnoreCase);
+                    _signalCache[_selectedSendFrame] = frameMap;
                 }
-                frameMap[item.Name] = (rawHex ?? "", newVal ?? "");
+                frameMap[item.Name] = new SignalCacheEntry(
+                    rawHex ?? "", newVal ?? "",
+                    item.UseDropdown, item.SelectedSignalSource ?? "");
             }
         }
 
@@ -1096,7 +1086,10 @@ namespace serial_scope_wpf.ViewModels
         {
             if (SelectedSendFrame != null)
             {
-                SendFrames.Remove(SelectedSendFrame);
+                var removing = SelectedSendFrame;
+                SendFrames.Remove(removing);
+                // 清除该帧实例的信号缓存
+                _signalCache.Remove(removing);
                 // 如果删除了最后一项，选择倒数第二项
                 if (SendFrames.Count > 0)
                 {
@@ -1115,6 +1108,7 @@ namespace serial_scope_wpf.ViewModels
         private void ClearAllFrames()
         {
             SendFrames.Clear();
+            _signalCache.Clear();
             SelectedSendFrame = null;
             SignalItems.Clear();
         }
@@ -1279,8 +1273,33 @@ namespace serial_scope_wpf.ViewModels
             }
         }
 
+        /// <summary>
+        /// 下拉选择模式实时刷新：更新使用下拉模式的信号项的值
+        /// </summary>
+        private void OnDropdownRefreshTimerTick(object? sender, EventArgs e)
+        {
+            foreach (var item in SignalItems)
+            {
+                if (item.UseDropdown)
+                {
+                    // 刷新下拉选项列表（新信号可能出现）
+                    item.RefreshDropdownOptions();
+                    // 从选中信号源读取最新值
+                    item.ApplySignalSourceValue();
+                }
+            }
+        }
+
         public void Dispose()
         {
+            // 停止定时器
+            if (_dropdownRefreshTimer != null)
+            {
+                _dropdownRefreshTimer.Stop();
+                _dropdownRefreshTimer.Tick -= OnDropdownRefreshTimerTick;
+                _dropdownRefreshTimer = null;
+            }
+
             // 停止发送
             _listLoopCts?.Cancel();
             _listLoopCts?.Dispose();

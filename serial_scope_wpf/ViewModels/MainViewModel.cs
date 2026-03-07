@@ -852,6 +852,24 @@ namespace serial_scope_wpf.ViewModels
         }
 
         /// <summary>
+        /// 获取下拉选择可用的信号名称列表（仅限 0x16/0xA7 指令中的信号，即 BLMEventState）
+        /// </summary>
+        public IReadOnlyList<string> GetDropdownSignalNames()
+        {
+            // 从 DBC 解析的帧定义中获取 BLMEventState 的所有信号名称
+            var frames = _externalFileManager.GetLoadedFrames();
+            if (frames != null && frames.TryGetValue("BLMEventState", out var frameDef))
+            {
+                return frameDef.Signals.Select(s => s.Name).ToList().AsReadOnly();
+            }
+            // 回退：返回当前已接收的信号中匹配 dev*_blm_* 模式的
+            return Signals.Select(s => s.Name)
+                .Where(n => n.StartsWith("dev", StringComparison.OrdinalIgnoreCase) ||
+                            n.StartsWith("blm_", StringComparison.OrdinalIgnoreCase))
+                .ToList().AsReadOnly();
+        }
+
+        /// <summary>
         /// 根据帧ID获取DBC消息名称
         /// </summary>
         private string GetFrameNameById(byte frameId)

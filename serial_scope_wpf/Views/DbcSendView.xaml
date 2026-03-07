@@ -66,7 +66,7 @@
                 </Border>
 
                 <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1" Margin="0,0,0,6">
-                    <DataGrid x:Name="SendFramesDataGrid" ItemsSource="{Binding SendFrames}" SelectedItem="{Binding SelectedSendFrame}" BorderThickness="0" AutoGenerateColumns="False"
+                    <DataGrid x:Name="SendFramesDataGrid" ItemsSource="{Binding SendFrames}" SelectedItem="{Binding SelectedSendFrame, Mode=TwoWay}" BorderThickness="0" AutoGenerateColumns="False"
                               CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single"
                               ScrollViewer.HorizontalScrollBarVisibility="Auto" Loaded="SendFramesDataGrid_Loaded"
                               GridLinesVisibility="None"
@@ -96,7 +96,7 @@
                         </DataGrid.Columns>
                     </DataGrid>
                 </Border>
-                
+
                 <Border Grid.Row="2" Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
                     <ListView ItemsSource="{Binding SignalItems}" BorderThickness="0" AlternationCount="2">
                         <ListView.ItemContainerStyle>
@@ -115,44 +115,67 @@
                         </ListView.ItemContainerStyle>
                         <ListView.View>
                             <GridView AllowsColumnReorder="False">
-                                <GridViewColumn Header="信号名" Width="200">
+                                <GridViewColumn Header="信号名" Width="160">
                                     <GridViewColumn.DisplayMemberBinding>
                                         <Binding Path="Name" />
                                     </GridViewColumn.DisplayMemberBinding>
                                 </GridViewColumn>
-                                <GridViewColumn Header="原始值(Hex)" Width="90">
+                                <GridViewColumn Header="原始值(Hex)" Width="80">
                                     <GridViewColumn.CellTemplate>
                                         <DataTemplate>
-                                            <TextBlock Text="{Binding RawHex}" Width="80" FontSize="11" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding RawHex}" Width="70" FontSize="11" VerticalAlignment="Center" />
                                         </DataTemplate>
                                     </GridViewColumn.CellTemplate>
                                 </GridViewColumn>
-                                <GridViewColumn Header="实际值" Width="90">
+                                <!-- 下拉选择：CheckBox 勾选后切换到下拉模式 -->
+                                <GridViewColumn Header="选择" Width="40">
                                     <GridViewColumn.CellTemplate>
                                         <DataTemplate>
-                                            <TextBox Text="{Binding ActualValue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                                     Width="80" FontSize="11" VerticalAlignment="Center" />
+                                            <CheckBox IsChecked="{Binding UseDropdown}" VerticalAlignment="Center" HorizontalAlignment="Center"
+                                                      ToolTip="勾选：从接收信号中选择值；不勾选：手动输入" />
                                         </DataTemplate>
                                     </GridViewColumn.CellTemplate>
                                 </GridViewColumn>
-                                <GridViewColumn Header="单位" Width="60">
+                                <!-- 实际值：手动输入 或 下拉选择（二选一） -->
+                                <GridViewColumn Header="实际值" Width="200">
+                                    <GridViewColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <!-- 手动输入模式（UseDropdown=false 时显示） -->
+                                                <TextBox Text="{Binding ActualValue, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                         Width="190" FontSize="11" VerticalAlignment="Center">
+                                                    <TextBox.Style>
+                                                        <Style TargetType="TextBox">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding UseDropdown}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBox.Style>
+                                                </TextBox>
+                                                <!-- 下拉选择模式（UseDropdown=true 时显示） -->
+                                                <ComboBox ItemsSource="{Binding DropdownOptions}"
+                                                          SelectedItem="{Binding SelectedSignalSource, Mode=TwoWay}"
+                                                          Width="190" FontSize="11" VerticalAlignment="Center">
+                                                    <ComboBox.Style>
+                                                        <Style TargetType="ComboBox">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding UseDropdown}" Value="True">
+                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </ComboBox.Style>
+                                                </ComboBox>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </GridViewColumn.CellTemplate>
+                                </GridViewColumn>
+                                <GridViewColumn Header="单位" Width="50">
                                     <GridViewColumn.DisplayMemberBinding>
                                         <Binding Path="Unit" />
-                                    </GridViewColumn.DisplayMemberBinding>
-                                </GridViewColumn>
-                                <GridViewColumn Header="变换比例" Width="80">
-                                    <GridViewColumn.DisplayMemberBinding>
-                                        <Binding Path="Scale" />
-                                    </GridViewColumn.DisplayMemberBinding>
-                                </GridViewColumn>
-                                <GridViewColumn Header="变换偏移" Width="80">
-                                    <GridViewColumn.DisplayMemberBinding>
-                                        <Binding Path="Offset" />
-                                    </GridViewColumn.DisplayMemberBinding>
-                                </GridViewColumn>
-                                <GridViewColumn Header="起始位" Width="60">
-                                    <GridViewColumn.DisplayMemberBinding>
-                                        <Binding Path="StartBit" />
                                     </GridViewColumn.DisplayMemberBinding>
                                 </GridViewColumn>
                             </GridView>
