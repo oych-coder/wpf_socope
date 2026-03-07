@@ -113,7 +113,7 @@ namespace serial_scope_wpf.ViewModels
 
         private bool CanExecuteClear()
         {
-            bool traceHas = (TraceViewModel?.TraceEntries?.Count ?? 0) > 0;
+            bool traceHas = (TraceViewModel?.VirtualList?.Count ?? 0) > 0;
             bool plotHas = (Signals?.Count ?? 0) > 0; // conservative
             return traceHas || plotHas;
         }
@@ -172,8 +172,6 @@ namespace serial_scope_wpf.ViewModels
 
         // ── 集合 ──
         public ObservableCollection<SignalItemViewModel> Signals { get; } = new();
-        /// <summary>P3：转发到 TraceViewModel 的 RingObservableCollection（初始化后由 TraceViewModel 持有）</summary>
-        public Helpers.RingObservableCollection<TraceEntryViewModel>? TraceEntries => TraceViewModel?.TraceEntries;
         public ObservableCollection<ReplayFileViewModel> ReplayFiles { get; } = new();
         public ObservableCollection<SerialPortInfo> AvailablePorts { get; } = new();
         public ObservableCollection<string> AvailableBaudRates { get; } = new() { "9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600" };
@@ -274,7 +272,6 @@ namespace serial_scope_wpf.ViewModels
             LoadReplayFiles();
 
             PlotViewModel = new PlotViewModel(Signals);
-            // P3：TraceViewModel 自持 RingObservableCollection，不再接收外部 ObservableCollection
             TraceViewModel = new TraceViewModel(_baseTime);
 
             // 设置子ViewModel的MainViewModel引用，用于数据源模式切换
@@ -306,9 +303,11 @@ namespace serial_scope_wpf.ViewModels
             // 中央命令：切换时间显示格式（转发到子 ViewModel）
             ToggleTimeDisplayModeCommand = new RelayCommand(_ => ExecuteToggleTimeDisplay(), _ => CanExecuteToggleTimeDisplay());
 
-            // 当 TraceEntries 变化时，更新 ClearCommand 的可用性
-            // P3：TraceEntries 是 TraceViewModel 持有的 RingObservableCollection，直接订阅
-            TraceViewModel.TraceEntries.CollectionChanged += (s, e) => ClearCommand.RaiseCanExecuteChanged();
+            // 当 VirtualList 变化时，更新 ClearCommand 的可用性
+            if (TraceViewModel.VirtualList != null)
+            {
+                TraceViewModel.VirtualList.CollectionChanged += (s, e) => ClearCommand.RaiseCanExecuteChanged();
+            }
             // 当 Signals 变化时，也触发 ClearCommand 可用性刷新（Plot 可能有数据）
             Signals.CollectionChanged += (s, e) => ClearCommand.RaiseCanExecuteChanged();
 
