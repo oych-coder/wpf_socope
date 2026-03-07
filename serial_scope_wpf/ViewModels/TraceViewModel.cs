@@ -32,9 +32,7 @@ namespace serial_scope_wpf.ViewModels
 
         private bool _isPaused;
         private TimeFormat _timeDisplayFormat = TimeFormat.Relative;
-        private readonly DispatcherTimer _highlightFadeTimer;
-        private readonly Dictionary<string, byte[]> _lastFrameData; // 按帧ID存储上次数据
-        private readonly Dictionary<string, int[]> _unchangedStreaks; // 按帧ID存储逐字节未变化次数
+        
         private DateTime _baseTime; // 系统时间基准时间
         private readonly Stack<TraceEntryViewModel> _entryPool = new Stack<TraceEntryViewModel>();
         private readonly object _entryPoolLock = new object();
@@ -252,8 +250,6 @@ namespace serial_scope_wpf.ViewModels
             _ringEntries = new RingObservableCollection<TraceEntryViewModel>(PageSize);
             // P3 修复内存泄漏：Ring 满时被淘汰的 VM 必须归还对象池，否则每条都是新 new
             _ringEntries.ItemEvicted += ReturnEntryToPool;
-            _lastFrameData = new Dictionary<string, byte[]>();
-            _unchangedStreaks = new Dictionary<string, int[]>();
             _baseTime = baseTime;
 
             // P1：将 MmfStore 绑定到 Writer（实时串口模式：共享同一份索引）
@@ -272,15 +268,6 @@ namespace serial_scope_wpf.ViewModels
             GoPreviousPageCommand = new RelayCommand(_ => GoPreviousPage(), _ => IsNotFirstPage);
             GoNextPageCommand = new RelayCommand(_ => GoNextPage(), _ => IsNotLatestPage);
             GoLatestPageCommand = new RelayCommand(_ => GoLatestPage(), _ => !_isStreamingMode);
-
-            // 高亮褪色定时器（每100ms更新一次）
-            _highlightFadeTimer = new DispatcherTimer
-            {
-                Interval = TimeSpan.FromMilliseconds(100)
-            };
-            // 禁用定时褪色：只在新数据到来时更新褪色状态
-            // _highlightFadeTimer.Tick += OnHighlightFadeTimerTick;
-            // _highlightFadeTimer.Start();
 
 #if DEBUG
             // ── 内存诊断定时器（DEBUG 模式，每5秒输出一次到 VS Output 窗口）──
@@ -389,7 +376,6 @@ namespace serial_scope_wpf.ViewModels
 
             ApplySequenceAndTimeDelta(entry);
             entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
-            PrepareFrameHighlight(entry);
 
             // P0：仅入队（< 1μs，不阻塞串口线程）；后台写入器负责异步落盘并建索引
             var record = ToTraceRecord(entry);
@@ -420,9 +406,8 @@ namespace serial_scope_wpf.ViewModels
             {
                 ApplySequenceAndTimeDelta(entry);
                 entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
-                PrepareFrameHighlight(entry);
-                
-                /* 临时注释掉原有的 MmfTraceStore 写入流，排除干扰
+
+                 /* 临时注释掉原有的 MmfTraceStore 写入流，排除干扰
                 // P0：逐条入队（非阻塞），后台批量写入
                 _frameWriter.Enqueue(ToTraceRecord(entry));
                 */
@@ -612,16 +597,11 @@ namespace serial_scope_wpf.ViewModels
             /* 临时注释旧版清空逻辑
             // TraceEntries.Clear() 内部会自动触发 ItemEvicted 回收所有元素
             TraceEntries.Clear();
-            _lastFrameData.Clear();
-            _unchangedStreaks.Clear();
             // P0：清空 Writer 队列和索引；P1：清空 MMF Store 缓存
             _frameWriter.Clear();
             _mmfStore.Clear();
             */
-            
-            _lastFrameData.Clear();
-            _unchangedStreaks.Clear();
-            
+
             CleanupTempFile();
             InitTempFile();
 
@@ -634,37 +614,6 @@ namespace serial_scope_wpf.ViewModels
             _isStreamingMode = true;
             UserHasScrolled = false;
             UpdateBlockMetadata();
-        }
-
-        /// <summary>
-        /// 按帧ID对比上一包数据，初始化逐字节淡化
-        /// Fix 5：_lastFrameData 直接保存 RawData 引用，不再 Clone（RawData 来自串口帧，不会被修改）
-        /// </summary>
-        private void PrepareFrameHighlight(TraceEntryViewModel entry)
-        {
-            if (entry.RawData == null || entry.RawData.Length == 0) return;
-
-            _lastFrameData.TryGetValue(entry.FrameId, out var lastData);
-            // 维护逐字节未变化计数（只在新帧到来时更新）
-            if (!_unchangedStreaks.TryGetValue(entry.FrameId, out var streaks)
-                || streaks.Length != entry.RawData.Length)
-            {
-                streaks = new int[entry.RawData.Length];
-                _unchangedStreaks[entry.FrameId] = streaks;
-            }
-
-            for (int i = 0; i < entry.RawData.Length; i++)
-            {
-                bool changed = lastData == null || lastData.Length != entry.RawData.Length || lastData[i] != entry.RawData[i];
-                if (changed)
-                    streaks[i] = 0;
-                else
-                    streaks[i] = Math.Min(3, streaks[i] + 1);
-            }
-
-            entry.UpdateHighlightWithStreaks(lastData, streaks);
-            // Fix 5：直接引用，不再 Clone（byte[] 来自串口帧，生命周期由 TraceEntry 持有）
-            _lastFrameData[entry.FrameId] = entry.RawData;
         }
 
         /// <summary>设置序号与时间差（相对时间差）</summary>
@@ -1021,20 +970,6 @@ namespace serial_scope_wpf.ViewModels
             vm.UpdateSequenceInfo(record.Index, "0.000");
             vm.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
 
-            // 恢复高亮效果（从 lastFrameData 重建）
-            if (record.RawData != null && record.RawData.Length > 0)
-            {
-                _lastFrameData.TryGetValue(record.FrameId, out var lastData);
-                if (!_unchangedStreaks.TryGetValue(record.FrameId, out var streaks)
-                    || streaks.Length != record.RawData.Length)
-                {
-                    // 对于从磁盘加载的历史数据，默认最低亮度
-                    streaks = new int[record.RawData.Length];
-                    for (int i = 0; i < streaks.Length; i++) streaks[i] = 3;
-                }
-                vm.UpdateHighlightWithStreaks(lastData, streaks);
-            }
-
             return vm;
         }
 
@@ -1043,7 +978,6 @@ namespace serial_scope_wpf.ViewModels
         {
             // 取消 ItemEvicted 订阅，防止 Ring 持有 TraceViewModel 强引用
             _ringEntries.ItemEvicted -= ReturnEntryToPool;
-            _highlightFadeTimer.Stop();
             _frameWriter.Dispose();
             _mmfStore.Dispose();
             CleanupTempFile();
@@ -1080,7 +1014,6 @@ namespace serial_scope_wpf.ViewModels
             int mmfPages = _mmfStore.PageCacheCount;
             int pool;
             lock (_entryPoolLock) { pool = _entryPool.Count; }
-            int dataDict = _lastFrameData.Count;
 
             System.Diagnostics.Debug.WriteLine(
                 $"[MemDiag] {DateTime.Now:HH:mm:ss} | " +
@@ -1089,18 +1022,8 @@ namespace serial_scope_wpf.ViewModels
                 $"UI rows={uiRows}/{PageSize} | " +
                 $"WriterQ={writerQ} WriterIdx={writerIdx} | " +
                 $"MmfPages={mmfPages}/50 | " +
-                $"Pool={pool}/{MaxEntryPoolSize} | " +
-                $"DataDict={dataDict}");
+                $"Pool={pool}/{MaxEntryPoolSize}");
         }
 #endif
-
-        /// <summary>高亮褪色定时器回调</summary>
-        private void OnHighlightFadeTimerTick(object? sender, EventArgs e)
-        {
-            // 已禁用定时褪色，仅保留占位
-
-            // 如果没有活跃的高亮效果，可以考虑停止定时器以节省资源
-            // 但为了简单起见，保持定时器一直运行
-        }
     }
 }

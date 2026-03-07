@@ -15,11 +15,7 @@ namespace serial_scope_wpf.Models
         public string Length;
         public string Data;
 
-        // ── 高亮变化效果相关 ──
-        public byte[]? RawData;                         // 原始字节数据，用于对比
-        public byte[]? LastRawData;                     // 上次同帧ID的数据，用于对比
-        public bool[]? HighlightMask;                   // 每个字节是否需要高亮
-        public double[]? HighlightOpacity;              // 每个字节的当前透明度（0.0-1.0）
-        public DateTime HighlightStartTime;             // 高亮开始时间，用于褪色计算
+        // 原始字节数据，目前仅用于必要时的解析参考
+        public byte[]? RawData;
     }
 }
