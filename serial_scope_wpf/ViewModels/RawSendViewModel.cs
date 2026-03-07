@@ -243,6 +243,7 @@ namespace serial_scope_wpf.ViewModels
         private void ScheduleSaveSendItems()
         {
             _saveCts?.Cancel();
+            _saveCts?.Dispose();  // 释放旧 CTS，避免内存泄漏
             var cts = new CancellationTokenSource();
             _saveCts = cts;
             _ = Task.Run(async () =>

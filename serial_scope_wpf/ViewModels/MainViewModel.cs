@@ -153,6 +153,7 @@ namespace serial_scope_wpf.ViewModels
         private readonly DateTime _baseTime; // 系统时间基准时间
         private readonly DispatcherTimer _traceFlushTimer;
         private readonly DispatcherTimer _rxIndicatorTimer;
+        private readonly DispatcherTimer _txIndicatorTimer;
         private DateTime _lastRxIndicatorUpdate = DateTime.MinValue;
 
         // ── 服务 ──
@@ -341,6 +342,17 @@ namespace serial_scope_wpf.ViewModels
             {
                 RxIndicator = Brushes.Gray;
                 _rxIndicatorTimer.Stop();
+            };
+
+            // Tx 指示灯节流定时器（替代 Task.Delay fire-and-forget，避免每次发送泄漏 Task 对象）
+            _txIndicatorTimer = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(100)
+            };
+            _txIndicatorTimer.Tick += (s, e) =>
+            {
+                TxIndicator = Brushes.Gray;
+                _txIndicatorTimer.Stop();
             };
         }
 
@@ -753,13 +765,10 @@ namespace serial_scope_wpf.ViewModels
             // 在UI线程上更新所有UI相关属性
             System.Windows.Application.Current.Dispatcher.Invoke(() =>
             {
-                // 发送指示器闪烁
+                // 发送指示器闪烁（使用 DispatcherTimer 节流，避免 Task.Delay fire-and-forget 泄漏）
                 TxIndicator = Brushes.Green;
-                Task.Delay(100).ContinueWith(_ =>
-                {
-                    System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                        TxIndicator = Brushes.Gray);
-                });
+                _txIndicatorTimer.Stop();
+                _txIndicatorTimer.Start();
 
                 TxCount += frame.RawData.Length;
             });
@@ -1170,6 +1179,7 @@ namespace serial_scope_wpf.ViewModels
         {
             _traceFlushTimer?.Stop();
             _rxIndicatorTimer?.Stop();
+            _txIndicatorTimer?.Stop();
 
             // 取消串口服务事件订阅，防止内存泄漏
             _serialService.ConnectionStatusChanged -= OnConnectionStatusChanged;
