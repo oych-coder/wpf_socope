@@ -394,6 +394,7 @@ namespace serial_scope_wpf.Services
         public void Dispose()
         {
             _cts?.Cancel();
+            _cts?.Dispose();
             _pauseEvent?.Dispose();
         }
     }

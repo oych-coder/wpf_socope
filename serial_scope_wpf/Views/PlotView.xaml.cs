@@ -8,12 +8,16 @@ namespace serial_scope_wpf.Views
 {
     public partial class PlotView : UserControl
     {
+        private System.ComponentModel.PropertyChangedEventHandler? _propertyChangedHandler;
+        private System.Collections.Specialized.NotifyCollectionChangedEventHandler? _collectionChangedHandler;
+
         public PlotView()
         {
             InitializeComponent();
 
             // DataContext 设置后，将 ViewModel 的 Action 委托桥接到控件方法
             DataContextChanged += OnDataContextChanged;
+            Unloaded += PlotView_Unloaded;
         }
 
         private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -36,20 +40,21 @@ namespace serial_scope_wpf.Views
                 vm.UpdateDiffCursorValuesAction = (timeA, timeB) => UpdateDiffCursorValues(timeA, timeB);
 
                 // 监听CurrentTime变化，同步到Plot控件
-                vm.PropertyChanged += (s, args) =>
+                _propertyChangedHandler = (s, args) =>
                 {
                     if (args.PropertyName == nameof(PlotViewModel.CurrentTime))
                     {
                         PlotControl.CurrentTime = vm.CurrentTime;
                     }
                 };
+                vm.PropertyChanged += _propertyChangedHandler;
 
                 // 注入光标居中委托
                 vm.CenterCursorAction = () => PlotControl.CenterCursorInView();
                 vm.CenterDiffCursorsAction = () => PlotControl.CenterDiffCursorsInView();
 
                 // 监听信号列表变化，自动滚动到新添加的信号
-                vm.Signals.CollectionChanged += (s, args) =>
+                _collectionChangedHandler = (s, args) =>
                 {
                     if (args.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add && args.NewItems != null)
                     {
@@ -60,6 +65,7 @@ namespace serial_scope_wpf.Views
                         }, System.Windows.Threading.DispatcherPriority.Background);
                     }
                 };
+                vm.Signals.CollectionChanged += _collectionChangedHandler;
             }
         }
 
@@ -180,6 +186,24 @@ namespace serial_scope_wpf.Views
             else
             {
                 return $"{value:F2}";
+            }
+        }
+
+        private void PlotView_Unloaded(object sender, RoutedEventArgs e)
+        {
+            if (DataContext is PlotViewModel vm)
+            {
+                // 清理事件订阅，防止内存泄漏
+                if (_propertyChangedHandler != null)
+                {
+                    vm.PropertyChanged -= _propertyChangedHandler;
+                    _propertyChangedHandler = null;
+                }
+                if (_collectionChangedHandler != null)
+                {
+                    vm.Signals.CollectionChanged -= _collectionChangedHandler;
+                    _collectionChangedHandler = null;
+                }
             }
         }
     }

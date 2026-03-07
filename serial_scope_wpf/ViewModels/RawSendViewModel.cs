@@ -13,7 +13,7 @@ namespace serial_scope_wpf.ViewModels
     /// 普通发送页面 ViewModel
     /// 支持高级发送功能：列表发送、批量发送、发送控制等
     /// </summary>
-    public sealed class RawSendViewModel : ObservableObject
+    public sealed class RawSendViewModel : ObservableObject, IDisposable
     {
 
         private readonly ISerialService _serialService;
@@ -707,6 +707,15 @@ namespace serial_scope_wpf.ViewModels
                 System.Diagnostics.Debug.WriteLine($"解析十六进制字符串失败: {ex.Message}");
                 return null;
             }
+        }
+
+        public void Dispose()
+        {
+            _listLoopCts?.Cancel();
+            _listLoopCts?.Dispose();
+            _saveCts?.Cancel();
+            _saveCts?.Dispose();
+            _sendLock?.Dispose();
         }
     }
 }

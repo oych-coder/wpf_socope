@@ -684,6 +684,8 @@ namespace serial_scope_wpf.Services
         {
             DebugLog.WriteLine("SerialService.Dispose: Disposing serial service");
             _autoResponseCts.Cancel();
+            _autoResponseCts.Dispose();
+            _autoResponseSignal.Dispose();
             StopIdleFrameMonitor();
             DisconnectAsync().Wait();
             DebugLog.WriteLine("SerialService.Dispose: Serial service disposed");

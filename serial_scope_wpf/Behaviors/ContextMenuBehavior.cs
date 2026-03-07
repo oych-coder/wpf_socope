@@ -29,11 +29,22 @@ namespace serial_scope_wpf.Behaviors
                 if ((bool)e.NewValue)
                 {
                     button.Click += OnButtonClick;
+                    button.Unloaded += OnButtonUnloaded; // 添加 Unloaded 事件处理器
                 }
                 else
                 {
                     button.Click -= OnButtonClick;
+                    button.Unloaded -= OnButtonUnloaded; // 移除 Unloaded 事件处理器
                 }
+            }
+        }
+
+        private static void OnButtonUnloaded(object sender, RoutedEventArgs e)
+        {
+            if (sender is Button button)
+            {
+                button.Click -= OnButtonClick; // 确保事件处理器被移除
+                button.Unloaded -= OnButtonUnloaded; // 移除自身
             }
         }
 

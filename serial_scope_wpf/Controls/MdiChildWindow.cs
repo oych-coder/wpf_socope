@@ -53,6 +53,29 @@ namespace serial_scope_wpf.Controls
         public MdiChildWindow()
         {
             Loaded += (_, _) => UpdateVisualState();
+            Unloaded += OnUnloaded;
+        }
+
+        private void OnUnloaded(object sender, RoutedEventArgs e)
+        {
+            // 移除所有事件处理器以防止内存泄漏
+            Loaded -= (_, _) => UpdateVisualState();
+            Unloaded -= OnUnloaded;
+
+            if (_titleBar != null)
+            {
+                _titleBar.MouseLeftButtonDown -= TitleBar_MouseLeftButtonDown;
+                _titleBar.MouseMove -= TitleBar_MouseMove;
+                _titleBar.MouseLeftButtonUp -= TitleBar_MouseLeftButtonUp;
+            }
+
+            if (_minimizeBtn != null) _minimizeBtn.Click -= (_, _) => ToggleMinimize();
+            if (_maximizeBtn != null) _maximizeBtn.Click -= (_, _) => ToggleMaxRestore();
+            if (_closeBtn != null) _closeBtn.Click -= (_, _) => CloseChild();
+
+            MouseMove -= OnMouseMoveForResize;
+            MouseLeftButtonDown -= OnMouseDownForResize;
+            MouseLeftButtonUp -= OnMouseUpForResize;
         }
 
         // ── 依赖属性 ──

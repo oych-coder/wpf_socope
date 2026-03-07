@@ -8,7 +8,7 @@ namespace serial_scope_wpf.Services
     /// <summary>
     /// 串口协议帧日志服务（仅记录 RX/TX 原始帧）
     /// </summary>
-    public sealed class SerialFrameLogService
+    public sealed class SerialFrameLogService : IDisposable
     {
         private const long DefaultSerialFrameMaxBytes = 100L * 1024L * 1024L;
         private readonly string _logDirectory;
@@ -172,6 +172,14 @@ namespace serial_scope_wpf.Services
                     DebugLog.WriteLine($"SerialFrameLogService.WriteSerialFrameRecord failed | {ex}");
                 }
             }
+        }
+
+        public void Dispose()
+        {
+            _serialFrameLogCts.Cancel();
+            _serialFrameLogCts.Dispose();
+            _serialFrameLogQueue.CompleteAdding();
+            _serialFrameLogTask.Wait();
         }
 
         private sealed class SerialFrameLogItem

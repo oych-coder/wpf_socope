@@ -8,7 +8,7 @@ namespace serial_scope_wpf.Services
     /// <summary>
     /// 发送列表配置服务实现
     /// </summary>
-    public sealed class SendListConfigService : ISendListConfigService
+    public sealed class SendListConfigService : ISendListConfigService, IDisposable
     {
         private readonly string _configFilePath;
         private readonly SemaphoreSlim _ioLock = new(1, 1);
@@ -136,6 +136,11 @@ namespace serial_scope_wpf.Services
             var candidate = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetDirectoryName(baseDir)));
             var root = string.IsNullOrEmpty(candidate) ? AppDomain.CurrentDomain.BaseDirectory : candidate;
             return Path.Combine(root, "External", "send_list_config.json");
+        }
+
+        public void Dispose()
+        {
+            _ioLock?.Dispose();
         }
     }
 }

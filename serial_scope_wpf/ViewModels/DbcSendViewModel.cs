@@ -12,7 +12,7 @@ namespace serial_scope_wpf.ViewModels
     /// DBC 发送页面 ViewModel
     /// 管理帧列表、信号列表、发送命令
     /// </summary>
-    public sealed class DbcSendViewModel : ObservableObject
+    public sealed class DbcSendViewModel : ObservableObject, IDisposable
     {
         private string _sendPreviewHex = "AA 55 03 78 01 ...";
         private int _cyclicPeriodMs = 100;
@@ -1226,6 +1226,15 @@ namespace serial_scope_wpf.ViewModels
 
                 DebugLog.WriteLine($"DbcSendViewModel.SendListCoreAsync: Frame {frame.MessageName} send completed");
             }
+        }
+
+        public void Dispose()
+        {
+            _listLoopCts?.Cancel();
+            _listLoopCts?.Dispose();
+            _saveCts?.Cancel();
+            _saveCts?.Dispose();
+            _sendLock?.Dispose();
         }
     }
 }

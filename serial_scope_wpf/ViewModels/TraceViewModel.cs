@@ -115,10 +115,10 @@ namespace serial_scope_wpf.ViewModels
         // ── 控件操作委托（由 TraceView.xaml.cs 注入，实现 MVVM 与控件方法的桥接） ──
         /// <summary>滚动到最新条目的委托</summary>
         public Action? ScrollToEndAction { get; set; }
-    /// <summary>滚动到顶部的委托</summary>
-    public Action? ScrollToTopAction { get; set; }
-
-        /// <summary>主ViewModel引用，用于数据源模式切换</summary>
+        /// <summary>滚动到顶部的委托</summary>
+        public Action? ScrollToTopAction { get; set; }
+        /// <summary>强制UI刷新委托（由TraceView注入）</summary>
+        public Action? ForceUIRefreshAction { get; set; }        /// <summary>主ViewModel引用，用于数据源模式切换</summary>
         private MainViewModel? _mainViewModel;
         public MainViewModel? MainViewModel
         {
@@ -390,8 +390,8 @@ namespace serial_scope_wpf.ViewModels
             // P3：Ring 满时自动覆盖最旧元素，不再需要手动 while(Count > PageSize) RemoveAt(0)
             TraceEntries.Add(entry);
 
-            // 自动滚动到底部
-            if (!UserHasScrolled)
+            // 自动滚动到底部 - 减少调用频率，避免频繁滚动
+            if (!UserHasScrolled && TraceEntries.Count % 10 == 0) // 每10条滚动一次
             {
                 ScrollToEndAction?.Invoke();
             }
@@ -427,12 +427,13 @@ namespace serial_scope_wpf.ViewModels
                     {
                         oldVm.AbsorbFrom(entry);
                     });
-                    // entry 的数据已被 oldVm 接管，归还 entry 到 Pool
+                    // 强制UI刷新（虚拟化ListView可能需要显式通知）
+                    ForceUIRefreshAction?.Invoke();
                     ReturnEntryToPool(entry);
                 }
             }
 
-            // 自动滚动到底部
+            // 自动滚动到底部 - 只在批量添加后滚动一次
             if (!UserHasScrolled)
             {
                 ScrollToEndAction?.Invoke();
@@ -865,6 +866,7 @@ namespace serial_scope_wpf.ViewModels
         {
             // 取消 ItemEvicted 订阅，防止 Ring 持有 TraceViewModel 强引用
             _ringEntries.ItemEvicted -= ReturnEntryToPool;
+            _highlightFadeTimer.Stop();
             _frameWriter.Dispose();
             _mmfStore.Dispose();
         }

@@ -63,7 +63,26 @@ namespace serial_scope_wpf.Controls
             Content = _canvas;
 
             Loaded += (_, _) => InitializeChildren();
+            Unloaded += OnUnloaded;
             SizeChanged += (_, _) => OnContainerSizeChanged();
+        }
+
+        private void OnUnloaded(object sender, RoutedEventArgs e)
+        {
+            // 清理事件处理器
+            Loaded -= (_, _) => InitializeChildren();
+            Unloaded -= OnUnloaded;
+            SizeChanged -= (_, _) => OnContainerSizeChanged();
+
+            // 清理 Panels 订阅
+            if (Panels != null)
+            {
+                Panels.CollectionChanged -= OnPanelsCollectionChanged;
+                foreach (var p in Panels)
+                {
+                    p.PropertyChanged -= OnPanelVmChanged;
+                }
+            }
         }
 
         // ═══════════════════════════════════════════════════

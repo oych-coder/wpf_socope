@@ -14,7 +14,7 @@ namespace serial_scope_wpf.ViewModels
     /// 回放控制 ViewModel
     /// 支持文件列表管理、速度倍率、进度、播放/暂停/停止
     /// </summary>
-    public sealed class ReplayViewModel : ObservableObject
+    public sealed class ReplayViewModel : ObservableObject, IDisposable
     {
         private long _uiPendingCount;
         private long _uiLatencySumMs;
@@ -1322,5 +1322,9 @@ namespace serial_scope_wpf.ViewModels
             return double.TryParse(trimmed, out speed);
         }
 
+        public void Dispose()
+        {
+            _uiDrainTimer?.Stop();
+        }
     }
 }

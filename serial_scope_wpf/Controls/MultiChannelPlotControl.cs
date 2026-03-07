@@ -617,6 +617,24 @@ namespace serial_scope_wpf.Controls
         private void OnUnloaded(object sender, RoutedEventArgs e)
         {
             _refreshTimer.Stop();
+
+            // 移除定时器事件处理器
+            _refreshTimer.Tick -= (_, _) => { };
+
+            // 清理 Signals 订阅
+            var signals = Signals;
+            if (signals != null)
+            {
+                signals.CollectionChanged -= OnSignalsCollectionChanged;
+                foreach (var signal in signals)
+                {
+                    signal.PropertyChanged -= OnSignalPropertyChanged;
+                }
+            }
+
+            // 移除自身的事件处理器
+            Loaded -= OnLoaded;
+            Unloaded -= OnUnloaded;
         }
 
         // ═══════════════════════════════════════════════════

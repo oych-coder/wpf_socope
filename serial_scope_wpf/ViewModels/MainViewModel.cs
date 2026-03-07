@@ -1244,6 +1244,8 @@ namespace serial_scope_wpf.ViewModels
         public void Dispose()
         {
             TraceViewModel?.Dispose();
+            _traceFlushTimer?.Stop();
+            _rxIndicatorTimer?.Stop();
         }
 
     }

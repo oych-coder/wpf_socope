@@ -19,6 +19,7 @@ namespace serial_scope_wpf.Views
 
             // ListView加载完成后设置滚动监听
             TraceListView.Loaded += OnTraceListViewLoaded;
+            TraceListView.Unloaded += OnTraceListViewUnloaded;
         }
 
         private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -28,6 +29,7 @@ namespace serial_scope_wpf.Views
                 // 注入滚动到底部的委托，实现 ViewModel → Control 的方法调用桥接
                 vm.ScrollToEndAction = () => ScrollToLatestItem();
                 vm.ScrollToTopAction = () => ScrollToFirstItem();
+                vm.ForceUIRefreshAction = () => ForceUIRefresh();
             }
         }
 
@@ -95,6 +97,13 @@ namespace serial_scope_wpf.Views
             }
         }
 
+        /// <summary>强制UI刷新（用于虚拟化ListView的显示更新）</summary>
+        private void ForceUIRefresh()
+        {
+            // 强制ListView重新评估布局和数据绑定
+            TraceListView.Items.Refresh();
+        }
+
         /// <summary>滚动到第一条</summary>
         private void ScrollToFirstItem()
         {
@@ -133,6 +142,16 @@ namespace serial_scope_wpf.Views
                 }
             }
             return null;
+        }
+
+        private void OnTraceListViewUnloaded(object sender, RoutedEventArgs e)
+        {
+            // 清理 ScrollChanged 事件订阅，防止内存泄漏
+            if (_scrollViewer != null)
+            {
+                _scrollViewer.ScrollChanged -= OnScrollChanged;
+                _scrollViewer = null;
+            }
         }
     }
 }
