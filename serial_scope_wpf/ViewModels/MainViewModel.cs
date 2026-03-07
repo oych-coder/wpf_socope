@@ -206,11 +206,10 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand TogglePauseAllCommand { get; }
         /// <summary>切换到串口模式</summary>
         public RelayCommand SwitchToSerialModeCommand { get; }
-        /// <summary>切换到回放模式</summary>
         /// <summary>切换时间显示格式（集中命令）</summary>
         public RelayCommand ToggleTimeDisplayModeCommand { get; }
+        /// <summary>切换到回放模式</summary>
         public RelayCommand SwitchToPlaybackModeCommand { get; }
-
 
         public MainViewModel()
         {
@@ -268,7 +267,6 @@ namespace serial_scope_wpf.ViewModels
             SwitchToSerialModeCommand = new RelayCommand(_ => DataSourceMode = DataSourceMode.Serial);
             SwitchToPlaybackModeCommand = new RelayCommand(_ => DataSourceMode = DataSourceMode.Playback);
 
-            LoadTraceEntries();
             LoadReplayFiles();
 
             PlotViewModel = new PlotViewModel(Signals);
@@ -667,10 +665,6 @@ namespace serial_scope_wpf.ViewModels
                 {
                     return;
                 }
-                // 记录协议帧到日志文件（后台队列，按时间戳排序写入）
-                // 高频接收时避免日志IO阻塞（如需排查可临时开启）
-                // DebugLog.WriteLine($"MainViewModel.OnDataReceived: Processing {frame.RawData.Length} bytes: {BitConverter.ToString(frame.RawData)}");
-
                 // 创建Trace条目并入队（由10ms定时器批量刷新到UI）
                 // 注意：日志写入由 TraceViewModel._frameWriter 负责（P0 Writer），此处不再双写
                 var traceEntry = new TraceEntry
@@ -857,16 +851,13 @@ namespace serial_scope_wpf.ViewModels
         /// </summary>
         private void OnDataSourceModeChanged()
         {
-            DebugLog.WriteLine($"[MainViewModel.OnDataSourceModeChanged] DataSourceMode changed to: {DataSourceMode}\n");
-
             try
             {
-                DebugLog.WriteLine($"MainViewModel.OnDataSourceModeChanged: Switching to {DataSourceMode} mode");
+                DebugLog.WriteLine($"[MainViewModel] DataSourceMode changed to: {DataSourceMode}");
 
                 if (DataSourceMode == DataSourceMode.Serial)
                 {
-                    // 切换到串口模式：停止回放，启动串口监听
-                    DebugLog.WriteLine($"[MainViewModel.OnDataSourceModeChanged] Switching to Serial mode, stopping replay\n");
+                    // 切换到串口模式：停止回放
                     if (SendReplayViewModel.ReplayViewModel?.IsPlaying == true)
                     {
                         SendReplayViewModel.ReplayViewModel.TogglePlayStopCommand.Execute(null);
@@ -874,38 +865,30 @@ namespace serial_scope_wpf.ViewModels
                     if (SendReplayViewModel.ReplayViewModel != null)
                     {
                         SendReplayViewModel.ReplayViewModel.IsPlaybackMode = false;
-                        DebugLog.WriteLine($"[MainViewModel.OnDataSourceModeChanged] Set IsPlaybackMode to false\n");
                     }
-                    // 串口连接状态保持不变，由用户手动控制
                     StatusMessage = "已切换到串口数据模式";
                 }
                 else if (DataSourceMode == DataSourceMode.Playback)
                 {
-                    // 切换到回放模式：断开串口连接，停止串口监听
-                    DebugLog.WriteLine($"[MainViewModel.OnDataSourceModeChanged] Switching to Playback mode, disconnecting serial\n");
+                    // 切换到回放模式：断开串口连接
                     if (IsConnected)
                     {
                         _serialService.DisconnectAsync();
                         _serialService.DataReceived -= OnDataReceived;
                         _serialService.DataSent -= OnDataSent;
-                        // 连接状态会通过事件处理器自动更新
-                        DebugLog.WriteLine($"[MainViewModel.OnDataSourceModeChanged] Serial disconnected and events removed\n");
                     }
                     if (SendReplayViewModel.ReplayViewModel != null)
                     {
                         SendReplayViewModel.ReplayViewModel.IsPlaybackMode = true;
-                        DebugLog.WriteLine($"[MainViewModel.OnDataSourceModeChanged] Set IsPlaybackMode to true\n");
                     }
                     StatusMessage = "已切换到回放数据模式";
                 }
 
-                DebugLog.WriteLine($"[MainViewModel.OnDataSourceModeChanged] Mode switch completed\n");
-                DebugLog.WriteLine("MainViewModel.OnDataSourceModeChanged: Mode switch completed");
+                DebugLog.WriteLine($"[MainViewModel] Mode switch to {DataSourceMode} completed");
             }
             catch (Exception ex)
             {
-                DebugLog.WriteLine($"[MainViewModel.OnDataSourceModeChanged] Exception: {ex.Message}\n{ex.StackTrace}\n");
-                DebugLog.WriteLine($"MainViewModel.OnDataSourceModeChanged: Exception occurred | {ex}");
+                DebugLog.WriteLine($"[MainViewModel] OnDataSourceModeChanged exception | {ex}");
             }
         }
 
@@ -917,21 +900,6 @@ namespace serial_scope_wpf.ViewModels
             {
                 panel.State = PanelState.Docked;
             }
-        }
-
-        /// <summary>显示所有面板（将所有关闭的面板恢复）并重新排列</summary>
-        private void ShowAllPanels()
-        {
-            foreach (var panel in DockPanels)
-            {
-                if (panel.IsClosed)
-                {
-                    panel.State = PanelState.Docked;
-                }
-            }
-            // 触发重新排列
-            var current = LayoutMode;
-            OnPropertyChanged(nameof(LayoutMode));
         }
 
         private void LoadSignals()
@@ -1058,12 +1026,6 @@ namespace serial_scope_wpf.ViewModels
             }
         }
 
-        private void LoadTraceEntries()
-        {
-            // 删除预设的Trace数据，让Trace页面从空的开始
-            // 这样可以更好地观察模拟数据生成的效果
-        }
-
         private void LoadReplayFiles()
         {
             ReplayFiles.Clear();
@@ -1093,20 +1055,13 @@ namespace serial_scope_wpf.ViewModels
 
                 try
                 {
+                    // 使用快速头尾读取，避免全量解析日志文件
                     var parser = new SerialLogParser();
-                    var frames = parser.ParseLogFile(logFilePath);
-                    if (frames != null && frames.Count > 0)
-                    {
-                        var minTime = frames[0].Timestamp;
-                        var maxTime = frames[0].Timestamp;
-                        foreach (var frame in frames)
-                        {
-                            if (frame.Timestamp < minTime) minTime = frame.Timestamp;
-                            if (frame.Timestamp > maxTime) maxTime = frame.Timestamp;
-                        }
-                        startTime = minTime.ToString("yyyy-MM-dd HH:mm:ss");
-                        endTime = maxTime.ToString("yyyy-MM-dd HH:mm:ss");
-                    }
+                    var (firstTs, lastTs) = parser.GetFirstLastTimestamp(logFilePath);
+                    if (firstTs.HasValue)
+                        startTime = firstTs.Value.ToString("yyyy-MM-dd HH:mm:ss");
+                    if (lastTs.HasValue)
+                        endTime = lastTs.Value.ToString("yyyy-MM-dd HH:mm:ss");
                 }
                 catch (Exception ex)
                 {
@@ -1134,35 +1089,6 @@ namespace serial_scope_wpf.ViewModels
             for (int i = 0; i < Signals.Count; i++)
             {
                 Signals[i].Color = palette[i % palette.Length];
-            }
-        }
-
-
-
-
-
-
-
-        /// <summary>
-        /// 格式化信号值显示
-        /// </summary>
-        private string FormatSignalValue(double value, string unit)
-        {
-            if (unit == "dBm")
-            {
-                return $"{value:F1}";
-            }
-            else if (unit == "V" || unit == "A")
-            {
-                return $"{value:F3}";
-            }
-            else if (unit == "bytes")
-            {
-                return $"{value:F0}";
-            }
-            else
-            {
-                return $"{value:F2}";
             }
         }
 
@@ -1242,9 +1168,15 @@ namespace serial_scope_wpf.ViewModels
         /// </summary>
         public void Dispose()
         {
-            TraceViewModel?.Dispose();
             _traceFlushTimer?.Stop();
             _rxIndicatorTimer?.Stop();
+
+            // 取消串口服务事件订阅，防止内存泄漏
+            _serialService.ConnectionStatusChanged -= OnConnectionStatusChanged;
+            _serialService.DataReceived -= OnDataReceived;
+            _serialService.DataSent -= OnDataSent;
+
+            TraceViewModel?.Dispose();
         }
 
     }
