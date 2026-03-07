@@ -30,28 +30,7 @@
 
     <!-- Trace 表格（简化列，仅保留核心数据） -->
         <Grid Grid.Row="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="60" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-
-            <!-- 左侧分块滑条区域 -->
-        <Border Grid.Column="0" Background="#F7F9FC" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1,1,0,1"
-                    Visibility="{Binding IsBlockScrollVisible, Converter={StaticResource BoolToVisibilityConverter}}">
-                <Slider x:Name="BlockSlider" Orientation="Vertical"
-                        Minimum="0" Maximum="{Binding BlockScrollMaximum}"
-                        Value="{Binding PendingBlockIndex, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-            IsSnapToTickEnabled="False" TickFrequency="1"
-            SmallChange="1" LargeChange="1"
-                        IsMoveToPointEnabled="False"
-            Height="{Binding ElementName=TraceListView, Path=ActualHeight}"
-            VerticalAlignment="Stretch"
-            Margin="4"
-                        PreviewMouseLeftButtonUp="OnBlockSliderMouseUp"
-                        d:Height="400" />
-            </Border>
-
-            <Border Grid.Column="1" Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
+            <Border Background="White" BorderBrush="{StaticResource BrushBorder}" BorderThickness="1">
                 <ListView x:Name="TraceListView" ItemsSource="{Binding TraceEntries}" BorderThickness="0"
                           VirtualizingStackPanel.IsVirtualizing="True"
                           VirtualizingStackPanel.IsVirtualizingWhenGrouping="True"

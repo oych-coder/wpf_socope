@@ -108,14 +108,6 @@ namespace serial_scope_wpf.Views
             }
         }
 
-        private void OnBlockSliderMouseUp(object sender, System.Windows.Input.MouseButtonEventArgs e)
-        {
-            if (DataContext is TraceViewModel vm)
-            {
-                vm.CommitPendingBlockIndex();
-            }
-        }
-
         /// <summary>递归查找ScrollViewer</summary>
         private ScrollViewer? FindScrollViewer(DependencyObject parent)
         {
