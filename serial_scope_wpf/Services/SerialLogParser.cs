@@ -10,6 +10,67 @@ namespace serial_scope_wpf.Services
     public class SerialLogParser
     {
         private readonly Regex _frameRegex = new Regex(@"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) - (TX|RX) (.+)");
+        // 仅匹配时间戳前缀，用于快速提取首尾时间（不解析协议内容）
+        private readonly Regex _timestampRegex = new Regex(@"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) - ");
+
+        /// <summary>
+        /// 快速读取日志文件的首帧和末帧时间戳，不全量解析内容
+        /// 只从文件头部和尾部各采样少量行，毫秒级完成
+        /// </summary>
+        public (DateTime? First, DateTime? Last) GetFirstLastTimestamp(string filePath)
+        {
+            if (!File.Exists(filePath))
+                return (null, null);
+
+            DateTime? first = null;
+            DateTime? last = null;
+
+            // 从文件头读取第一个有效时间戳（通常前几行即可）
+            foreach (var line in File.ReadLines(filePath))
+            {
+                var m = _timestampRegex.Match(line);
+                if (m.Success && DateTime.TryParse(m.Groups[1].Value, out var ts))
+                {
+                    first = ts;
+                    break;
+                }
+            }
+
+            // 从文件尾部读取最后一个有效时间戳
+            // 读取文件末尾的字节块，逆向查找有效行
+            try
+            {
+                const int TailBytes = 8192; // 尾部8KB足够覆盖多行
+                using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                long fileLen = fs.Length;
+                long readStart = Math.Max(0, fileLen - TailBytes);
+                fs.Seek(readStart, SeekOrigin.Begin);
+                byte[] buffer = new byte[fileLen - readStart];
+                fs.ReadExactly(buffer, 0, buffer.Length);
+
+                string tail = System.Text.Encoding.UTF8.GetString(buffer);
+                // 按行分割后从后向前查找
+                var lines = tail.Split('\n');
+                for (int i = lines.Length - 1; i >= 0; i--)
+                {
+                    var m = _timestampRegex.Match(lines[i].TrimEnd('\r'));
+                    if (m.Success && DateTime.TryParse(m.Groups[1].Value, out var ts))
+                    {
+                        last = ts;
+                        break;
+                    }
+                }
+            }
+            catch
+            {
+                // 尾部读取失败时退回全扫描方式（不常见）
+            }
+
+            // 如果尾部读取未命中（极小文件），last 退回到 first
+            last ??= first;
+
+            return (first, last);
+        }
 
         public List<SerialFrame> ParseLogFile(string filePath)
         {

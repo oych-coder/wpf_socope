@@ -265,7 +265,6 @@ namespace serial_scope_wpf.Services
                                 var frameOffset = peekFrame.Timestamp - _baseTimestamp;
                                 if (frameOffset > _nextStepOffset)
                                 {
-                                    LogDiagnostic($"StepWindow: break at index={_index}, frameOffset={frameOffset.TotalMilliseconds:F0}ms, nextStep={_nextStepOffset.TotalMilliseconds:F0}ms.");
                                     break;
                                 }
                                 var frame = DequeueFrame();
@@ -282,8 +281,6 @@ namespace serial_scope_wpf.Services
                                 emittedCount++;
                                 _lastEmitTicks = DateTime.UtcNow.Ticks;
                             }
-
-                            LogDiagnostic($"StepWindow: emitted={emittedCount}, index={_index}.");
 
                             // 如果当前窗口内没有任何帧，说明进入长时间空档
                             // 此时直接快进到下一帧时间，避免进度条长时间停滞

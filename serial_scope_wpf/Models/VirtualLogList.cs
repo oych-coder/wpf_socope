@@ -161,17 +161,11 @@ namespace serial_scope_wpf.Models
         {
             if (count > 0)
             {
-                for (int i = 0; i < count; i++)
-                {
-                    int index = startIndex + i;
-                    _cachedCount = index + 1; 
-                    var item = this[index];   
-                    
-                    CollectionChanged?.Invoke(this, new NotifyCollectionChangedEventArgs(
-                        NotifyCollectionChangedAction.Add, 
-                        item, 
-                        index));
-                }
+                // 批量更新：直接推进 cachedCount，然后发一次 Reset 通知
+                // 避免逐条 Add 触发 WPF 布局计算（100万次 → 1次）
+                _cachedCount = startIndex + count;
+                CollectionChanged?.Invoke(this, new NotifyCollectionChangedEventArgs(
+                    NotifyCollectionChangedAction.Reset));
             }
         }
 

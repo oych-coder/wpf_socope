@@ -241,13 +241,13 @@ namespace serial_scope_wpf.ViewModels
         private readonly TraceViewModel _traceViewModel;
         private readonly PlotViewModel? _plotViewModel;
         private readonly serial_scope_wpf.Services.SignalMappingService _mappingService;
+        private Dictionary<string, SignalItemViewModel>? _cachedSignalLookup; // 缓存信号字典，避免每批重建
         private bool _hasSetBaseTime = false; // 是否已经设置过基准时间
         private ReplayFileViewModel? _currentPlayingFile; // 当前正在播放的文件
         private int _traceEntryCount = 0; // 序号计数器
         private DateTime? _startTime; // 回放开始时间
         private DateTime? _fileStartTimestamp; // 文件内第一帧时间戳（用于时间进度计算）
         private TimeSpan _fileTotalDuration = TimeSpan.Zero; // 文件总时长
-        private List<serial_scope_wpf.Services.SerialFrame>? _allFrames; // 完整帧列表（用于精确进度计算）
 
         public ReplayViewModel(ObservableCollection<ReplayFileViewModel> replayFiles, TraceViewModel traceViewModel, PlotViewModel? plotViewModel, serial_scope_wpf.Services.SignalMappingService mappingService)
         {
@@ -309,24 +309,17 @@ namespace serial_scope_wpf.ViewModels
                 {
                     foreach (var file in dlg.FileNames)
                     {
-                        // 解析回放文件以提取起止时间（使用本项目的 SerialLogParser）
+                        // 快速读取首尾时间戳（仅读文件头尾几行，毫秒级完成）
                         string start = string.Empty;
                         string end = string.Empty;
                         try
                         {
                             var parser = new serial_scope_wpf.Services.SerialLogParser();
-                            var frames = parser.ParseLogFile(file);
-                            if (frames != null && frames.Count > 0)
+                            var (firstTs, lastTs) = parser.GetFirstLastTimestamp(file);
+                            if (firstTs.HasValue)
                             {
-                                var min = frames[0].Timestamp;
-                                var max = frames[0].Timestamp;
-                                foreach (var f in frames)
-                                {
-                                    if (f.Timestamp < min) min = f.Timestamp;
-                                    if (f.Timestamp > max) max = f.Timestamp;
-                                }
-                                start = min.ToString("yyyy-MM-dd HH:mm:ss");
-                                end = max.ToString("yyyy-MM-dd HH:mm:ss");
+                                start = firstTs.Value.ToString("yyyy-MM-dd HH:mm:ss");
+                                end = (lastTs ?? firstTs.Value).ToString("yyyy-MM-dd HH:mm:ss");
                             }
                         }
                         catch
@@ -428,31 +421,28 @@ namespace serial_scope_wpf.ViewModels
                         await _traceViewModel.OpenReplayLogAsync(file.FilePath, null, System.Threading.CancellationToken.None);
                         DebugLog.WriteLine($"[ReplayViewModel.PlayCommand] TraceViewModel replay log opened: {file.FilePath}\n");
 
-                        // 解析回放文件以获取总体时长（用于基于时间的进度），优先使用时间进度以解决丢帧/采样导致的进度偏差
+                        // 快速读取首尾时间戳（仅读取文件头尾几行，毫秒级完成）
                         try
                         {
                             var parser2 = new serial_scope_wpf.Services.SerialLogParser();
-                            _allFrames = parser2.ParseLogFile(file.FilePath);
-                            if (_allFrames != null && _allFrames.Count > 0)
+                            var (firstTs, lastTs) = parser2.GetFirstLastTimestamp(file.FilePath);
+                            if (firstTs.HasValue && lastTs.HasValue)
                             {
-                                _fileStartTimestamp = _allFrames[0].Timestamp;
-                                var lastTs = _allFrames[_allFrames.Count - 1].Timestamp;
-                                _fileTotalDuration = lastTs - _fileStartTimestamp.Value;
+                                _fileStartTimestamp = firstTs.Value;
+                                _fileTotalDuration = lastTs.Value - firstTs.Value;
                                 TotalTime = _fileTotalDuration.ToString(@"hh\:mm\:ss\.fff");
                             }
                             else
                             {
                                 _fileStartTimestamp = null;
                                 _fileTotalDuration = TimeSpan.Zero;
-                                _allFrames = null;
                             }
                         }
                         catch (Exception ex)
                         {
-                            DebugLog.WriteLine($"[ReplayViewModel] Failed to parse file for duration: {ex.Message}");
+                            DebugLog.WriteLine($"[ReplayViewModel] Failed to read timestamps: {ex.Message}");
                             _fileStartTimestamp = null;
                             _fileTotalDuration = TimeSpan.Zero;
-                            _allFrames = null;
                         }
                         DebugLog.WriteLine($"[ReplayViewModel.PlayCommand] TotalFrames: {TotalFrames}, SpeedMultiplier: {SpeedMultiplier}\n");
 
@@ -496,6 +486,7 @@ namespace serial_scope_wpf.ViewModels
             _traceEntryCount = 0; // 重置序号计数器
             _startTime = null; // 重置开始时间
             _hasSetBaseTime = false; // 重置基准时间标志
+            _cachedSignalLookup = null; // 清除信号字典缓存
             TotalFrames = 0; // 重置总帧数
             _uiFrameCounter = 0;
             _lastUiFrameStride = 1;
@@ -603,88 +594,17 @@ namespace serial_scope_wpf.ViewModels
                 return;
             }
 
-            DebugLog.WriteLine($"[ReplayViewModel.OnFrameReady] Frame received, IsPlaybackMode: {IsPlaybackMode}, CMD: 0x{frame.Cmd:X2}, Data.Length: {frame.Data?.Length ?? 0}\n");
-
             // 只有在回放模式下才处理回放数据
             if (!IsPlaybackMode)
             {
-                DebugLog.WriteLine($"[ReplayViewModel.OnFrameReady] Ignoring frame because not in playback mode\n");
                 return;
             }
 
-            DebugLog.WriteLine($"[ReplayViewModel.OnFrameReady] Processing frame in playback mode\n");
-
-            // 递增序号计数器
-            _traceEntryCount++;
-
-            // 将 SerialFrame 转换为 TraceEntryViewModel 并加入 TraceViewModel
-            var dataBytes = frame.Data ?? Array.Empty<byte>();
-            var dataString = BitConverter.ToString(dataBytes).Replace("-", " ");
-            var traceModel = new Models.TraceEntry
-            {
-                TimeStamp = "0.000", // 初始设置为0，稍后会由TraceViewModel更新为正确的相对时间
-                FrameId = $"0x{frame.Cmd:X2}",
-                Direction = frame.Direction,
-                Length = frame.Length.ToString(),
-                Data = dataString,
-                RawData = dataBytes
-            };
-
-            var vm = _traceViewModel.CreateTraceEntryViewModel(traceModel);
-
-            // 低速直通：队列为空时直接同步渲染，减少轻载抖动
-            if (TryDirectRenderFrame(frame))
-            {
-                return;
-            }
-
-            // 将所有 UI 更新（Trace 列表、Plot signals 和 CurrentTime）在 UI 线程执行，避免跨线程问题
+            // 高速回放时跳过 TraceEntryViewModel 创建（由 DrainPendingFrames 批量处理）
+            // 直接入队 SerialFrame，减少热路径对象分配
             _pendingFrames.Enqueue(frame);
             Interlocked.Increment(ref _uiPendingCount);
             ScheduleUiDrain();
-        }
-
-        private bool TryDirectRenderFrame(serial_scope_wpf.Services.SerialFrame frame)
-        {
-            if (FixedUiFpsEnabled || SpeedMultiplier > 1.5 || _isStopping || !IsPlaying)
-            {
-                return false;
-            }
-
-            if (Interlocked.Read(ref _uiPendingCount) > 0)
-            {
-                return false;
-            }
-
-            if (Interlocked.CompareExchange(ref _drainScheduled, 1, 0) != 0)
-            {
-                return false;
-            }
-
-            try
-            {
-                _lastDrainScheduleTicks = DateTime.UtcNow.Ticks;
-                _uiFrameCounter++;
-                var dispatcher = _uiDrainTimer.Dispatcher;
-                if (dispatcher == null)
-                {
-                    return false;
-                }
-
-                dispatcher.Invoke(DispatcherPriority.Input, new Action(() =>
-                {
-                    ProcessFramesOnUi(new List<serial_scope_wpf.Services.SerialFrame> { frame }, false);
-                }));
-                return true;
-            }
-            catch
-            {
-                return false;
-            }
-            finally
-            {
-                _drainScheduled = 0;
-            }
         }
 
         private void ScheduleUiDrain()
@@ -966,7 +886,8 @@ namespace serial_scope_wpf.ViewModels
                 {
                     _traceEntryCount++;
                     var dataBytes = frame.Data ?? Array.Empty<byte>();
-                    var dataString = BitConverter.ToString(dataBytes).Replace("-", " ");
+                    // 使用高性能 hex 转换（避免 BitConverter.ToString + Replace 的双次分配）
+                    var dataString = FormatHexData(dataBytes);
                     var traceModel = new Models.TraceEntry
                     {
                         TimeStamp = "0.000",
@@ -997,36 +918,19 @@ namespace serial_scope_wpf.ViewModels
                 {
                     var currentTime = lastFrame.Timestamp - _startTime.Value;
                     CurrentTime = currentTime.ToString(@"hh\:mm\:ss\.fff");
-                    // 优先使用基于日志索引的进度：在预解析的帧列表中查找当前帧时间戳的索引，
-                    // 用索引/总帧数计算进度，这样可以避免 UI 采样/丢帧导致的进度偏差，同时
-                    // 也不会简单把长时间空档算到已播放进度里。
-                    if (_allFrames != null && _allFrames.Count > 0)
+                    // 使用时间比例计算进度（首尾时间戳差值），避免全量预解析的开销
+                    if (_fileStartTimestamp.HasValue && _fileTotalDuration.TotalMilliseconds > 0)
                     {
-                        int idx = FindFrameIndexByTimestamp(lastFrame.Timestamp, _allFrames);
-                        double pct = ((double)(idx + 1) / Math.Max(1, _allFrames.Count)) * 100.0;
-                        pct = Math.Max(0, Math.Min(100, pct));
-
-                        // 如果 CurrentTime 已经接近或等于文件总时长，则强制将进度设为 100%
-                        if (_fileTotalDuration.TotalMilliseconds > 0 && _startTime.HasValue)
-                        {
-                            // reuse existing local 'currentTime' defined above
-                            if (currentTime.TotalMilliseconds >= _fileTotalDuration.TotalMilliseconds - 1)
-                            {
-                                pct = 100.0;
-                            }
-                        }
-
-                        if (IsPlaying)
-                        {
-                            Progress = pct;
-                        }
-                    }
-                    else if (_fileStartTimestamp.HasValue && _fileTotalDuration.TotalMilliseconds > 0)
-                    {
-                        // 退回到时间比例计算（现有实现）
                         var absoluteElapsed = lastFrame.Timestamp - _fileStartTimestamp.Value;
                         double pct = (absoluteElapsed.TotalMilliseconds / _fileTotalDuration.TotalMilliseconds) * 100.0;
                         pct = Math.Max(0, Math.Min(100, pct));
+
+                        // 如果已经接近或达到文件总时长，则强制进度为100%
+                        if (currentTime.TotalMilliseconds >= _fileTotalDuration.TotalMilliseconds - 1)
+                        {
+                            pct = 100.0;
+                        }
+
                         if (IsPlaying)
                         {
                             Progress = pct;
@@ -1047,15 +951,15 @@ namespace serial_scope_wpf.ViewModels
                     if (!_plotViewModel.AbsoluteTimeBase.HasValue)
                     {
                         _plotViewModel.AbsoluteTimeBase = frames[0].Timestamp;
-                        DebugLog.WriteLine($"[ReplayViewModel] Set AbsoluteTimeBase to {_plotViewModel.AbsoluteTimeBase}\n");
                     }
 
                     var baseTime = _plotViewModel.AbsoluteTimeBase ?? frames[0].Timestamp;
-                    var signalLookup = BuildSignalLookup(_plotViewModel.Signals);
+                    // 缓存信号字典，回放期间信号列表不变，避免每批重建
+                    _cachedSignalLookup ??= BuildSignalLookup(_plotViewModel.Signals);
 
                     foreach (var frame in frames)
                     {
-                        UpdatePlotForFrame(frame, baseTime, signalLookup, isSampled);
+                        UpdatePlotForFrame(frame, baseTime, _cachedSignalLookup, isSampled);
                     }
                 }
 
@@ -1089,37 +993,22 @@ namespace serial_scope_wpf.ViewModels
         }
 
         /// <summary>
-        /// 在已解析的帧列表中按时间戳查找最靠近且不大于 target 的帧索引（若所有帧时间都大于 target，则返回 0）
-        /// 使用二分查找实现，复杂度 O(logN)
+        /// 高性能 byte[] → "XX XX XX" hex 字符串，避免 BitConverter.ToString + Replace 双次分配
         /// </summary>
-        private int FindFrameIndexByTimestamp(DateTime target, List<serial_scope_wpf.Services.SerialFrame> list)
+        private static string FormatHexData(byte[] data)
         {
-            int low = 0;
-            int high = list.Count - 1;
-            int result = 0;
-            while (low <= high)
+            if (data == null || data.Length == 0) return string.Empty;
+            return string.Create(data.Length * 3 - 1, data, (chars, bytes) =>
             {
-                int mid = (low + high) / 2;
-                var t = list[mid].Timestamp;
-                if (t == target)
+                const string HexChars = "0123456789ABCDEF";
+                int pos = 0;
+                for (int i = 0; i < bytes.Length; i++)
                 {
-                    // 如果有相同时间戳，向后移动到最后一个相同时间戳的位置，保证进度不回退
-                    int j = mid;
-                    while (j + 1 < list.Count && list[j + 1].Timestamp == target) j++;
-                    return j;
+                    if (i > 0) chars[pos++] = ' ';
+                    chars[pos++] = HexChars[bytes[i] >> 4];
+                    chars[pos++] = HexChars[bytes[i] & 0xF];
                 }
-                else if (t < target)
-                {
-                    result = mid; // mid 是一个候选（<= target）
-                    low = mid + 1;
-                }
-                else
-                {
-                    high = mid - 1;
-                }
-            }
-
-            return result;
+            });
         }
 
         /// <summary>

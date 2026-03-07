@@ -225,32 +225,46 @@ namespace serial_scope_wpf.ViewModels
             if (IsPaused || entries == null || entries.Count == 0) return;
 
             int localAdded = 0;
+
+            // 先在 lock 外做不依赖共享状态的计算
             foreach (var entry in entries)
             {
                 ApplySequenceAndTimeDelta(entry);
                 entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
-                
-                // 将日志行转成字符串并写入临时文件，同时记录偏移量
-                // Format: Index\tTimeDelta\tTimeStamp\tFrameId\tDirection\tLength\tData
-                lock (_fileLock)
-                {
-                    if (_tempWriteFs != null)
-                    {
-                        var frameText = $"{entry.Index}\t{entry.TimeDelta}\t{entry.TimeStamp}\t{entry.FrameId}\t{entry.Direction}\t{entry.Length}\t{entry.Data}\n";
-                        _tempWriteFs.Seek(0, SeekOrigin.End);
-                        var bytes = Encoding.UTF8.GetBytes(frameText);
-                        _tempWriteFs.Write(bytes, 0, bytes.Length);
-                        _lineOffsets.Add(_tempWriteFs.Position);
-                        _totalLines++;
-                        localAdded++;
-                    }
-                }
             }
-            
+
+            // 批量写入：一次 lock + 一次 StringBuilder + 一次 Write + 一次 Flush
             lock (_fileLock)
             {
                 if (_tempWriteFs != null)
                 {
+                    _tempWriteFs.Seek(0, SeekOrigin.End);
+                    var sb = new System.Text.StringBuilder(entries.Count * 80);
+                    foreach (var entry in entries)
+                    {
+                        sb.Append(entry.Index).Append('\t')
+                          .Append(entry.TimeDelta).Append('\t')
+                          .Append(entry.TimeStamp).Append('\t')
+                          .Append(entry.FrameId).Append('\t')
+                          .Append(entry.Direction).Append('\t')
+                          .Append(entry.Length).Append('\t')
+                          .Append(entry.Data).Append('\n');
+                    }
+                    var bytes = Encoding.UTF8.GetBytes(sb.ToString());
+                    _tempWriteFs.Write(bytes, 0, bytes.Length);
+
+                    // 一次性计算所有行偏移（从写入前的文件位置开始扫描换行符）
+                    long baseOffset = _tempWriteFs.Position - bytes.Length;
+                    for (int i = 0; i < bytes.Length; i++)
+                    {
+                        if (bytes[i] == (byte)'\n')
+                        {
+                            _lineOffsets.Add(baseOffset + i + 1);
+                            _totalLines++;
+                            localAdded++;
+                        }
+                    }
+
                     _tempWriteFs.Flush();
                 }
             }
