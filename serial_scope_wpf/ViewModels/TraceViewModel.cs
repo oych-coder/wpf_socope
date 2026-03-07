@@ -6,6 +6,9 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Windows;
 using System.Windows.Threading;
+using System.IO;
+using System.Text;
+
 namespace serial_scope_wpf.ViewModels
 {
     /// <summary>时间显示格式枚举</summary>
@@ -201,8 +204,50 @@ namespace serial_scope_wpf.ViewModels
             set => SetProperty(ref _pendingBlockIndex, value);
         }
 
+        // --- 虚拟化与文件缓存机制 (移植测试工程) ---
+        private string? _tempFilePath;
+        private FileStream? _tempWriteFs;
+        private readonly List<long> _lineOffsets = new() { 0 }; // 缓存每行的起始字节位置
+        private readonly object _fileLock = new();
+        
+        private int _totalLines = 0;
+        private int _lastNotifiedCount = 0;
+        private VirtualLogList? _virtualList;
+        public VirtualLogList? VirtualList => _virtualList;
+
+        private void InitTempFile()
+        {
+            _tempFilePath = Path.GetTempFileName();
+            _tempWriteFs = new FileStream(_tempFilePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
+            _lineOffsets.Clear();
+            _lineOffsets.Add(0);
+            _totalLines = 0;
+            _lastNotifiedCount = 0;
+            
+            _virtualList = new VirtualLogList(_tempWriteFs!, _lineOffsets, _fileLock);
+            OnPropertyChanged(nameof(VirtualList));
+        }
+
+        private void CleanupTempFile()
+        {
+            lock (_fileLock)
+            {
+                if (_tempWriteFs != null)
+                {
+                    _tempWriteFs.Dispose();
+                    _tempWriteFs = null;
+                }
+            }
+            if (_tempFilePath != null && File.Exists(_tempFilePath))
+            {
+                try { File.Delete(_tempFilePath); } catch { }
+            }
+        }
+
         public TraceViewModel(DateTime baseTime)
         {
+            InitTempFile();
+
             // P3：初始化环形集合，容量 = PageSize（流模式下最多显示 PageSize 条）
             _ringEntries = new RingObservableCollection<TraceEntryViewModel>(PageSize);
             // P3 修复内存泄漏：Ring 满时被淘汰的 VM 必须归还对象池，否则每条都是新 new
@@ -370,27 +415,68 @@ namespace serial_scope_wpf.ViewModels
         {
             if (IsPaused || entries == null || entries.Count == 0) return;
 
+            int localAdded = 0;
             foreach (var entry in entries)
             {
                 ApplySequenceAndTimeDelta(entry);
                 entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
                 PrepareFrameHighlight(entry);
+                
+                /* 临时注释掉原有的 MmfTraceStore 写入流，排除干扰
                 // P0：逐条入队（非阻塞），后台批量写入
                 _frameWriter.Enqueue(ToTraceRecord(entry));
+                */
+                
+                // 将日志行转成字符串并写入临时文件，同时记录偏移量
+                lock (_fileLock)
+                {
+                    if (_tempWriteFs != null)
+                    {
+                        var frameText = $"[{entry.Index:D6}] {entry.TimeStamp} | ID: {entry.FrameId} | {entry.Data}" + Environment.NewLine;
+                        _tempWriteFs.Seek(0, SeekOrigin.End);
+                        var bytes = Encoding.UTF8.GetBytes(frameText);
+                        _tempWriteFs.Write(bytes, 0, bytes.Length);
+                        _lineOffsets.Add(_tempWriteFs.Position);
+                        _totalLines++;
+                        localAdded++;
+                    }
+                }
+            }
+            
+            lock (_fileLock)
+            {
+                if (_tempWriteFs != null)
+                {
+                    _tempWriteFs.Flush();
+                }
             }
 
+            // 触发 Virtual List 增加通知
+            if (localAdded > 0 && _virtualList != null)
+            {
+                _virtualList.NotifyItemsAdded(_lastNotifiedCount, localAdded);
+                _lastNotifiedCount = _totalLines;
+                
+                // 自动滚动控制
+                if (UserHasScrolled == false && (DateTime.Now - _lastScrollTime).TotalMilliseconds > 66)
+                {
+                    _lastScrollTime = DateTime.Now;
+                    ScrollToEndAction?.Invoke();
+                }
+            }
+
+            /* 临时注释掉原有 UI 追加逻辑，测试 VirtualLogList 的绝对稳定性
             if (_isStreamingMode && _activeFrameIdSet.Count == 0)
             {
                 // 实时流模式：批量追加到 UI 列表
                 StreamAppendBatchToUi(entries);
             }
-            else
+            */
+
+            // 非流模式或测试模式：回收所有 ViewModel，防止池耗尽
+            foreach (var entry in entries)
             {
-                // 非流模式：回收所有 ViewModel
-                foreach (var entry in entries)
-                {
-                    ReturnEntryToPool(entry);
-                }
+                ReturnEntryToPool(entry);
             }
 
             UpdateBlockMetadata();
@@ -522,6 +608,7 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>清空Trace（同时清空历史数据和磁盘缓存）</summary>
         private void ClearTrace()
         {
+            /* 临时注释旧版清空逻辑
             // TraceEntries.Clear() 内部会自动触发 ItemEvicted 回收所有元素
             TraceEntries.Clear();
             _lastFrameData.Clear();
@@ -529,6 +616,14 @@ namespace serial_scope_wpf.ViewModels
             // P0：清空 Writer 队列和索引；P1：清空 MMF Store 缓存
             _frameWriter.Clear();
             _mmfStore.Clear();
+            */
+            
+            _lastFrameData.Clear();
+            _unchangedStreaks.Clear();
+            
+            CleanupTempFile();
+            InitTempFile();
+
             _activeFrameIdSet.Clear();
             FilterFrameIds = string.Empty;
             _sequenceIndex = 0;
@@ -950,6 +1045,7 @@ namespace serial_scope_wpf.ViewModels
             _highlightFadeTimer.Stop();
             _frameWriter.Dispose();
             _mmfStore.Dispose();
+            CleanupTempFile();
         }
 
 #if DEBUG

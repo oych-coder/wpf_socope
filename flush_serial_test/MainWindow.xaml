@@ -22,17 +22,26 @@
             <Button x:Name="StartButton" Content="Start" Width="80" Margin="0,0,8,0" Click="StartButton_Click" />
             <Button x:Name="StopButton" Content="Stop" Width="80" Margin="0,0,12,0" Click="StopButton_Click" IsEnabled="False" />
 
-            <Button x:Name="RefreshButton" Content="Refresh Ports" Width="120" Click="RefreshButton_Click" />
+            <Button x:Name="RefreshButton" Content="Refresh Ports" Width="80" Margin="0,0,12,0" Click="RefreshButton_Click" />
+
+            <!-- Virtualization Controls -->
+            <CheckBox x:Name="AutoScrollCheckBox" Content="Auto Scroll" VerticalAlignment="Center" IsChecked="True" Margin="0,0,12,0"/>
+            <TextBlock x:Name="LineInfoText" Text="Total Lines: 0" VerticalAlignment="Center" Margin="0,0,12,0" />
+            <TextBlock x:Name="MemoryInfoText" Text="Mem: 0.0 MB" VerticalAlignment="Center" Foreground="#0078D4" FontWeight="Bold" />
         </StackPanel>
 
-        <TextBox x:Name="OutputTextBox"
+        <ListView x:Name="LogListView"
                  Grid.Row="1"
                  FontFamily="Consolas"
                  FontSize="13"
-                 IsReadOnly="True"
-                 TextWrapping="NoWrap"
-                 AcceptsReturn="True"
-                 VerticalScrollBarVisibility="Auto"
-                 HorizontalScrollBarVisibility="Auto" />
+                 VirtualizingStackPanel.IsVirtualizing="True"
+                 VirtualizingStackPanel.VirtualizationMode="Recycling"
+                 ScrollViewer.IsDeferredScrollingEnabled="True">
+            <ListView.ItemTemplate>
+                <DataTemplate>
+                    <TextBlock Text="{Binding}" />
+                </DataTemplate>
+            </ListView.ItemTemplate>
+        </ListView>
     </Grid>
 </Window>
