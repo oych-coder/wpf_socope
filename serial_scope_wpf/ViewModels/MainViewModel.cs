@@ -702,13 +702,13 @@ namespace serial_scope_wpf.ViewModels
 
                         RxCount += frame.RawData.Length;
 
-                        // 恢复 Plot 更新（相对时间 + 信号解码）
-                        if (!PlotViewModel.AbsoluteTimeBase.HasValue)
-                        {
-                            PlotViewModel.AbsoluteTimeBase = _baseTime;
-                        }
-                        PlotViewModel.CurrentTime = (now - _baseTime).TotalSeconds;
-                        DecodeAndUpdateSignals(frame);
+                        // 恢复 Plot 更新（相对时间 + 信号解码）临时注释避免干扰Trace优化
+                        // if (!PlotViewModel.AbsoluteTimeBase.HasValue)
+                        // {
+                        //     PlotViewModel.AbsoluteTimeBase = _baseTime;
+                        // }
+                        // PlotViewModel.CurrentTime = (now - _baseTime).TotalSeconds;
+                        // DecodeAndUpdateSignals(frame);
                     });
                 }
                 else
@@ -722,13 +722,13 @@ namespace serial_scope_wpf.ViewModels
                         _rxIndicatorTimer.Start();
                     }
                     RxCount += frame.RawData.Length;
-                    // 恢复 Plot 更新（相对时间 + 信号解码）
-                    if (!PlotViewModel.AbsoluteTimeBase.HasValue)
-                    {
-                        PlotViewModel.AbsoluteTimeBase = _baseTime;
-                    }
-                    PlotViewModel.CurrentTime = (now - _baseTime).TotalSeconds;
-                    DecodeAndUpdateSignals(frame);
+                    // 恢复 Plot 更新（相对时间 + 信号解码）临时注释避免干扰Trace优化
+                    // if (!PlotViewModel.AbsoluteTimeBase.HasValue)
+                    // {
+                    //     PlotViewModel.AbsoluteTimeBase = _baseTime;
+                    // }
+                    // PlotViewModel.CurrentTime = (now - _baseTime).TotalSeconds;
+                    // DecodeAndUpdateSignals(frame);
                 }
             }
             catch (Exception ex)

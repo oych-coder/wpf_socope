@@ -81,18 +81,25 @@ namespace serial_scope_wpf.Views
         {
             if (_scrollViewer != null)
             {
-                _isProgrammaticScroll = true;
-                _scrollViewer.ScrollToEnd();
-                // 延迟清除：等 ScrollChanged 在下一布局帧触发后再解除标志
-                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,
-                    () => { _isProgrammaticScroll = false; });
+                // 改为异步交由后台排版队列执行，避免高频数据阻塞UI主线程
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => 
+                {
+                    _isProgrammaticScroll = true;
+                    _scrollViewer.ScrollToEnd();
+                    // 延迟清除：等 ScrollChanged 在下一个布局帧触发后再解除标志
+                    Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,
+                        () => { _isProgrammaticScroll = false; });
+                });
             }
             else if (TraceListView.Items.Count > 0)
             {
-                _isProgrammaticScroll = true;
-                TraceListView.ScrollIntoView(TraceListView.Items[TraceListView.Items.Count - 1]);
-                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,
-                    () => { _isProgrammaticScroll = false; });
+                Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => 
+                {
+                    _isProgrammaticScroll = true;
+                    TraceListView.ScrollIntoView(TraceListView.Items[TraceListView.Items.Count - 1]);
+                    Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded,
+                        () => { _isProgrammaticScroll = false; });
+                });
             }
         }
 

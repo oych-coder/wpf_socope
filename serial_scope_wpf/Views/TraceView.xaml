@@ -20,11 +20,27 @@
                 <!-- 本地暂停控件已移除，使用主工具栏的全局暂停/恢复控制 -->
                 <Button FontFamily="Segoe MDL2 Assets" Content="&#xE896;" ToolTip="滚动到底部"  
                         Command="{Binding ScrollToEndCommand}"  Width="30" Height="25" />
-                <!-- 新增：过滤帧ID输入框 -->
+                
+                <!-- 过滤帧ID输入框 -->
                 <TextBox Width="120" Height="25" Margin="8,0,0,0" VerticalAlignment="Center"
                          ToolTip="输入帧ID，格式如0x15或15，多个用逗号隔开"
                          Text="{Binding FilterFrameIds, UpdateSourceTrigger=PropertyChanged}" />
                 <Button Content="过滤" Width="45" Height="25" Margin="4,0,0,0" Command="{Binding ApplyFilterCommand}" />
+
+                <!-- 纵向分隔线 -->
+                <Rectangle Width="1" Height="16" Fill="#CCC" Margin="8,0,8,0" VerticalAlignment="Center" />
+
+                <!-- 历史分页容器 -->
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button ToolTip="上一页（查看更旧的历史）" Width="30" Height="25" Command="{Binding GoPreviousPageCommand}" FontFamily="Segoe MDL2 Assets" Content="&#xE76B;" />
+                    
+                    <TextBlock Text="{Binding CurrentPage}" VerticalAlignment="Center" Margin="6,0,2,0" />
+                    <TextBlock Text="/" VerticalAlignment="Center" Margin="2,0,2,0" Foreground="#888" />
+                    <TextBlock Text="{Binding TotalPages}" VerticalAlignment="Center" Margin="2,0,6,0" />
+                    
+                    <Button ToolTip="下一页（查看更新的历史）" Width="30" Height="25" Command="{Binding GoNextPageCommand}" FontFamily="Segoe MDL2 Assets" Content="&#xE76C;" Margin="0,0,4,0"/>
+                    <Button Content="返回最新" ToolTip="恢复实时接收模式" Height="25" Padding="8,0" Command="{Binding GoLatestPageCommand}" />
+                </StackPanel>
             </StackPanel>
         </Border>
 
@@ -35,7 +51,7 @@
                           VirtualizingStackPanel.IsVirtualizing="True"
                           VirtualizingStackPanel.IsVirtualizingWhenGrouping="True"
                           VirtualizingStackPanel.VirtualizationMode="Recycling"
-                          VirtualizingPanel.CacheLength="10,10"
+                          VirtualizingPanel.CacheLength="1,1"
                           VirtualizingPanel.CacheLengthUnit="Page"
                           ScrollViewer.IsDeferredScrollingEnabled="True"
                           ScrollViewer.CanContentScroll="True"

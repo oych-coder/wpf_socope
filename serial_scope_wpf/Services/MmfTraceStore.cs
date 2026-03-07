@@ -31,7 +31,7 @@ namespace serial_scope_wpf.Services
     public sealed class MmfTraceStore : IDisposable
     {
         // ── 配置 ──
-        private const int PageSize = 1000;               // 每页显示条数
+        private const int PageSize = 200;               // 每页显示条数 (与 TraceViewModel 同步)
         private const int CacheMaxPages = 50;             // LRU 缓存最大页数（50页×1000条≈50MB估算）
         private const int IndexBuildBatchSize = 5000;     // 异步建索引每批处理行数（进度粒度）
 

@@ -106,17 +106,22 @@ namespace serial_scope_wpf.Helpers
             if (_count < _capacity)
                 throw new InvalidOperationException("RecycleOldest 只能在 Ring 满时调用");
 
-            // 取出最古元素（逻辑 index=0 = 物理 _head），让调用方原地修改
             var recycled = _buffer[_head];
-            reuseAction(recycled);          // 调用方：vm.Reset(newModel) → 内部发 PropertyChanged
 
-            // head 前移，旧 _head 物理槽自动成为新的逻辑末尾槽（无需二次写入）
-            // 验证：满时 (_head_new + _count - 1) % _cap = (_head_old + 1 + _count - 1) % _cap
-            //      = (_head_old + _count) % _cap = _head_old（满时 head+count ≡ head mod cap）✓
+            // 1. 原地复用：用新数据写入该内存对象 (ViewModel内部会触发 PropertyChanged 更新UI)
+            reuseAction(recycled); 
+
+            // 2. 仅仅调整游标：_head 前进1步，意味着旧 _head 在逻辑上变成了末尾
             _head = (_head + 1) % _capacity;
 
-            // 发送Reset通知强制虚拟化ListView刷新（PropertyChanged可能不足以触发虚拟化更新）
-            CollectionChanged?.Invoke(this, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+            // 3. 给 WPF 发送 Move 通知：将逻辑上原本在 index 0 的元素移动到末尾 index
+            // Move 语义不会破坏 Cache 也不会像 Remove+Add 那样导致 VirtualizingStackPanel 触发 O(N) 级别的重排卡顿
+            CollectionChanged?.Invoke(this, new NotifyCollectionChangedEventArgs(
+                NotifyCollectionChangedAction.Move, 
+                recycled, 
+                _capacity - 1, 
+                0));
+
             return recycled;
         }
 
@@ -128,11 +133,6 @@ namespace serial_scope_wpf.Helpers
         /// </summary>
         public void AddRange(IEnumerable<T> items)
         {
-            // 先收集到临时列表，方便判断是否发生了淘汰
-            List<T>? added    = null;   // 仅在无淘汰路径下使用
-            bool     evicted  = false;
-            int      addStart = _count; // 新增项的起始逻辑索引（Add通知用）
-
             foreach (var item in items)
             {
                 if (_count < _capacity)
@@ -140,17 +140,10 @@ namespace serial_scope_wpf.Helpers
                     int tail = (_head + _count) % _capacity;
                     _buffer[tail] = item;
                     _count++;
-                    if (!evicted)
-                    {
-                        // 还没发生淘汰，记录新增项供 Add 通知用
-                        (added ??= new List<T>()).Add(item);
-                    }
                 }
                 else
                 {
                     // 发生淘汰：从此批次起全部走 Reset 路径
-                    evicted = true;
-                    added   = null; // 丢弃已收集的新增列表，改发 Reset
                     var removed = _buffer[_head];
                     ItemEvicted?.Invoke(removed);
                     _buffer[_head] = item;
@@ -158,20 +151,10 @@ namespace serial_scope_wpf.Helpers
                 }
             }
 
-            if (evicted)
-            {
-                // 有淘汰：发 Reset，WPF 刷新所有可见行
-                CollectionChanged?.Invoke(this, new NotifyCollectionChangedEventArgs(
-                    NotifyCollectionChangedAction.Reset));
-                RaiseCountChanged();
-            }
-            else if (added != null && added.Count > 0)
-            {
-                // 无淘汰：发一次 Add 通知，WPF 只追加新行（不重建已有行）
-                CollectionChanged?.Invoke(this, new NotifyCollectionChangedEventArgs(
-                    NotifyCollectionChangedAction.Add, added, addStart));
-                RaiseCountChanged();
-            }
+            // WPF 的原生集合控件（如 DataGrid、VirtualizingStackPanel）通常不支持多选 Range 的 NotifyCollectionChangedAction.Add
+            // 直接发送 Reset 会让控件重新绑定整个视图，这在批量加载时是最安全的做法
+            CollectionChanged?.Invoke(this, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+            RaiseCountChanged();
         }
 
         /// <summary>清空所有元素，O(1)（逐一回调 ItemEvicted 通知调用方回收）</summary>

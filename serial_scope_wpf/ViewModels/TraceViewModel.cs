@@ -25,7 +25,7 @@ namespace serial_scope_wpf.ViewModels
     public sealed class TraceViewModel : ObservableObject, IClearable, ITimeDisplayProvider, IDisposable
     {
         private const int MaxEntryPoolSize = 5_000;
-        private const int PageSize = 1000;
+        private const int PageSize = 200;
 
         private bool _isPaused;
         private TimeFormat _timeDisplayFormat = TimeFormat.Relative;
@@ -111,6 +111,16 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand TogglePauseCommand { get; }
         public RelayCommand ToggleTimeDisplayModeCommand { get; }
         public RelayCommand ScrollToEndCommand { get; }
+        
+        // ── 分页命令与状态 ──
+        public int CurrentPage => _currentBlockIndex + 1;
+        public int TotalPages => _blockCount == 0 ? 1 : _blockCount;
+        public bool IsNotLatestPage => !_isStreamingMode && _currentBlockIndex < _blockScrollMaximum;
+        public bool IsNotFirstPage => (_isStreamingMode && _blockCount > 1) || (!_isStreamingMode && _currentBlockIndex > 0);
+
+        public RelayCommand GoPreviousPageCommand { get; }
+        public RelayCommand GoNextPageCommand { get; }
+        public RelayCommand GoLatestPageCommand { get; }
 
         // ── 控件操作委托（由 TraceView.xaml.cs 注入，实现 MVVM 与控件方法的桥接） ──
         /// <summary>滚动到最新条目的委托</summary>
@@ -213,6 +223,11 @@ namespace serial_scope_wpf.ViewModels
             ToggleTimeDisplayModeCommand = new RelayCommand(_ => ToggleTimeDisplayFormat());
             ScrollToEndCommand = new RelayCommand(_ => ScrollToEnd());
             ApplyFilterCommand = new RelayCommand(_ => ApplyFrameIdFilter());
+            
+            GoPreviousPageCommand = new RelayCommand(_ => GoPreviousPage(), _ => IsNotFirstPage);
+            GoNextPageCommand = new RelayCommand(_ => GoNextPage(), _ => IsNotLatestPage);
+            GoLatestPageCommand = new RelayCommand(_ => GoLatestPage(), _ => !_isStreamingMode);
+
             // 高亮褪色定时器（每100ms更新一次）
             _highlightFadeTimer = new DispatcherTimer
             {
@@ -381,6 +396,8 @@ namespace serial_scope_wpf.ViewModels
             UpdateBlockMetadata();
         }
 
+        private DateTime _lastScrollTime = DateTime.MinValue;
+
         /// <summary>
         /// 实时流模式：直接追加单条 VM 到 TraceEntries 尾部
         /// RingObservableCollection 超容量时自动淘汰头部（O(1)），无需手动 RemoveAt(0)
@@ -390,9 +407,10 @@ namespace serial_scope_wpf.ViewModels
             // P3：Ring 满时自动覆盖最旧元素，不再需要手动 while(Count > PageSize) RemoveAt(0)
             TraceEntries.Add(entry);
 
-            // 自动滚动到底部 - 减少调用频率，避免频繁滚动
-            if (!UserHasScrolled && TraceEntries.Count % 10 == 0) // 每10条滚动一次
+            // 自动滚动到底部 - 使用时间限制频率（不超过15 FPS），防止到1000条时因为 Count%10 恒成立导致死锁死卡
+            if (!UserHasScrolled && (DateTime.Now - _lastScrollTime).TotalMilliseconds > 66)
             {
+                _lastScrollTime = DateTime.Now;
                 ScrollToEndAction?.Invoke();
             }
         }
@@ -432,9 +450,10 @@ namespace serial_scope_wpf.ViewModels
                 }
             }
 
-            // 自动滚动到底部 - 只在批量添加后滚动一次
-            if (!UserHasScrolled)
+            // 自动滚动到底部 - 增加高频时间限制过滤
+            if (!UserHasScrolled && (DateTime.Now - _lastScrollTime).TotalMilliseconds > 66)
             {
+                _lastScrollTime = DateTime.Now;
                 ScrollToEndAction?.Invoke();
             }
         }
@@ -453,11 +472,17 @@ namespace serial_scope_wpf.ViewModels
                 BlockCount = blocks;
                 BlockScrollMaximum = Math.Max(0, blocks - 1);
                 BlockScrollHeight = Math.Max(80, Math.Min(320, blocks * 18));
+                
+                if (_isStreamingMode)
+                {
+                    CurrentBlockIndex = Math.Max(0, blocks - 1);
+                    PendingBlockIndex = CurrentBlockIndex;
+                }
+                
+                NotifyPaginationChanged();
             }
-
-            if (_isStreamingMode)
+            else if (_isStreamingMode)
             {
-                // 流模式下，块索引始终跟随最新
                 CurrentBlockIndex = Math.Max(0, blocks - 1);
                 PendingBlockIndex = CurrentBlockIndex;
             }
@@ -497,10 +522,7 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>清空Trace（同时清空历史数据和磁盘缓存）</summary>
         private void ClearTrace()
         {
-            foreach (var entry in TraceEntries)
-            {
-                ReturnEntryToPool(entry);
-            }
+            // TraceEntries.Clear() 内部会自动触发 ItemEvicted 回收所有元素
             TraceEntries.Clear();
             _lastFrameData.Clear();
             _unchangedStreaks.Clear();
@@ -581,6 +603,61 @@ namespace serial_scope_wpf.ViewModels
             UserHasScrolled = true;
         }
 
+        // ── 分页导航操作 ──
+        private void GoPreviousPage()
+        {
+            if (_isStreamingMode)
+            {
+                _isStreamingMode = false;
+                CurrentBlockIndex = Math.Max(0, BlockCount - 2); // 倒数第二页
+            }
+            else if (CurrentBlockIndex > 0)
+            {
+                CurrentBlockIndex--;
+            }
+            PendingBlockIndex = CurrentBlockIndex;
+            RefreshPaging(followLatest: false);
+            ScrollToTopAction?.Invoke();
+        }
+
+        private void GoNextPage()
+        {
+            if (_isStreamingMode || CurrentBlockIndex >= BlockScrollMaximum) return;
+            
+            CurrentBlockIndex++;
+            PendingBlockIndex = CurrentBlockIndex;
+            
+            if (CurrentBlockIndex >= BlockScrollMaximum)
+            {
+                GoLatestPage();
+                return;
+            }
+            
+            RefreshPaging(followLatest: false);
+            ScrollToTopAction?.Invoke();
+        }
+
+        private void GoLatestPage()
+        {
+            _isStreamingMode = true;
+            CurrentBlockIndex = BlockScrollMaximum;
+            PendingBlockIndex = CurrentBlockIndex;
+            RefreshPaging(followLatest: true, resetPending: true);
+            ScrollToEndAction?.Invoke();
+            UserHasScrolled = false;
+        }
+
+        private void NotifyPaginationChanged()
+        {
+            OnPropertyChanged(nameof(CurrentPage));
+            OnPropertyChanged(nameof(TotalPages));
+            OnPropertyChanged(nameof(IsNotLatestPage));
+            OnPropertyChanged(nameof(IsNotFirstPage));
+            GoPreviousPageCommand?.RaiseCanExecuteChanged();
+            GoNextPageCommand?.RaiseCanExecuteChanged();
+            GoLatestPageCommand?.RaiseCanExecuteChanged();
+        }
+
         private void RefreshPaging(bool followLatest, bool resetPending = false)
         {
             if (!EnsureUi(() => RefreshPaging(followLatest, resetPending)))
@@ -614,6 +691,8 @@ namespace serial_scope_wpf.ViewModels
                 PendingBlockIndex = CurrentBlockIndex;
             }
 
+            NotifyPaginationChanged(); // 同步更新UI属性
+
             int pageStart = CurrentBlockIndex * PageSize;
 
             // P1：从 MmfStore 读取当前页的 TraceRecord（MMF 按需加载物理页）
@@ -627,11 +706,7 @@ namespace serial_scope_wpf.ViewModels
                 pageRecords = _mmfStore.GetRange(pageStart, PageSize);
             }
 
-            // 回收旧的 ViewModel
-            foreach (var old in TraceEntries)
-            {
-                ReturnEntryToPool(old);
-            }
+            // TraceEntries.Clear() 内部会自动触发 ItemEvicted 回收所有元素
             TraceEntries.Clear();
 
             // P3：从 TraceRecord 批量创建 ViewModel，一次 AddRange = 一次 Reset 通知
@@ -640,14 +715,21 @@ namespace serial_scope_wpf.ViewModels
             {
                 newVms.Add(CreateViewModelFromRecord(record));
             }
-            TraceEntries.AddRange(newVms);
 
-            RecalculateVisibleTimeDelta();
-
-            if (followLatest && !UserHasScrolled)
+            // 临时使用系统原生的调度器延迟执行 AddRange 操作，避免触发WPF的集合更新冲突
+            Application.Current?.Dispatcher.BeginInvoke(() =>
             {
-                ScrollToEndAction?.Invoke();
-            }
+                if (newVms.Count > 0)
+                {
+                    TraceEntries.AddRange(newVms);
+                    RecalculateVisibleTimeDelta();
+                }
+  
+                if (followLatest && !UserHasScrolled)
+                {
+                    ScrollToEndAction?.Invoke();
+                }
+            }, DispatcherPriority.Normal);
         }
 
         private void RecalculateVisibleTimeDelta()
@@ -710,15 +792,15 @@ namespace serial_scope_wpf.ViewModels
             {
                 UpdateBlockScrollVisibility();
 
-                // 连接时恢复流模式，断开时保持当前模式
+                // 连接时恢复流模式，断开时保持当前数据可见，不再强行刷新为空
                 if (_mainViewModel?.IsConnected == true)
                 {
                     _isStreamingMode = true;
                     UserHasScrolled = false;
                 }
-                else
+                else if (e.PropertyName == nameof(MainViewModel.DataSourceMode))
                 {
-                    // 断开时刷新一次以确保滑条正确
+                    // 只有在数据源模式切换时（如串口切回放）才需要重置刷新
                     RefreshPaging(followLatest: false, resetPending: true);
                 }
             }
