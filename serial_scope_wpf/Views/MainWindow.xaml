@@ -6,7 +6,6 @@
         xmlns:local="clr-namespace:serial_scope_wpf.Views"
         xmlns:controls="clr-namespace:serial_scope_wpf.Controls"
         xmlns:views="clr-namespace:serial_scope_wpf.Views"
-        xmlns:behaviors="clr-namespace:serial_scope_wpf.Behaviors"
         mc:Ignorable="d"
         Title="Serial Scope" Height="720" Width="1200" Icon="/Resources/Icons/app.ico"
         Closing="MainWindow_Closing">

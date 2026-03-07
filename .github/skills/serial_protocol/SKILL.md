@@ -9,6 +9,8 @@ description: 解析串口通信协议帧和信号字段。当用户涉及协议�
 - ✅ 串口帧解析与校验
 - ✅ DBC/字段解码与信号映射
 - ✅ 信号最小/最大值优先使用 DBC 定义
+- ✅ 帧同步器（FrameSynchronizer）组包
+- ✅ 信号映射服务（SignalMappingService）驱动 Plot/Trace 显示
 
 ## 功能实现逻辑
 - 按帧头识别协议帧，提取数据区并校验

@@ -27,23 +27,29 @@ description: 处理自动化测试功能。当用户涉及单元测试、集成�
 ```
 AutoTest/
 ├── README.md                   # 自动化测试说明文档
-├── SendTest_Old.cs             # 旧版发送测试
+├── ProtocolParserTest.cs       # 协议解析测试（独立文件）
+├── SendTest_Old.cs             # 旧版发送测试（独立文件）
+├── BitFieldTest/               # 位域处理测试
+├── Com15RunTest/               # COM15 运行测试
+├── DataSentEventTest/          # 数据发送事件测试
+├── DbcLoopSendTest/            # DBC 循环发送测试
+├── DbcSendTest/                # DBC 发送测试
 ├── DispatcherTest/             # 调度器测试
-│   ├── DispatcherTest.csproj
-│   ├── Program.cs
-│   └── bin/, obj/
-├── ProtocolTest/               # 协议解析测试
-│   ├── IReplayService.cs
-│   ├── Program.cs
-│   ├── ProtocolTest.csproj
-│   ├── ReplayService.cs
-│   ├── SerialLogParser.cs
-│   └── bin/, obj/
-├── SendTest/                   # 发送功能测试
+├── ListOperationTest/          # 列表操作测试
+├── MoveUpDownTest/             # 上移下移测试
+├── ProtocolTest/               # 协议解析集成测试
 ├── RawSendTest/                # 原始发送测试
+├── ReplayAnalysis/             # 回放分析测试
+├── ReplayPerformanceTest/      # 回放性能测试
+├── ReplayRun/                  # 回放运行测试
+├── ReplayTimingTest/           # 回放时序测试
+├── SendListDebugTest/          # 发送列表调试测试
 ├── SendListTest/               # 发送列表测试
+├── SerialProtocolTest/         # 串口协议测试
+├── SettingsTest/               # 设置测试
 ├── SimpleListSendTest/         # 简单列表发送测试
-└── DbcTest/                    # DBC功能测试
+├── StatusBarTest/              # 状态栏测试
+└── VirtualScrollingTest/       # 虚拟滚动测试
 ```
 
 ## 测试类型

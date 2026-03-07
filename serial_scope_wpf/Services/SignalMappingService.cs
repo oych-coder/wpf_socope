@@ -214,7 +214,7 @@ namespace serial_scope_wpf.Services
                         break;
                 }
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 //DebugLog.WriteLine($"[DecodeField] Error decoding field '{field.Signal}': {ex.Message}");
                 // ignore

@@ -411,7 +411,7 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>更新所有条目的相对时间（分块虚拟化后已不适用，保留兼容接口）</summary>
         public void UpdateAllRelativeTimes()
         {
-            // 分块虚拟化后，TraceRecord 中的 TimeStamp 在写入时已确定
+            // 分块虚拟化后，TimeStamp 在写入临时文件时已确定
             // 只需刷新当前页显示即可
         }
 

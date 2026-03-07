@@ -46,7 +46,7 @@
 - 数据格式：ASCII指令格式 / Hex十六进制格式 / DBC文件支持
 
 ### 构建和运行状态
-- **构建**：✅ 成功（dotnet build），有少量非致命警告。
+- **构建**：✅ 成功（dotnet build），0 错误 0 警告。
 - **运行**：✅ 可运行，UI完整，串口通信正常。
 - **测试**：有AutoTest目录下的自动化测试项目（ProtocolTest、SendTest等），需进一步完善。
 
@@ -135,11 +135,12 @@
 5e. 回放文件路径修复（已完成：正确处理调试模式下的相对路径）
 5f. 回放发送状态检查（已完成：防止状态为"无"的文件导致程序崩溃）
 5g. 全局暂停/恢复控制（已完成：TogglePauseAllCommand，控制串口和回放数据输入）
-5h. DBC 发送
-5i. 普通发送
-5j. 日志保存
-5k. 数据回放
-5l. 多文件连续回放
+5h. DBC 发送（已完成：信号编码、发送列表管理、循环发送）
+5i. 普通发送（已完成：HEX/ASCII发送、发送列表管理、循环发送）
+5j. 日志保存（已完成：实时保存和手动保存Trace日志）
+5k. 数据回放（已完成：单文件回放、进度控制、速度调节、大文件高性能）
+5l. 多文件连续回放（规划中）
+5m. 代码审计清理（已完成：删除死代码/死文件，修复内存泄漏，0错误0警告）
 ```
 
 ### 开发原则
@@ -162,75 +163,127 @@
 
 ## 项目结构
 ```
-SerialScope/
-├── App.xaml / App.xaml.cs
+serial_scope_wpf/
+├── App.xaml / App.xaml.cs          # 应用入口 + DI 容器配置
+├── appsettings.json                # 应用配置（回放参数等）
+├── AssemblyInfo.cs
 ├── Models/
-│   ├── TraceRecord.cs              # Trace 记录模型
-│   ├── SignalDefinition.cs         # 信号定义（名称/颜色/解码规则/单位/枚举）
+│   ├── DbcMessage.cs               # DBC 消息模型
+│   ├── DbcSendFrame.cs             # DBC 发送帧模型
+│   ├── DbcSignalItem.cs            # DBC 信号项模型
 │   ├── FrameDefinition.cs          # 帧定义（ID/名称/字段列表/校验方式）
-│   ├── FieldDefinition.cs          # 字段定义（偏移/长度/类型/因子/枚举）
-│   ├── SerialConfig.cs             # 串口配置
+│   ├── PanelInfo.cs                # 面板状态枚举（PanelState）
+│   ├── PlotChannel.cs              # 波形通道模型
 │   ├── ProtocolFrame.cs            # 协议帧（解析后的结构）
-│   ├── ReplayFileInfo.cs           # 回放文件信息
-│   └── ReplayConfig.cs             # 回放配置
+│   ├── ReplayFile.cs               # 回放文件信息
+│   ├── SendItem.cs                 # 发送项模型
+│   ├── SendListConfig.cs           # 发送列表配置
+│   ├── SerialPortInfo.cs           # 串口信息
+│   ├── SignalDefinition.cs         # 信号定义（名称/颜色/解码规则/单位/枚举）
+│   ├── SignalItem.cs               # 信号项
+│   ├── SignalMapping.cs            # 信号映射
+│   ├── TraceEntry.cs               # Trace 条目
+│   ├── VirtualLogList.cs           # 虚拟化日志列表（临时文件 + 行偏移索引）
+│   └── YamlProtocolModels.cs       # YAML 协议模型
 ├── ViewModels/
-│   ├── MainViewModel.cs            # 主窗口（布局管理）
-│   ├── TraceViewModel.cs           # Trace 显示
-│   ├── PlotViewModel.cs            # 波形图
-│   ├── SignalListViewModel.cs      # 信号列表
-│   ├── ToolbarViewModel.cs         # 工具栏
-│   ├── StatusBarViewModel.cs       # 状态栏
-│   ├── DbcSendViewModel.cs         # 类DBC发送
-│   ├── RawSendViewModel.cs         # 普通发送
-│   └── ReplayViewModel.cs          # 回放控制
+│   ├── Base/                       # ViewModel 基类
+│   ├── MainViewModel.cs            # 主窗口（布局管理 + 数据源切换）
+│   ├── TraceViewModel.cs           # Trace 显示（虚拟化列表）
+│   ├── PlotViewModel.cs            # 波形图（通道管理 + 命令）
+│   ├── DockPanelViewModel.cs       # 可停靠面板（MDI 子窗口状态）
+│   ├── DbcSendViewModel.cs         # DBC 发送（信号编码 + 列表管理）
+│   ├── DbcSendFrameViewModel.cs    # DBC 发送帧 ViewModel
+│   ├── DbcMessageViewModel.cs      # DBC 消息 ViewModel
+│   ├── DbcSignalItemViewModel.cs   # DBC 信号项 ViewModel
+│   ├── ByteItemViewModel.cs        # 字节编辑 ViewModel
+│   ├── RawSendViewModel.cs         # 普通发送（HEX/ASCII）
+│   ├── ReplayViewModel.cs          # 回放控制
+│   ├── ReplayFileViewModel.cs      # 回放文件项 ViewModel
+│   ├── SendReplayViewModel.cs      # 发送回放 ViewModel
+│   ├── SignalItemViewModel.cs      # 信号项 ViewModel
+│   ├── TraceEntryViewModel.cs      # Trace 条目 ViewModel（高亮褪色）
+│   ├── IClearable.cs               # 可清除接口
+│   └── ITimeDisplayProvider.cs     # 时间显示提供者接口
 ├── Views/
-│   ├── MainWindow.xaml             # 主窗口
+│   ├── MainWindow.xaml             # 主窗口（MDI 容器 + 工具栏 + 状态栏）
 │   ├── TraceView.xaml              # Trace 视图
-│   ├── PlotView.xaml               # 波形图视图
-│   ├── SignalListView.xaml         # 信号列表视图
-│   ├── DbcSendView.xaml            # 类DBC发送视图
+│   ├── PlotView.xaml               # 波形图视图（信号列表 + 绘图区）
+│   ├── DbcSendView.xaml            # DBC 发送视图
 │   ├── RawSendView.xaml            # 普通发送视图
 │   ├── ReplayView.xaml             # 回放视图
-│   └── SettingsDialog.xaml         # 设置弹窗
+│   └── SendReplayView.xaml         # 发送回放视图
 ├── Services/
-│   ├── ISerialService.cs
-│   ├── SerialService.cs
-│   ├── IProtocolParser.cs
-│   ├── ProtocolParser.cs
-│   ├── ISignalDecoder.cs
-│   ├── SignalDecoder.cs
-│   ├── IFrameDatabase.cs
-│   ├── FrameDatabase.cs
-│   ├── IReplayService.cs
-│   ├── ReplayService.cs
-│   ├── ILogFileService.cs
-│   └── LogFileService.cs
+│   ├── ISerialService.cs / SerialService.cs         # 串口通信服务
+│   ├── IProtocolParser.cs / ProtocolParser.cs       # 协议解析器
+│   ├── IReplayService.cs / ReplayService.cs         # 回放服务（流式读取 + 分段缓冲）
+│   ├── IDbcSender.cs / DbcSender.cs                 # DBC 发送服务
+│   ├── ISignalEncoder.cs / SignalEncoder.cs         # 信号编码器
+│   ├── ISendListConfigService.cs / SendListConfigService.cs  # 发送列表配置
+│   ├── DbcParser.cs                # DBC 文件解析器
+│   ├── FrameSynchronizer.cs        # 帧同步器（组包）
+│   ├── ColorPaletteService.cs      # 颜色分配服务
+│   ├── ExternalFileManager.cs      # 外部文件管理
+│   ├── SerialFrameLogService.cs    # 串口帧日志服务（实时保存 .slog）
+│   ├── SerialLogParser.cs          # 串口日志解析器
+│   └── SignalMappingService.cs     # 信号映射服务
 ├── Controls/
-│   ├── MultiChannelPlot.cs
-│   ├── SignalCheckList.cs
-│   └── HighlightDataGrid.cs
+│   ├── MultiChannelPlotControl.cs  # 多通道波形自绘控件（OnRender）
+│   ├── MdiContainer.cs             # MDI 容器控件
+│   ├── MdiChildWindow.cs           # MDI 子窗口控件
+│   ├── DockablePanel.xaml          # 可停靠面板
+│   └── DockablePanel.xaml.cs
 ├── Helpers/
-│   ├── ByteHelper.cs
-│   ├── RingBuffer.cs
-│   ├── TimeStampHelper.cs
-│   └── EndiannessHelper.cs
+│   ├── DebugLog.cs                 # 调试日志工具
+│   └── RingBuffer.cs               # 环形缓冲区
+├── Converters/
+│   ├── BoolToVisibilityConverter.cs
+│   ├── BoolToGridLengthConverter.cs
+│   ├── BooleanToInverseConverter.cs
+│   ├── EnumToBoolConverter.cs
+│   ├── EnumToCollectionConverter.cs
+│   ├── PercentageConverter.cs
+│   ├── ProgressWidthConverter.cs
+│   └── RemainingWidthConverter.cs
+├── Infrastructure/
+│   └── Config/                     # 基础设施配置
+├── External/                       # 外部协议定义文件
+│   ├── protocol.dbc                # DBC 协议文件
+│   ├── protocol.ini                # INI 协议配置
+│   ├── protocol.yaml               # YAML 协议定义
+│   ├── signal_mappings.json        # 信号映射配置
+│   ├── replayLogs/                 # 回放日志文件目录
+│   └── README.md
 ├── Resources/
-│   ├── Styles/
-│   ├── Icons/
-│   └── Themes/
-├── AutoTest/                       # 自动化测试项目（必须放在此目录）
-│   ├── README.md                   # 自动化测试说明文档
-│   ├── SendTest_Old.cs             # 旧版发送测试
-│   ├── DispatcherTest/             # 调度器测试
-│   ├── ProtocolTest/               # 协议解析测试
-│   ├── SendTest/                   # 发送功能测试
-│   ├── RawSendTest/                # 原始发送测试
-│   ├── SendListTest/               # 发送列表测试
-│   ├── SimpleListSendTest/         # 简单列表发送测试
-│   └── DbcTest/                    # DBC功能测试
-└── Configs/                        # 注意：此目录已移除，配置文件移至 External/
-    ├── appsettings.json
-    └── frames/
+│   ├── Styles/                     # 样式资源
+│   ├── Icons/                      # 图标资源
+│   └── Themes/                     # 主题资源
+└── Properties/
+
+AutoTest/                           # 自动化测试项目（必须放在此目录）
+├── README.md                       # 自动化测试说明文档
+├── ProtocolParserTest.cs           # 协议解析测试
+├── SendTest_Old.cs                 # 旧版发送测试
+├── BitFieldTest/                   # 位域处理测试
+├── Com15RunTest/                   # COM15 运行测试
+├── DataSentEventTest/              # 数据发送事件测试
+├── DbcLoopSendTest/                # DBC 循环发送测试
+├── DbcSendTest/                    # DBC 发送测试
+├── DispatcherTest/                 # 调度器测试
+├── ListOperationTest/              # 列表操作测试
+├── MoveUpDownTest/                 # 上移下移测试
+├── ProtocolTest/                   # 协议解析集成测试
+├── RawSendTest/                    # 原始发送测试
+├── ReplayAnalysis/                 # 回放分析测试
+├── ReplayPerformanceTest/          # 回放性能测试
+├── ReplayRun/                      # 回放运行测试
+├── ReplayTimingTest/               # 回放时序测试
+├── SendListDebugTest/              # 发送列表调试测试
+├── SendListTest/                   # 发送列表测试
+├── SerialProtocolTest/             # 串口协议测试
+├── SettingsTest/                   # 设置测试
+├── SimpleListSendTest/             # 简单列表发送测试
+├── StatusBarTest/                  # 状态栏测试
+└── VirtualScrollingTest/           # 虚拟滚动测试
 ```
 
 ## 代码规范

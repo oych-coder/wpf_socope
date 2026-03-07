@@ -17,18 +17,5 @@ namespace serial_scope_wpf.Models
         Float
     }
 
-    /// <summary>
-    /// 面板信息模型，描述单个可停靠面板的基本属性
-    /// </summary>
-    public class PanelInfo
-    {
-        /// <summary>面板唯一标识</summary>
-        public string Id { get; set; } = string.Empty;
 
-        /// <summary>面板显示标题</summary>
-        public string Title { get; set; } = string.Empty;
-
-        /// <summary>面板图标（Segoe MDL2 Assets 字符）</summary>
-        public string Icon { get; set; } = string.Empty;
-    }
 }

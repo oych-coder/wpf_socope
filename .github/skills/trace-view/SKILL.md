@@ -1,5 +1,14 @@
 ---
-name: trace-view
+na## 当前完成情况
+- ✅ Trace 高亮褪色效果（逐字节、仅新数据更新）
+- ✅ 帧ID过滤输入（支持多ID逗号分隔，实时过滤 VirtualLogList）
+- ✅ 相对/绝对时间显示切换（动态切换不重写临时文件）
+- ✅ 自动滚动与手动暂停联动
+- ✅ VirtualLogList 虚拟化（IList + INotifyCollectionChanged，临时文件 + 行偏移索引）
+- ✅ 实时列 + 回放日志时间列（双时间视角）
+- ✅ 褪色逻辑改为"新数据到来才更新"，无新数据不变化
+- ✅ 帧ID过滤时自动重算 TimeDelta（过滤后的相对时间差）
+- ✅ 大文件高性能（1M帧/30s回放稳定）-view
 description: 处理 Trace 实时数据显示功能。当用户涉及 Trace 表格、数据高亮、褪色、时间戳显示时使用此技能。
 ---
 
@@ -16,22 +25,24 @@ description: 处理 Trace 实时数据显示功能。当用户涉及 Trace 表�
 - ✅ 褪色逻辑改为“新数据到来才更新”，无新数据不变化
 
 ## 功能实现逻辑
-- TraceEntryViewModel 管理单行显示数据，更新由 Dispatcher 触发
-- 同帧ID新数据到来时逐字节对比，未变化字节按级别褪色
-- 褪色级别仅在新数据到来时更新（无定时器闪烁）
-- 时间格式切换后批量刷新现有记录
-- 超过上限时批量移除旧记录，避免内存持续增长
-- TraceEntryViewModel 使用对象池复用，减少高频回放/实时场景的 GC 压力
+- VirtualLogList 实现 IList + INotifyCollectionChanged，数据存储在临时文件中
+- 临时文件格式：8个制表符分隔列（Index, TimeDelta, TimeStamp, FrameId, Direction, Length, Data, RawTimeSeconds）
+- 行偏移索引 List<long> _lineOffsets 支持 O(1) 随机访问
+- DataGrid 按需读取当前可视行，内存占用极低
+- 帧ID过滤通过 _filteredIndices 映射实现，不重写文件
+- 时间格式切换通过读取第8列 RawTimeSeconds 动态格式化，无需重写
+- 褪色逻辑：同帧ID新数据到来时逐字节对比，未变化字节按级别褪色
 - 全局暂停生效时直接丢弃新数据，保证 Trace 静止
-- 手动滚动后自动滚动停止，滚动到底部后恢复
+- 批量写入优化：每批最多2000行一次性写入，减少IO开销
 
 ## 关键实现参数
-- Trace 最大条目数：5000
-- 超限裁剪批量大小：200
-- TraceEntry 对象池上限：5000
+- Trace 数据存储：VirtualLogList（临时文件 + 行偏移索引，无条目上限）
+- 批量写入上限：2000 行/批
 - 高亮褪色定时器：100ms 间隔（当前停用）
 - 相对时间格式：`0.000000`（秒，6位小数）
 - 绝对时间格式：`yyyy-MM-dd HH:mm:ss.fff`
+- 临时文件列分隔符：制表符（\t）
+- 临时文件列数：8列（Index, TimeDelta, TimeStamp, FrameId, Direction, Length, Data, RawTimeSeconds）
 
 ## Trace 表格列定义
 
@@ -97,22 +108,36 @@ description: 处理 Trace 实时数据显示功能。当用户涉及 Trace 表�
 - 只更新可视区域内的行
 - DataGrid 必须启用虚拟化
 
-## Trace 数据模型
+## Trace 数据模型（VirtualLogList 临时文件行格式）
+```
+每行格式（制表符分隔）：
+Index\tTimeDelta\tTimeStamp\tFrameId\tDirection\tLength\tData\tRawTimeSeconds
+
+示例行：
+1\t0.125000\t2024-01-01 16:17:31.693\t0x03\tRx\t8\tAA 55 03 12 34 56 78 9A\t0.125000
+
+各列说明：
+- Index:           全局序号
+- TimeDelta:       相对时间差（秒，6位小数）
+- TimeStamp:       格式化时间字符串（当前时间格式）
+- FrameId:         帧ID（如 "0x03"）
+- Direction:       方向（Rx / Tx）
+- Length:          数据长度
+- Data:            十六进制数据字符串（空格分隔）
+- RawTimeSeconds:  原始时间戳秒数（用于动态时间格式切换）
+```
+
+### VirtualLogList 架构
 ```csharp
-public class TraceRecord
+// VirtualLogList 实现 IList + INotifyCollectionChanged
+// 支持 DataGrid 虚拟化绑定，无需内存中保存全部数据
+public class VirtualLogList : IList, INotifyCollectionChanged
 {
-    public int Index { get; set; }                 // 序号
-    public double RelativeTime { get; set; }       // 相对时间（秒）
-    public DateTime AbsoluteTime { get; set; }     // 绝对时间
-    public byte FrameId { get; set; }              // 帧ID
-    public string FrameName { get; set; }          // 帧名称
-    public int Length { get; set; }                // 帧长度
-    public string Direction { get; set; }          // Rx / Tx
-    public byte[] RawData { get; set; }            // 原始数据
-    public string DataHex { get; set; }            // 十六进制显示
-    public bool ChecksumOk { get; set; }           // 校验状态
-    public byte[] HighlightMask { get; set; }      // 每个字节的高亮状态
-    public double[] HighlightOpacity { get; set; } // 每个字节的当前透明度
+    private readonly string _tempFilePath;     // 临时文件路径
+    private readonly List<long> _lineOffsets;   // 行偏移索引（O(1) 随机访问）
+    private List<int>? _filteredIndices;        // 过滤后的行索引映射
+    private List<double>? _filteredTimeDeltas;  // 过滤后的时间差
+    // ...
 }
 ```
 
