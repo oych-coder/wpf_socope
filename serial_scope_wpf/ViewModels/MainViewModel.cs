@@ -161,14 +161,11 @@ namespace serial_scope_wpf.ViewModels
         private readonly SignalMappingService _mappingService;
         private readonly ExternalFileManager _externalFileManager;
         private readonly IDbcSender _dbcSender;
-        private readonly SerialFrameLogService _serialFrameLogService;
         private readonly ConcurrentQueue<TraceEntry> _traceEntryQueue = new();
         /// <summary>复用 List，避免 FlushTraceQueue 每 Tick 都 new List（Fix 3）</summary>
         private readonly List<TraceEntryViewModel> _flushBatch = new(TraceFlushBatchLimit);
         private readonly ISendListConfigService _sendListConfigService;
-        // 串口协议帧日志文件路径（仅记录满足协议帧格式的数据）
-        private string _serialFrameLogFilePath;
-        private const long SerialFrameLogMaxBytes = 100L * 1024L * 1024L; // 100MB
+        private readonly SerialRawLogger _rawLogger;
 
         // ── 集合 ──
         public ObservableCollection<SignalItemViewModel> Signals { get; } = new();
@@ -220,10 +217,8 @@ namespace serial_scope_wpf.ViewModels
             _serialService = new SerialService();
             _protocolParser = new ProtocolParser();
             _dbcSender = new DbcSender(_serialService);
-            _serialFrameLogService = new SerialFrameLogService();
             _sendListConfigService = new SendListConfigService();
-            // 初始化日志路径备用（实际写入由 TraceViewModel.SetLogFilePath 在连接时触发）
-            _serialFrameLogFilePath = string.Empty;
+            _rawLogger = new SerialRawLogger();
 
             // 初始化外部文件管理器
             _externalFileManager = new ExternalFileManager(new DbcParser(), _protocolParser);
@@ -606,6 +601,7 @@ namespace serial_scope_wpf.ViewModels
             {
                 // 断开连接
                 DebugLog.WriteLine("MainViewModel.ToggleConnectionAsync: Disconnecting from serial port");
+                _rawLogger.StopSession();  // 关闭日志文件（空文件自动删除）
                 await _serialService.DisconnectAsync();
                 _serialService.DataReceived -= OnDataReceived;
                 _serialService.DataSent -= OnDataSent;
@@ -623,12 +619,8 @@ namespace serial_scope_wpf.ViewModels
                 {
                     _serialService.DataReceived += OnDataReceived;
                     _serialService.DataSent += OnDataSent;
+                    _rawLogger.StartSession();  // 开启新的日志会话
                     DebugLog.WriteLine($"MainViewModel.ToggleConnectionAsync: Successfully connected to port {port}");
-
-                    // 生成新日志文件路径并告知 TraceViewModel（P0 Writer 开始写入新文件）
-                    _serialFrameLogFilePath = _serialFrameLogService.GetDefaultSerialFrameLogFilePath();
-                    TraceViewModel?.SetLogFilePath(_serialFrameLogFilePath);
-                    DebugLog.WriteLine($"MainViewModel.ToggleConnectionAsync: Log file path set to {_serialFrameLogFilePath}");
 
                     // 保存串口配置
                     SaveAppSettings();
@@ -665,6 +657,10 @@ namespace serial_scope_wpf.ViewModels
                 {
                     return;
                 }
+
+                // 记录串口原始数据到日志文件（回放兼容格式）
+                _rawLogger.LogReceived(frame.RawData, now);
+
                 // 创建Trace条目并入队（由10ms定时器批量刷新到UI）
                 // 注意：日志写入由 TraceViewModel._frameWriter 负责（P0 Writer），此处不再双写
                 var traceEntry = new TraceEntry
@@ -737,6 +733,10 @@ namespace serial_scope_wpf.ViewModels
         {
             // 创建Trace条目并入队（由10ms定时器批量刷新到UI）
             var now = DateTime.Now;
+
+            // 记录串口发送数据到日志文件（回放兼容格式）
+            _rawLogger.LogSent(frame.RawData, now);
+
             var txEntry = new TraceEntry
             {
                 TimeStamp = $"{(now - _baseTime).TotalSeconds:F3}",
@@ -1177,6 +1177,7 @@ namespace serial_scope_wpf.ViewModels
             _serialService.DataSent -= OnDataSent;
 
             TraceViewModel?.Dispose();
+            _rawLogger.Dispose();  // 关闭日志写入线程并释放资源
         }
 
     }

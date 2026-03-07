@@ -32,6 +32,7 @@
   - ✅ 普通发送面板实现（HEX/ASCII发送、发送列表管理、循环发送）
   - ✅ 日志保存功能（实时保存和手动保存Trace日志）
   - ✅ 数据回放完整实现（单文件回放、进度控制、速度调节）
+  - ✅ 串口原始数据日志（SerialRawLogger，异步后台写入 .txt，回放兼容格式，空文件自动删除）
 
 ### 待完成功能
 - 🔄 多文件连续回放
@@ -139,8 +140,9 @@
 5i. 普通发送（已完成：HEX/ASCII发送、发送列表管理、循环发送）
 5j. 日志保存（已完成：实时保存和手动保存Trace日志）
 5k. 数据回放（已完成：单文件回放、进度控制、速度调节、大文件高性能）
-5l. 多文件连续回放（规划中）
-5m. 代码审计清理（已完成：删除死代码/死文件，修复内存泄漏，0错误0警告）
+5l. 串口原始数据日志（已完成：SerialRawLogger 异步后台写入 .txt 到 External/replayLogs/，回放兼容格式，空文件自动删除）
+5m. 多文件连续回放（规划中）
+5n. 代码审计清理（已完成：删除死代码/死文件，修复内存泄漏，0错误0警告）
 ```
 
 ### 开发原则
@@ -223,7 +225,7 @@ serial_scope_wpf/
 │   ├── FrameSynchronizer.cs        # 帧同步器（组包）
 │   ├── ColorPaletteService.cs      # 颜色分配服务
 │   ├── ExternalFileManager.cs      # 外部文件管理
-│   ├── SerialFrameLogService.cs    # 串口帧日志服务（实时保存 .slog）
+│   ├── SerialRawLogger.cs          # 串口原始数据日志（异步写入 .txt，回放兼容格式）
 │   ├── SerialLogParser.cs          # 串口日志解析器
 │   └── SignalMappingService.cs     # 信号映射服务
 ├── Controls/

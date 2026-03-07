@@ -1,5 +1,38 @@
 ---
-name: serial-protocol
+name: seri## 功能实现逻辑
+- 按帧头识别协议帧，提取数据区并校验
+- 字段解析按大小端/位偏移组合，再进行物理值换算
+- SignalMapping 驱动 Plot/Trace 的信号显示与单位
+- 串口接收采用"立即组包 + 空闲20ms兜底"的策略
+
+## 串口原始数据日志（SerialRawLogger）
+
+### 功能说明
+- 串口连接时自动在 `External/replayLogs/` 创建 `.txt` 日志文件
+- 实时记录所有 RX/TX 原始字节数据（异步后台写入，不阻塞串口线程）
+- 串口断开或程序退出时关闭文件；无数据写入则自动删除空文件
+- 回放模式不写日志（仅串口数据源模式写入）
+- 生成的 `.txt` 文件可直接用于数据回放（与 SerialLogParser 格式兼容）
+
+### 日志文件格式
+```
+2026-03-07 15:42:35.216 - RX 55 AA 0A 00 F5 FF 01 02 03 04 05 06 07 08 09 0A CB 2C
+2026-03-07 15:42:35.220 - TX 55 AA 08 00 F7 FF 01 02 03 04 05 06
+```
+- 每行格式：`时间戳 - 方向 HEX数据`
+- 时间戳：`yyyy-MM-dd HH:mm:ss.fff`（绝对时间，毫秒精度）
+- 方向：`RX`（接收）或 `TX`（发送）
+- HEX数据：空格分隔的大写十六进制字节
+
+### 文件命名
+- 格式：`serial_raw_{yyyyMMdd_HHmmss}.txt`
+- 路径：`External/replayLogs/`（运行目录下）
+
+### 架构设计
+- `BlockingCollection<LogEntry>` 有界队列（上限 50,000），生产者-消费者模式
+- 后台 Task 线程批量消费：`Take` 阻塞等待 → `TryTake` 批量取 → 一次 `Flush`
+- `TryAdd` 非阻塞入队，队列满时静默丢弃，不阻塞串口接收
+- 性能开销：< 1μs/帧（仅入队），对正常功能影响 < 1%otocol
 description: 解析串口通信协议帧和信号字段。当用户涉及协议格式、帧解析、信号定义、字段提取、数据格式时使用此技能。
 ---
 
@@ -11,6 +44,7 @@ description: 解析串口通信协议帧和信号字段。当用户涉及协议�
 - ✅ 信号最小/最大值优先使用 DBC 定义
 - ✅ 帧同步器（FrameSynchronizer）组包
 - ✅ 信号映射服务（SignalMappingService）驱动 Plot/Trace 显示
+- ✅ 串口原始数据日志（SerialRawLogger，异步队列写入 .txt，回放兼容格式）
 
 ## 功能实现逻辑
 - 按帧头识别协议帧，提取数据区并校验

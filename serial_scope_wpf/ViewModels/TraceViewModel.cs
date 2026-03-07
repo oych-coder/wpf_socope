@@ -185,14 +185,6 @@ namespace serial_scope_wpf.ViewModels
         }
 
         /// <summary>
-        /// 设置日志文件路径（连接串口时调用）
-        /// </summary>
-        public void SetLogFilePath(string filePath)
-        {
-            DebugLog.WriteLine($"[TraceViewModel] 日志文件路径已设置: {filePath}");
-        }
-
-        /// <summary>
         /// 打开回放日志文件（保留接口，供 ReplayViewModel 调用）
         /// </summary>
         public async Task OpenReplayLogAsync(
