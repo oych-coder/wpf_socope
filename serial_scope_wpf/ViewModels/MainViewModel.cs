@@ -23,7 +23,7 @@ namespace serial_scope_wpf.ViewModels
     /// 管理布局、工具栏、状态栏、串口配置、子页面 ViewModel
     /// 管理5个可停靠面板的生命周期和布局模式切换
     /// </summary>
-    public sealed class MainViewModel : ObservableObject
+    public sealed class MainViewModel : ObservableObject, ISignalValueProvider
     {
         // ── 全局暂停标志（由工具栏按钮控制） ──
         private bool _isPausedAll = false;
@@ -307,7 +307,7 @@ namespace serial_scope_wpf.ViewModels
 
             // 将 PlotViewModel 一并传入 ReplayViewModel，使回放帧可以驱动 Plot 数据
             var replayViewModel = new ReplayViewModel(ReplayFiles, TraceViewModel, PlotViewModel, _mappingService);
-            var dbcSendViewModel = new DbcSendViewModel(_serialService, _dbcSender, _externalFileManager, _sendListConfigService);
+            var dbcSendViewModel = new DbcSendViewModel(_serialService, _dbcSender, _externalFileManager, _sendListConfigService, this);
             var rawSendViewModel = new RawSendViewModel(_serialService, _sendListConfigService);
             SendReplayViewModel = new SendReplayViewModel(dbcSendViewModel, rawSendViewModel, replayViewModel);
 
@@ -824,6 +824,31 @@ namespace serial_scope_wpf.ViewModels
                     signal.Unit = field.Unit;
                 }
             }
+        }
+
+        // ── ISignalValueProvider 实现 ──
+
+        /// <summary>
+        /// 获取指定信号的当前值（已解码的字符串值）
+        /// </summary>
+        public string? GetSignalValue(string signalName)
+        {
+            var signal = Signals.FirstOrDefault(s => s.Name == signalName);
+            return signal?.Value;
+        }
+
+        /// <summary>
+        /// 获取指定信号的当前数值（尝试解析为 double）
+        /// </summary>
+        public double? GetSignalNumericValue(string signalName)
+        {
+            var raw = GetSignalValue(signalName);
+            if (raw != null && double.TryParse(raw, System.Globalization.NumberStyles.Any,
+                System.Globalization.CultureInfo.InvariantCulture, out var v))
+            {
+                return v;
+            }
+            return null;
         }
 
         /// <summary>

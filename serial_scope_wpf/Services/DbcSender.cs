@@ -116,8 +116,8 @@ namespace serial_scope_wpf.Services
                     rawValue = Math.Max(0, Math.Min((1L << signalDef.Length) - 1, rawValue));
                 }
 
-                // 编码到位域
-                SetUnsignedValue(dbcData, signalDef.StartBit, signalDef.Length, signalDef.Endianness == 1, (ulong)rawValue);
+                // 编码到位域（StartBit +8 偏移，跳过 dbcData[0] 的帧ID字节）
+                SetUnsignedValue(dbcData, signalDef.StartBit + 8, signalDef.Length, signalDef.Endianness == 1, (ulong)rawValue);
             }
 
             // 2. 包装成串口协议格式

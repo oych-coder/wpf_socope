@@ -36,6 +36,9 @@ BS_:
 BU_: BLM
 
 
+BO_ 37 DisconnectFromID: 2 Vector__XXX
+ SG_ disconnectID : 0|16@1+ (1,0) [0|65535] "" Vector__XXX
+
 BO_ 69 ConnectStat: 64 BLM
  SG_ connect_id : 0|8@1+ (1,0) [0|255] "" Vector__XXX
  SG_ connect_handle : 8|8@1+ (1,0) [0|255] "" Vector__XXX
@@ -248,6 +251,7 @@ BA_DEF_  "BusType" STRING ;
 BA_DEF_DEF_  "VFrameFormat" "ExtendedCAN_FD";
 BA_DEF_DEF_  "BusType" "";
 BA_ "BusType" "CAN FD";
+BA_ "VFrameFormat" BO_ 37 14;
 BA_ "VFrameFormat" BO_ 69 14;
 BA_ "VFrameFormat" BO_ 21 14;
 BA_ "VFrameFormat" BO_ 22 14;

@@ -15,7 +15,7 @@
         { "signal": "dev3_blm_connect_state", "offset": 22, "type": "bit", "bit": 1, "unit": "" },
         { "signal": "blm_adv_stat", "offset": 0, "type": "bit", "bit": 1, "unit": "" },
         { "signal": "blm_fob_scan", "offset": 0, "type": "bit", "bit": 1, "unit": "" },
-        { "signal": "dev1_blm_mtu_state", "offset": 2, "type": "bit", "bit": 4, "unit": "" },
+        { "signal": "dev1_blm_handle", "offset": 1, "type": "uint8", "bit": 8, "unit": "" },
         { "signal": "heartBeat", "offset": 33, "type": "bit", "bit": 4, "bitLength": 4, "unit": "" },
         { "signal": "antVolt", "offset": 32, "type": "uint8", "bit": 8, "unit": "" },
         { "signal": "mbl_sw_ver", "offset": 34, "type": "uint8", "bit": 8, "unit": "" }
@@ -29,7 +29,7 @@
         { "signal": "dev3_blm_connect_state", "offset": 22, "type": "bit", "bit": 1, "unit": "" },
         { "signal": "blm_adv_stat", "offset": 0, "type": "bit", "bit": 1, "unit": "" },
         { "signal": "blm_fob_scan", "offset": 0, "type": "bit", "bit": 1, "unit": "" },
-        { "signal": "dev1_blm_mtu_state", "offset": 2, "type": "bit", "bit": 4, "unit": "" },
+        { "signal": "dev1_blm_handle", "offset": 1, "type": "uint8", "bit": 8, "unit": "" },
         { "signal": "heartBeat", "offset": 33, "type": "bit", "bit": 4, "bitLength": 4, "unit": "" },
         { "signal": "antVolt", "offset": 32, "type": "uint8", "bit": 8, "unit": "" },
         { "signal": "mbl_sw_ver", "offset": 34, "type": "uint8", "bit": 8, "unit": "" }

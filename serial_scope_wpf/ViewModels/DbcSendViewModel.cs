@@ -28,6 +28,7 @@ namespace serial_scope_wpf.ViewModels
         private readonly IDbcSender _dbcSender;
         private readonly ExternalFileManager _externalFileManager;
         private readonly ISendListConfigService _sendListConfigService;
+        private readonly ISignalValueProvider? _signalValueProvider;
 
         // 保存节流
         private CancellationTokenSource? _saveCts;
@@ -79,13 +80,14 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand MoveDownCommand { get; }
         public AsyncRelayCommand SendSingleFrameCommand { get; }
 
-        public DbcSendViewModel(ISerialService serialService, IDbcSender dbcSender, ExternalFileManager externalFileManager, ISendListConfigService sendListConfigService)
+        public DbcSendViewModel(ISerialService serialService, IDbcSender dbcSender, ExternalFileManager externalFileManager, ISendListConfigService sendListConfigService, ISignalValueProvider? signalValueProvider = null)
         {
             _signalEncoder = new SignalEncoder();
             _serialService = serialService ?? throw new ArgumentNullException(nameof(serialService));
             _dbcSender = dbcSender ?? throw new ArgumentNullException(nameof(dbcSender));
             _externalFileManager = externalFileManager ?? throw new ArgumentNullException(nameof(externalFileManager));
             _sendListConfigService = sendListConfigService ?? throw new ArgumentNullException(nameof(sendListConfigService));
+            _signalValueProvider = signalValueProvider;
 
             SendOnceCommand = new RelayCommand(_ => SendOnce());
             StartCyclicCommand = new RelayCommand(_ => StartCyclic());
@@ -409,6 +411,9 @@ namespace serial_scope_wpf.ViewModels
                     // 收集信号值
                     var signalValues = CollectSignalValues();
 
+                    // 发送前自动填充依赖接收信号的字段（如 disconnectID）
+                    AutoFillSignalValues(frameDef, signalValues);
+
                     // 使用DBC发送器启动周期发送
                     var success = await _dbcSender.StartPeriodicSendAsync(frameDef, signalValues, CyclicPeriodMs);
 
@@ -486,6 +491,9 @@ namespace serial_scope_wpf.ViewModels
                     // 收集信号值
                     var signalValues = CollectSignalValues();
 
+                    // 发送前自动填充依赖接收信号的字段（如 disconnectID）
+                    AutoFillSignalValues(frameDef, signalValues);
+
                     // 使用DBC发送器发送
                     var success = await _dbcSender.SendFrameAsync(frameDef, signalValues);
 
@@ -514,6 +522,9 @@ namespace serial_scope_wpf.ViewModels
 
                 // 收集信号值
                 var signalValues = CollectSignalValues();
+
+                // 发送前自动填充依赖接收信号的字段（如 disconnectID）
+                AutoFillSignalValues(frameDef, signalValues);
 
                 // 使用DBC发送器发送
                 var success = await _dbcSender.SendFrameAsync(frameDef, signalValues);
@@ -584,6 +595,37 @@ namespace serial_scope_wpf.ViewModels
             }
 
             return signalValues;
+        }
+
+        /// <summary>
+        /// 发送前自动填充依赖接收信号值的字段。
+        /// 当前规则：DisconnectFromID (0x25) 的 disconnectID 信号
+        /// 自动从接收端 dev1_blm_handle 提取（前提是 dev1_blm_connect_state == 1）。
+        /// </summary>
+        private void AutoFillSignalValues(FrameDefinition frameDef, Dictionary<string, double> signalValues)
+        {
+            if (_signalValueProvider == null) return;
+
+            // DisconnectFromID 帧（CAN ID = 0x25 = 37）
+            if (frameDef.Id == 0x25)
+            {
+                // 检查 dev1 是否已连接
+                var connectState = _signalValueProvider.GetSignalNumericValue("dev1_blm_connect_state");
+                if (connectState is 1.0)
+                {
+                    // 从接收端提取 dev1_blm_handle（8bit），填入 disconnectID
+                    var handle = _signalValueProvider.GetSignalNumericValue("dev1_blm_handle");
+                    if (handle.HasValue)
+                    {
+                        signalValues["disconnectID"] = handle.Value;
+                        DebugLog.WriteLine($"DbcSendViewModel.AutoFill: DisconnectFromID auto-filled disconnectID={handle.Value} from dev1_blm_handle");
+                    }
+                }
+                else
+                {
+                    DebugLog.WriteLine($"DbcSendViewModel.AutoFill: dev1_blm_connect_state={connectState}, skip auto-fill disconnectID");
+                }
+            }
         }
 
         /// <summary>
