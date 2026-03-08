@@ -1,5 +1,6 @@
 using Microsoft.Win32;
 using serial_scope_wpf.Helpers;
+using serial_scope_wpf.Services;
 using serial_scope_wpf.ViewModels.Base;
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
@@ -437,6 +438,11 @@ namespace serial_scope_wpf.ViewModels
                                 _fileStartTimestamp = null;
                                 _fileTotalDuration = TimeSpan.Zero;
                             }
+
+                            // 检测日志类型（单串口/双串口），自动切换 Trace 方向列标题
+                            var logType = parser2.DetectLogType(file.FilePath);
+                            _traceViewModel.DirectionColumnHeader = logType == Services.SerialLogParser.LogType.DualMonitor ? "通道" : "方向";
+                            DebugLog.WriteLine($"[ReplayViewModel] Detected log type: {logType}");
                         }
                         catch (Exception ex)
                         {
@@ -497,6 +503,9 @@ namespace serial_scope_wpf.ViewModels
                 _currentPlayingFile.SendStatus = "完成";
                 _currentPlayingFile = null;
             }
+            // 恢复 Trace 方向列标题为当前模式对应的值
+            _traceViewModel.DirectionColumnHeader =
+                _traceViewModel.MainViewModel?.DirectionColumnHeader ?? "方向";
             _isStopping = false;
         }
 
@@ -1074,6 +1083,9 @@ namespace serial_scope_wpf.ViewModels
                     _currentPlayingFile.SendStatus = "完成";
                     _currentPlayingFile = null;
                 }
+                // 恢复 Trace 方向列标题为当前模式对应的值
+                _traceViewModel.DirectionColumnHeader =
+                    _traceViewModel.MainViewModel?.DirectionColumnHeader ?? "方向";
                 DebugLog.WriteLine($"[ReplayViewModel] Playback stopped, total frames: {_traceEntryCount}\n");
             }));
         }

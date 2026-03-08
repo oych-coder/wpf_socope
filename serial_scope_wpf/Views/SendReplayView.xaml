@@ -7,18 +7,21 @@
              mc:Ignorable="d">
     <Grid>
         <TabControl SelectedIndex="{Binding SelectedTabIndex}" Margin="6">
-            <!-- ═══ DBC 发送 ═══ -->
-            <TabItem Header="DBC 发送" FontSize="12">
+            <!-- ═══ DBC 发送（双串口监听模式下隐藏） ═══ -->
+            <TabItem Header="DBC 发送" FontSize="12"
+                     Visibility="{Binding IsSendEnabled, Converter={StaticResource BoolToVisibilityConverter}}">
                 <views:DbcSendView DataContext="{Binding DbcSendViewModel}" />
             </TabItem>
 
-            <!-- ═══ 普通发送 ═══ -->
-            <TabItem Header="普通发送" FontSize="12">
+            <!-- ═══ 普通发送（双串口监听模式下隐藏） ═══ -->
+            <TabItem Header="普通发送" FontSize="12"
+                     Visibility="{Binding IsSendEnabled, Converter={StaticResource BoolToVisibilityConverter}}">
                 <views:RawSendView DataContext="{Binding RawSendViewModel}" />
             </TabItem>
 
-            <!-- ═══ 回放 ═══ -->
-            <TabItem Header="回放" FontSize="12">
+            <!-- ═══ 回放（单串口/双串口模式下隐藏） ═══ -->
+            <TabItem Header="回放" FontSize="12"
+                     Visibility="{Binding IsReplayEnabled, Converter={StaticResource BoolToVisibilityConverter}}">
                 <views:ReplayView DataContext="{Binding ReplayViewModel}" />
             </TabItem>
         </TabControl>

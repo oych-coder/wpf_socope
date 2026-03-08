@@ -48,7 +48,11 @@
                             <GridViewColumn Header="时间差" Width="80" DisplayMemberBinding="{Binding TimeDelta}" />
                             <GridViewColumn Header="日志时间" Width="160" DisplayMemberBinding="{Binding TimeStamp}" />
                             <GridViewColumn Header="帧ID" Width="70" DisplayMemberBinding="{Binding FrameId}" />
-                            <GridViewColumn Header="方向" Width="50" DisplayMemberBinding="{Binding Direction}" />
+                            <GridViewColumn Width="50" DisplayMemberBinding="{Binding Direction}">
+                                <GridViewColumn.Header>
+                                    <TextBlock Text="{Binding DataContext.DirectionColumnHeader, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                </GridViewColumn.Header>
+                            </GridViewColumn>
                             <GridViewColumn Header="长度" Width="50" DisplayMemberBinding="{Binding Length}" />
                             <GridViewColumn Header="数据"
                                             Width="{Binding ElementName=TraceListView, Path=ActualWidth, Converter={StaticResource RemainingWidthConverter}, ConverterParameter=420}">

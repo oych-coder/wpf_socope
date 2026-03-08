@@ -15,10 +15,17 @@
             <!-- ═══ 工具栏：操作按钮 + 布局模式 + 面板切换 + 串口选择 ═══ -->
             <Border Background="#E1E6ED" BorderBrush="{StaticResource BrushBorder}" BorderThickness="0,0,0,1">
                 <DockPanel>
-                    <!-- 右侧：串口选择区域 -->
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,4">
-                        <TextBlock Text="串口:" VerticalAlignment="Center" Margin="4,0" />
+                    <!-- 右侧：串口选择区域（日志回放模式下整体隐藏） -->
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,4"
+                                Visibility="{Binding IsSerialConfigVisible, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <!-- 串口1标签（单串口="串口:"，双串口="CH1:"） -->
+                        <TextBlock Text="{Binding PortLabel}" VerticalAlignment="Center" Margin="4,0" />
                         <ComboBox Width="120" Height="24" ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding SelectedPort}" DisplayMemberPath="DisplayName" />
+                        <!-- 双串口监听模式：串口2（仅在双串口模式显示） -->
+                        <TextBlock Text="CH2:" VerticalAlignment="Center" Margin="8,0,4,0"
+                                   Visibility="{Binding IsDualMonitorMode, Converter={StaticResource BoolToVisibilityConverter}}" />
+                        <ComboBox Width="120" Height="24" ItemsSource="{Binding AvailablePorts}" SelectedItem="{Binding SelectedPort2}" DisplayMemberPath="DisplayName"
+                                  Visibility="{Binding IsDualMonitorMode, Converter={StaticResource BoolToVisibilityConverter}}" />
                         <TextBlock Text="波特率:" VerticalAlignment="Center" Margin="8,0,4,0" />
                         <ComboBox Width="90" Height="24" ItemsSource="{Binding AvailableBaudRates}" SelectedItem="{Binding SelectedBaudRate}" />
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE72C;" ToolTip="刷新串口列表" Command="{Binding RefreshPortsCommand}" Margin="6,0,0,0" />
@@ -63,9 +70,10 @@
                         </ToggleButton>
                         <Separator />
                         <!-- 数据源模式切换 -->
-                        <TextBlock Text="数据源:" VerticalAlignment="Center" Margin="4,0" FontSize="11" />
-                        <RadioButton Content="串口" IsChecked="{Binding DataSourceMode, Converter={StaticResource EnumToBoolConverter}, ConverterParameter=Serial}" Command="{Binding SwitchToSerialModeCommand}" GroupName="PlotDataSourceMode" Margin="4,0" FontSize="11" VerticalAlignment="Center" />
-                        <RadioButton Content="回放" IsChecked="{Binding DataSourceMode, Converter={StaticResource EnumToBoolConverter}, ConverterParameter=Playback}" Command="{Binding SwitchToPlaybackModeCommand}" GroupName="PlotDataSourceMode" Margin="4,0" FontSize="11" VerticalAlignment="Center" />
+                        <TextBlock Text="模式:" VerticalAlignment="Center" Margin="4,0" FontSize="11" />
+                        <RadioButton Content="单串口" IsChecked="{Binding DataSourceMode, Converter={StaticResource EnumToBoolConverter}, ConverterParameter=Serial}" Command="{Binding SwitchToSerialModeCommand}" GroupName="PlotDataSourceMode" Margin="4,0" FontSize="11" VerticalAlignment="Center" />
+                        <RadioButton Content="日志回放" IsChecked="{Binding DataSourceMode, Converter={StaticResource EnumToBoolConverter}, ConverterParameter=Playback}" Command="{Binding SwitchToPlaybackModeCommand}" GroupName="PlotDataSourceMode" Margin="4,0" FontSize="11" VerticalAlignment="Center" />
+                        <RadioButton Content="双串口" IsChecked="{Binding DataSourceMode, Converter={StaticResource EnumToBoolConverter}, ConverterParameter=DualMonitor}" Command="{Binding SwitchToDualMonitorModeCommand}" GroupName="PlotDataSourceMode" Margin="4,0" FontSize="11" VerticalAlignment="Center" />
                         <Separator />
                         <Button Style="{StaticResource ToolIconButton}" Content="&#xE74D;" ToolTip="清空 Trace" Command="{Binding ClearCommand}" />
                         <Separator />
@@ -78,37 +86,74 @@
             </Border>
         </DockPanel>
 
-        <!-- ═══ 状态栏（按 Skill 定义：指示灯+状态+计数+速率+时间） ═══ -->
+        <!-- ═══ 状态栏 ═══ -->
         <StatusBar DockPanel.Dock="Bottom" Height="24">
-            <StatusBarItem>
+            <!-- ── 串口状态区域（回放模式下整体隐藏） ── -->
+            <!-- 单串口模式：串口: ● 连接成功/失败原因 -->
+            <StatusBarItem Visibility="{Binding IsSerialStatusVisible, Converter={StaticResource BoolToVisibilityConverter}}">
                 <StackPanel Orientation="Horizontal">
-                    <!-- 连接指示灯 8x8 -->
+                    <!-- 单串口标签 "串口:"（非双串口模式显示） -->
+                    <TextBlock Text="串口:" VerticalAlignment="Center" FontSize="11" Margin="0,0,2,0"
+                               Visibility="{Binding IsSingleSerialMode, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <!-- 双串口标签 "CH1:" -->
+                    <TextBlock Text="CH1:" VerticalAlignment="Center" FontSize="11" Margin="0,0,2,0"
+                               Visibility="{Binding IsDualMonitorMode, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    <!-- 连接指示灯 -->
                     <Ellipse Width="8" Height="8" Fill="{Binding ConnectionIndicator}" Margin="4,0" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding ConnectionStatus}" VerticalAlignment="Center" FontSize="11" />
-                    <TextBlock Text="{Binding ConnectedPortInfo}" VerticalAlignment="Center" FontSize="11" Margin="8,0,0,0" />
+                    <!-- 连接状态文本（连接成功/失败原因） -->
+                    <TextBlock Text="{Binding ConnectionDisplayText}" VerticalAlignment="Center" FontSize="11" />
                 </StackPanel>
             </StatusBarItem>
-            <Separator />
-            <StatusBarItem>
+            <!-- CH2 连接状态（仅双串口模式显示） -->
+            <StatusBarItem Visibility="{Binding IsDualMonitorMode, Converter={StaticResource BoolToVisibilityConverter}}">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text=" | " VerticalAlignment="Center" FontSize="11" />
+                    <TextBlock Text="CH2:" VerticalAlignment="Center" FontSize="11" Margin="0,0,2,0" />
+                    <Ellipse Width="8" Height="8" Fill="{Binding ConnectionIndicator2}" Margin="4,0" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding ConnectionDisplayText2}" VerticalAlignment="Center" FontSize="11" />
+                </StackPanel>
+            </StatusBarItem>
+            <Separator Visibility="{Binding IsSerialStatusVisible, Converter={StaticResource BoolToVisibilityConverter}}" />
+
+            <!-- ── 计数区域（回放模式下整体隐藏） ── -->
+            <!-- 单串口模式：接收计数 -->
+            <StatusBarItem Visibility="{Binding IsSingleSerialDataMode, Converter={StaticResource BoolToVisibilityConverter}}">
                 <TextBlock FontSize="11">
                     <Run Text="接收:" /><Run Text="{Binding RxCount, Mode=OneWay}" />
                     <Ellipse Width="6" Height="6" Fill="{Binding RxIndicator}" Margin="4,0,0,0" VerticalAlignment="Center" />
                 </TextBlock>
             </StatusBarItem>
-            <Separator />
-            <StatusBarItem>
+            <!-- 双串口模式：CH1/CH2 分别计数 -->
+            <StatusBarItem Visibility="{Binding IsDualMonitorMode, Converter={StaticResource BoolToVisibilityConverter}}">
+                <TextBlock FontSize="11">
+                    <Run Text="CH1接收:" /><Run Text="{Binding RxCount, Mode=OneWay}" />
+                    <Ellipse Width="6" Height="6" Fill="{Binding RxIndicator}" Margin="4,0,0,0" VerticalAlignment="Center" />
+                </TextBlock>
+            </StatusBarItem>
+            <StatusBarItem Visibility="{Binding IsDualMonitorMode, Converter={StaticResource BoolToVisibilityConverter}}">
+                <TextBlock FontSize="11">
+                    <Run Text="CH2接收:" /><Run Text="{Binding RxCount2, Mode=OneWay}" />
+                    <Ellipse Width="6" Height="6" Fill="{Binding RxIndicator2}" Margin="4,0,0,0" VerticalAlignment="Center" />
+                </TextBlock>
+            </StatusBarItem>
+            <Separator Visibility="{Binding IsSerialStatusVisible, Converter={StaticResource BoolToVisibilityConverter}}" />
+            <!-- 发送计数（仅单串口模式显示） -->
+            <StatusBarItem Visibility="{Binding IsSingleSerialDataMode, Converter={StaticResource BoolToVisibilityConverter}}">
                 <TextBlock FontSize="11">
                     <Run Text="发送:" /><Run Text="{Binding TxCount, Mode=OneWay}" />
                     <Ellipse Width="6" Height="6" Fill="{Binding TxIndicator}" Margin="4,0,0,0" VerticalAlignment="Center" />
                 </TextBlock>
             </StatusBarItem>
-            <Separator />
-            <StatusBarItem>
+            <Separator Visibility="{Binding IsSerialStatusVisible, Converter={StaticResource BoolToVisibilityConverter}}" />
+            <!-- 错误计数（回放模式下隐藏） -->
+            <StatusBarItem Visibility="{Binding IsSerialStatusVisible, Converter={StaticResource BoolToVisibilityConverter}}">
                 <TextBlock FontSize="11">
                     <Run Text="错误:" /><Run Text="{Binding ErrorCount, Mode=OneWay}" />
                 </TextBlock>
             </StatusBarItem>
             <Separator />
+
+            <!-- ── 通用信息（始终显示） ── -->
             <StatusBarItem>
                 <TextBlock FontSize="11">
                     <Run Text="版本: " />

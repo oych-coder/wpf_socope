@@ -1214,6 +1214,11 @@ namespace serial_scope_wpf.ViewModels
         }
 
         /// <summary>
+        /// 停止所有发送（供模式切换时外部调用）
+        /// </summary>
+        public void StopAllSending() => StopListLoop();
+
+        /// <summary>
         /// 发送选中帧列表的核心逻辑
         /// </summary>
         private async Task SendListCoreAsync(CancellationToken token = default)

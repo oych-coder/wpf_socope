@@ -1,6 +1,7 @@
 using serial_scope_wpf.Helpers;
 using serial_scope_wpf.Models;
 using System.Collections.Concurrent;
+using System.IO;
 using System.IO.Ports;
 using System.Management;
 
@@ -35,6 +36,13 @@ namespace serial_scope_wpf.Services
         public event EventHandler<SerialFrame>? DataReceived;
         public event EventHandler<SerialFrame>? DataSent;
         public event EventHandler<bool>? ConnectionStatusChanged;
+        /// <summary>串口错误事件（端口拔出、通信异常等）</summary>
+        public event EventHandler<string>? ErrorOccurred;
+
+        /// <summary>
+        /// 是否启用自动响应（双串口监听模式下应禁用，默认启用）
+        /// </summary>
+        public bool EnableAutoResponse { get; set; } = true;
 
         public SerialService()
         {
@@ -108,6 +116,16 @@ namespace serial_scope_wpf.Services
                 {
                     lock (_lock)
                     {
+                        // 预检测：串口是否存在于系统中（避免 Open 时抛异常导致调试器中断）
+                        var availablePorts = SerialPort.GetPortNames();
+                        if (!availablePorts.Contains(portName, StringComparer.OrdinalIgnoreCase))
+                        {
+                            DebugLog.WriteLine($"SerialService.ConnectAsync: Port {portName} not found in system");
+                            ErrorOccurred?.Invoke(this, $"串口 {portName} 不存在或已拔出");
+                            ConnectionStatusChanged?.Invoke(this, false);
+                            return false;
+                        }
+
                         if (_serialPort != null)
                         {
                             DebugLog.WriteLine("SerialService.ConnectAsync: Disposing existing serial port connection");
@@ -121,7 +139,32 @@ namespace serial_scope_wpf.Services
                         };
 
                         _serialPort.DataReceived += SerialPort_DataReceived;
-                        _serialPort.Open();
+
+                        // 尝试打开串口，捕获被占用等异常（避免调试器 First Chance Exception 中断）
+                        try
+                        {
+                            _serialPort.Open();
+                        }
+                        catch (UnauthorizedAccessException)
+                        {
+                            DebugLog.WriteLine($"SerialService.ConnectAsync: Port {portName} is occupied by another process");
+                            _serialPort.DataReceived -= SerialPort_DataReceived;
+                            _serialPort.Dispose();
+                            _serialPort = null;
+                            ErrorOccurred?.Invoke(this, $"串口 {portName} 被占用，无法打开");
+                            ConnectionStatusChanged?.Invoke(this, false);
+                            return false;
+                        }
+                        catch (IOException)
+                        {
+                            DebugLog.WriteLine($"SerialService.ConnectAsync: Port {portName} IO error (may have been unplugged)");
+                            _serialPort.DataReceived -= SerialPort_DataReceived;
+                            _serialPort.Dispose();
+                            _serialPort = null;
+                            ErrorOccurred?.Invoke(this, $"串口 {portName} 不存在或已拔出");
+                            ConnectionStatusChanged?.Invoke(this, false);
+                            return false;
+                        }
 
                         // 启动空闲分帧监控（5ms无数据视为一帧结束）
                         StartIdleFrameMonitor();
@@ -343,7 +386,41 @@ namespace serial_scope_wpf.Services
             catch (Exception ex)
             {
                 DebugLog.WriteLine($"SerialService.SerialPort_DataReceived: Exception occurred while reading serial data | {ex}");
-                // 忽略读取错误，但记录异常
+
+                // 致命错误（端口拔出、权限丢失等）：自动断开并通知上层
+                if (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException)
+                {
+                    var portName = "(unknown)";
+                    try { portName = _serialPort?.PortName ?? portName; } catch { }
+
+                    // 后台线程安全断开，不阻塞当前回调
+                    Task.Run(() =>
+                    {
+                        try
+                        {
+                            lock (_lock)
+                            {
+                                if (_serialPort != null)
+                                {
+                                    _serialPort.DataReceived -= SerialPort_DataReceived;
+                                    try { _serialPort.Close(); } catch { }
+                                    try { _serialPort.Dispose(); } catch { }
+                                    _serialPort = null;
+                                    StopIdleFrameMonitor();
+                                    _receiveBuffer.Clear();
+                                    _lastReceiveTicks = 0;
+                                }
+                            }
+                            ConnectionStatusChanged?.Invoke(this, false);
+                        }
+                        catch (Exception cleanupEx)
+                        {
+                            DebugLog.WriteLine($"SerialService: Cleanup after fatal error failed | {cleanupEx.Message}");
+                        }
+                    });
+
+                    ErrorOccurred?.Invoke(this, $"串口 {portName} 通信异常已断开（{ex.GetType().Name}）");
+                }
             }
         }
 
@@ -480,6 +557,9 @@ namespace serial_scope_wpf.Services
         /// </summary>
         private void TrySendAutoResponse(SerialFrame frame)
         {
+            // 双串口监听模式下禁用自动响应
+            if (!EnableAutoResponse) return;
+
             try
             {
                 if (frame.Data == null || frame.Data.Length == 0)

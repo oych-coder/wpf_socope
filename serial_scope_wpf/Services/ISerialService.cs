@@ -44,6 +44,11 @@ namespace serial_scope_wpf.Services
         bool IsConnected { get; }
 
         /// <summary>
+        /// 是否启用自动响应（双串口监听模式下应禁用，默认启用）
+        /// </summary>
+        bool EnableAutoResponse { get; set; }
+
+        /// <summary>
         /// 数据接收事件
         /// </summary>
         event EventHandler<SerialFrame>? DataReceived;
@@ -57,5 +62,11 @@ namespace serial_scope_wpf.Services
         /// 连接状态改变事件
         /// </summary>
         event EventHandler<bool>? ConnectionStatusChanged;
+
+        /// <summary>
+        /// 串口错误事件（端口拔出、通信异常等）
+        /// 参数为错误描述字符串
+        /// </summary>
+        event EventHandler<string>? ErrorOccurred;
     }
 }

@@ -10,9 +10,13 @@ namespace serial_scope_wpf.Services
     /// 仅在串口数据源模式下工作，将收发的原始字节写入 .txt 文件
     /// 生成的文件格式与 SerialLogParser 兼容，可直接用于回放
     /// 
-    /// 文件格式（每行）：
+    /// 单串口模式文件格式（每行）：
     ///   2026-03-07 15:42:35.216 - RX 55 AA 0A 00 F5 FF 01 02 ...
     ///   2026-03-07 15:42:35.220 - TX 55 AA 08 00 F7 FF 01 02 ...
+    /// 
+    /// 双串口监听模式文件格式（每行）：
+    ///   2026-03-07 15:42:35.216 - CH1 55 AA 0A 00 F5 FF 01 02 ...
+    ///   2026-03-07 15:42:35.220 - CH2 55 AA 08 00 F7 FF 01 02 ...
     /// </summary>
     public sealed class SerialRawLogger : IDisposable
     {
@@ -91,6 +95,21 @@ namespace serial_scope_wpf.Services
             _queue.TryAdd(new LogEntry
             {
                 Direction = "TX",
+                RawData = rawData,
+                Timestamp = timestamp
+            });
+        }
+
+        /// <summary>
+        /// 记录双串口监听模式的通道数据（Direction 为 "CH1" 或 "CH2"）
+        /// 生成格式：2026-03-07 15:42:35.216 - CH1 55 AA 0A 00 ...
+        /// </summary>
+        public void LogChannel(byte[] rawData, DateTime timestamp, string channelLabel)
+        {
+            if (_disposed || rawData == null || rawData.Length == 0) return;
+            _queue.TryAdd(new LogEntry
+            {
+                Direction = channelLabel,  // "CH1" 或 "CH2"
                 RawData = rawData,
                 Timestamp = timestamp
             });

@@ -417,6 +417,11 @@ namespace serial_scope_wpf.ViewModels
         }
 
         /// <summary>
+        /// 停止所有发送（供模式切换时外部调用）
+        /// </summary>
+        public void StopAllSending() => StopSending();
+
+        /// <summary>
         /// 列表发送核心逻辑（假定已经持有 _sendLock）
         /// 可被单次发送和循环发送复用
         /// </summary>

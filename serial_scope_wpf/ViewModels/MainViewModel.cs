@@ -14,8 +14,9 @@ namespace serial_scope_wpf.ViewModels
     /// <summary>数据源模式枚举</summary>
     public enum DataSourceMode
     {
-        Serial,     // 串口数据
-        Playback    // 回放数据
+        Serial,       // 单串口（收发）
+        Playback,     // 回放
+        DualMonitor   // 双串口监听（只收不发）
     }
 
     /// <summary>
@@ -39,17 +40,26 @@ namespace serial_scope_wpf.ViewModels
         private SerialPortInfo _selectedPort = new SerialPortInfo { PortName = "COM3", DisplayName = "COM3" };
         private string _selectedBaudRate = "115200";
         private bool _isConnected;
-        private string _connectedPortInfo = "未连接";
+
+        // ── 双串口监听模式：串口2配置 ──
+        private SerialPortInfo _selectedPort2 = new SerialPortInfo { PortName = "COM4", DisplayName = "COM4" };
+        private bool _isConnected2;
 
         // ── 状态栏 ──
-        private string _connectionStatus = "未连接";
-        private Brush _connectionIndicator = Brushes.Red;
+        private Brush _connectionIndicator = Brushes.Gray;  // 灰色=未连接，绿色=已连接，红色=异常
+        private string _connectionDisplayText = "未连接";
         private int _rxCount;
         private int _txCount;
         private int _errorCount;
         private Brush _txIndicator = Brushes.Gray;
         private Brush _rxIndicator = Brushes.Gray;
         private string _statusMessage = "就绪";
+
+        // ── 双串口监听模式：状态栏（CH2） ──
+        private Brush _connectionIndicator2 = Brushes.Gray;  // 灰色=未连接，绿色=已连接，红色=异常
+        private string _connectionDisplayText2 = "未连接";
+        private int _rxCount2;
+        private Brush _rxIndicator2 = Brushes.Gray;
     private string _appVersion = string.Empty;
     private string _appCopyright = string.Empty;
 
@@ -168,6 +178,11 @@ namespace serial_scope_wpf.ViewModels
         private readonly ISendListConfigService _sendListConfigService;
         private readonly SerialRawLogger _rawLogger;
 
+        // ── 双串口监听模式：串口2 服务 ──
+        private ISerialService? _serialService2;
+        private DispatcherTimer? _rxIndicatorTimer2;
+        private DateTime _lastRxIndicatorUpdate2 = DateTime.MinValue;
+
         // ── 集合 ──
         public ObservableCollection<SignalItemViewModel> Signals { get; } = new();
         public ObservableCollection<ReplayFileViewModel> ReplayFiles { get; } = new();
@@ -208,6 +223,8 @@ namespace serial_scope_wpf.ViewModels
         public RelayCommand ToggleTimeDisplayModeCommand { get; }
         /// <summary>切换到回放模式</summary>
         public RelayCommand SwitchToPlaybackModeCommand { get; }
+        /// <summary>切换到双串口监听模式</summary>
+        public RelayCommand SwitchToDualMonitorModeCommand { get; }
 
         public MainViewModel()
         {
@@ -250,6 +267,7 @@ namespace serial_scope_wpf.ViewModels
             Task.Run(async () => await _externalFileManager.LoadAllFilesAsync()).Wait();
             ReloadSignalMappingsAndSignals();
             _serialService.ConnectionStatusChanged += OnConnectionStatusChanged;
+            _serialService.ErrorOccurred += OnSerialError;
             // 注意：DataReceived和DataSent事件在连接成功时注册，断开时取消注册
             ConnectCommand = new AsyncRelayCommand(async _ => await ToggleConnectionAsync());
             RefreshPortsCommand = new RelayCommand(_ => RefreshAvailablePorts());
@@ -262,6 +280,7 @@ namespace serial_scope_wpf.ViewModels
             SelectConfigFileCommand = new RelayCommand(_ => SelectConfigFile());
             SwitchToSerialModeCommand = new RelayCommand(_ => DataSourceMode = DataSourceMode.Serial);
             SwitchToPlaybackModeCommand = new RelayCommand(_ => DataSourceMode = DataSourceMode.Playback);
+            SwitchToDualMonitorModeCommand = new RelayCommand(_ => DataSourceMode = DataSourceMode.DualMonitor);
 
             LoadReplayFiles();
 
@@ -359,8 +378,9 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>刷新可用串口列表</summary>
         private void RefreshAvailablePorts()
         {
-            // 保存当前选择的端口
+            // 保存当前选择的端口（CH1 和 CH2）
             var currentSelectedPort = SelectedPort?.PortName;
+            var currentSelectedPort2 = SelectedPort2?.PortName;
 
             var ports = _serialService.GetAvailablePorts();
 
@@ -369,18 +389,18 @@ namespace serial_scope_wpf.ViewModels
             {
                 System.Windows.Application.Current.Dispatcher.Invoke(() =>
                 {
-                    UpdateAvailablePorts(ports, currentSelectedPort);
+                    UpdateAvailablePorts(ports, currentSelectedPort, currentSelectedPort2);
                 });
             }
             else
             {
                 // 在测试环境或非UI线程中直接更新
-                UpdateAvailablePorts(ports, currentSelectedPort);
+                UpdateAvailablePorts(ports, currentSelectedPort, currentSelectedPort2);
             }
         }
 
-        /// <summary>更新可用串口列表</summary>
-        private void UpdateAvailablePorts(SerialPortInfo[] ports, string? currentSelectedPort)
+        /// <summary>更新可用串口列表（同时恢复 CH1 和 CH2 的选择）</summary>
+        private void UpdateAvailablePorts(SerialPortInfo[] ports, string? currentSelectedPort, string? currentSelectedPort2)
         {
             AvailablePorts.Clear();
             foreach (var port in ports)
@@ -396,13 +416,23 @@ namespace serial_scope_wpf.ViewModels
                 AvailablePorts.Add(new SerialPortInfo { PortName = "COM3", DisplayName = "COM3" });
             }
 
-            // 尝试恢复之前选择的端口
+            // 尝试恢复之前选择的端口（CH1）
             if (!string.IsNullOrEmpty(currentSelectedPort))
             {
                 var portToSelect = AvailablePorts.FirstOrDefault(p => p.PortName == currentSelectedPort);
                 if (portToSelect != null)
                 {
                     SelectedPort = portToSelect;
+                }
+            }
+
+            // 尝试恢复之前选择的端口（CH2）
+            if (!string.IsNullOrEmpty(currentSelectedPort2))
+            {
+                var portToSelect2 = AvailablePorts.FirstOrDefault(p => p.PortName == currentSelectedPort2);
+                if (portToSelect2 != null)
+                {
+                    SelectedPort2 = portToSelect2;
                 }
             }
         }
@@ -412,6 +442,57 @@ namespace serial_scope_wpf.ViewModels
             IsConnected = isConnected;
             // 连接状态变化时刷新串口列表（可能有新设备插入）
             RefreshAvailablePorts();
+        }
+
+        /// <summary>
+        /// 串口错误事件处理（端口拔出、通信异常等）
+        /// 根据 sender 区分 CH1/CH2，更新对应状态栏连接结果
+        /// </summary>
+        private void OnSerialError(object? sender, string errorMessage)
+        {
+            DebugLog.WriteLine($"MainViewModel.OnSerialError: {errorMessage}");
+            // 判断是 CH1 还是 CH2 的错误
+            bool isCH2 = sender != null && sender == _serialService2;
+            var dispatcher = System.Windows.Application.Current?.Dispatcher;
+            if (dispatcher != null)
+            {
+                dispatcher.BeginInvoke(() =>
+                {
+                    if (isCH2)
+                        SetConnectionResult2(false, errorMessage);
+                    else
+                        SetConnectionResult(false, errorMessage);
+                });
+            }
+            else
+            {
+                if (isCH2)
+                    SetConnectionResult2(false, errorMessage);
+                else
+                    SetConnectionResult(false, errorMessage);
+            }
+        }
+
+        /// <summary>
+        /// 设置 CH1 连接结果（更新显示文本，失败时指示灯变红）
+        /// 指示灯规则：灰色=未连接/已断开，绿色=已连接，红色=打开异常
+        /// 成功时不修改指示灯（由 IsConnected setter 控制绿/灰）
+        /// </summary>
+        private void SetConnectionResult(bool success, string message)
+        {
+            if (!success)
+                ConnectionIndicator = Brushes.Red;
+            ConnectionDisplayText = message;
+        }
+
+        /// <summary>
+        /// 设置 CH2 连接结果（更新显示文本，失败时指示灯变红）
+        /// </summary>
+        private void SetConnectionResult2(bool success, string message)
+        {
+            if (!success)
+                ConnectionIndicator2 = Brushes.Red;
+            ConnectionDisplayText2 = message;
         }
 
         // ── 串口配置属性 ──
@@ -435,31 +516,77 @@ namespace serial_scope_wpf.ViewModels
             {
                 if (SetProperty(ref _isConnected, value))
                 {
-                    ConnectionStatus = value ? "已连接" : "未连接";
-                    ConnectionIndicator = value ? Brushes.Green : Brushes.Red;
-                    ConnectedPortInfo = value ? $"{SelectedPort.PortName}@{SelectedBaudRate}" : "未连接";
+                    ConnectionIndicator = value ? Brushes.Green : Brushes.Gray;
+                    // 连接状态变化时更新显示文本（具体成功/失败原因由 SetConnectionResult 设置）
+                    if (!value)
+                    {
+                        ConnectionDisplayText = "未连接";
+                    }
                 }
             }
         }
 
+        // ── 双串口监听模式属性 ──
+
+        /// <summary>当前是否为双串口监听模式</summary>
+        public bool IsDualMonitorMode => DataSourceMode == DataSourceMode.DualMonitor;
+
+        /// <summary>当前是否为单串口模式（非双串口监听）</summary>
+        public bool IsSingleSerialMode => DataSourceMode != DataSourceMode.DualMonitor;
+
+        /// <summary>是否为单串口数据模式（仅 Serial 模式，用于状态栏计数显示）</summary>
+        public bool IsSingleSerialDataMode => DataSourceMode == DataSourceMode.Serial;
+
+        /// <summary>是否显示串口配置区域（串口选择+波特率+刷新+连接按钮，日志回放模式下隐藏）</summary>
+        public bool IsSerialConfigVisible => DataSourceMode != DataSourceMode.Playback;
+
+        /// <summary>是否显示串口状态区域（连接状态+计数+错误，日志回放模式下隐藏）</summary>
+        public bool IsSerialStatusVisible => DataSourceMode != DataSourceMode.Playback;
+
+        /// <summary>串口2选择</summary>
+        public SerialPortInfo SelectedPort2
+        {
+            get => _selectedPort2;
+            set => SetProperty(ref _selectedPort2, value);
+        }
+
+        /// <summary>串口2连接状态</summary>
+        public bool IsConnected2
+        {
+            get => _isConnected2;
+            set
+            {
+                if (SetProperty(ref _isConnected2, value))
+                {
+                    ConnectionIndicator2 = value ? Brushes.Green : Brushes.Gray;
+                    if (!value)
+                    {
+                        ConnectionDisplayText2 = "未连接";
+                    }
+                }
+            }
+        }
+
+        /// <summary>Trace 方向列标题（单串口="方向"，双串口="通道"）</summary>
+        public string DirectionColumnHeader => IsDualMonitorMode ? "通道" : "方向";
+
+        /// <summary>串口1标签（单串口="串口:"，双串口="CH1:"）</summary>
+        public string PortLabel => IsDualMonitorMode ? "CH1:" : "串口:";
+
         // ── 状态栏属性 ──
 
-        public string ConnectionStatus
-        {
-            get => _connectionStatus;
-            set => SetProperty(ref _connectionStatus, value);
-        }
-
-        public string ConnectedPortInfo
-        {
-            get => _connectedPortInfo;
-            set => SetProperty(ref _connectedPortInfo, value);
-        }
-
+        /// <summary>CH1 连接指示灯颜色（绿=已连接，红=未连接）</summary>
         public Brush ConnectionIndicator
         {
             get => _connectionIndicator;
             set => SetProperty(ref _connectionIndicator, value);
+        }
+
+        /// <summary>CH1 连接状态统一显示文本（连接成功显示端口信息，失败显示原因）</summary>
+        public string ConnectionDisplayText
+        {
+            get => _connectionDisplayText;
+            set => SetProperty(ref _connectionDisplayText, value);
         }
 
         public Brush TxIndicator
@@ -491,6 +618,35 @@ namespace serial_scope_wpf.ViewModels
             get => _errorCount;
             set => SetProperty(ref _errorCount, value);
         }
+
+        // ── 双串口监听模式：CH2 状态栏属性 ──
+
+        /// <summary>CH2 连接指示灯颜色</summary>
+        public Brush ConnectionIndicator2
+        {
+            get => _connectionIndicator2;
+            set => SetProperty(ref _connectionIndicator2, value);
+        }
+
+        /// <summary>CH2 连接状态统一显示文本</summary>
+        public string ConnectionDisplayText2
+        {
+            get => _connectionDisplayText2;
+            set => SetProperty(ref _connectionDisplayText2, value);
+        }
+
+        public int RxCount2
+        {
+            get => _rxCount2;
+            set => SetProperty(ref _rxCount2, value);
+        }
+
+        public Brush RxIndicator2
+        {
+            get => _rxIndicator2;
+            set => SetProperty(ref _rxIndicator2, value);
+        }
+
         // ── 布局 ──
 
         public string LayoutMode
@@ -609,43 +765,238 @@ namespace serial_scope_wpf.ViewModels
 
         private async Task ToggleConnectionAsync()
         {
-            if (IsConnected)
+            try
             {
-                // 断开连接
-                DebugLog.WriteLine("MainViewModel.ToggleConnectionAsync: Disconnecting from serial port");
-                _rawLogger.StopSession();  // 关闭日志文件（空文件自动删除）
-                await _serialService.DisconnectAsync();
-                _serialService.DataReceived -= OnDataReceived;
-                _serialService.DataSent -= OnDataSent;
-                DebugLog.WriteLine("MainViewModel.ToggleConnectionAsync: Disconnected from serial port");
-                // 连接状态由事件处理器更新
-            }
-            else
-            {
-                // 连接
-                var port = SelectedPort.PortName;
-                var baud = int.Parse(SelectedBaudRate);
-                DebugLog.WriteLine($"MainViewModel.ToggleConnectionAsync: Connecting to port {port} at {baud} baud");
-                var success = await _serialService.ConnectAsync(port, baud);
-                if (success)
+                // ── 双串口监听模式：同时连接/断开两个串口 ──
+                if (DataSourceMode == DataSourceMode.DualMonitor)
                 {
-                    _serialService.DataReceived += OnDataReceived;
-                    _serialService.DataSent += OnDataSent;
-                    _rawLogger.StartSession();  // 开启新的日志会话
-                    DebugLog.WriteLine($"MainViewModel.ToggleConnectionAsync: Successfully connected to port {port}");
+                    await ToggleDualConnectionAsync();
+                    return;
+                }
 
-                    // 保存串口配置
-                    SaveAppSettings();
-
+                // ── 单串口模式 ──
+                if (IsConnected)
+                {
+                    // 断开连接
+                    DebugLog.WriteLine("MainViewModel.ToggleConnectionAsync: Disconnecting from serial port");
+                    _rawLogger.StopSession();  // 关闭日志文件（空文件自动删除）
+                    await _serialService.DisconnectAsync();
+                    _serialService.DataReceived -= OnDataReceived;
+                    _serialService.DataSent -= OnDataSent;
+                    DebugLog.WriteLine("MainViewModel.ToggleConnectionAsync: Disconnected from serial port");
+                    SetConnectionResult(true, "已断开");
                     // 连接状态由事件处理器更新
                 }
                 else
                 {
-                    // 连接失败，可以在这里显示错误消息
-                    DebugLog.WriteLine($"MainViewModel.ToggleConnectionAsync: Failed to connect to port {port} at {baud} baud");
-                    System.Diagnostics.Debug.WriteLine("串口连接失败");
+                    // 连接
+                    var port = SelectedPort?.PortName;
+                    if (string.IsNullOrEmpty(port))
+                    {
+                        SetConnectionResult(false, "请先选择串口");
+                        return;
+                    }
+                    var baud = int.Parse(SelectedBaudRate);
+                    DebugLog.WriteLine($"MainViewModel.ToggleConnectionAsync: Connecting to port {port} at {baud} baud");
+                    var success = await _serialService.ConnectAsync(port, baud);
+                    if (success)
+                    {
+                        _serialService.DataReceived += OnDataReceived;
+                        _serialService.DataSent += OnDataSent;
+                        _rawLogger.StartSession();  // 开启新的日志会话
+                        DebugLog.WriteLine($"MainViewModel.ToggleConnectionAsync: Successfully connected to port {port}");
+                        SetConnectionResult(true, $"连接成功 {port}@{baud}");
+
+                        // 保存串口配置
+                        SaveAppSettings();
+
+                        // 连接状态由事件处理器更新
+                    }
+                    else
+                    {
+                        // 连接失败（ErrorOccurred 事件已设置了具体原因，此处为兜底）
+                        DebugLog.WriteLine($"MainViewModel.ToggleConnectionAsync: Failed to connect to port {port} at {baud} baud");
+                        if (string.IsNullOrEmpty(ConnectionDisplayText) || ConnectionDisplayText == "未连接")
+                        {
+                            SetConnectionResult(false, $"{port} 连接失败");
+                        }
+                    }
                 }
             }
+            catch (UnauthorizedAccessException ex)
+            {
+                DebugLog.WriteLine($"MainViewModel.ToggleConnectionAsync: Port access denied | {ex}");
+                SetConnectionResult(false, $"{SelectedPort?.PortName} 被占用，无法打开");
+            }
+            catch (System.IO.IOException ex)
+            {
+                DebugLog.WriteLine($"MainViewModel.ToggleConnectionAsync: Port IO error | {ex}");
+                SetConnectionResult(false, $"{SelectedPort?.PortName} 不存在或已拔出");
+            }
+            catch (Exception ex)
+            {
+                DebugLog.WriteLine($"MainViewModel.ToggleConnectionAsync: Unexpected error | {ex}");
+                SetConnectionResult(false, $"串口异常：{ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// 双串口监听模式：同时连接/断开 CH1 和 CH2
+        /// 两个串口均禁用自动应答（只收不发）
+        /// </summary>
+        private async Task ToggleDualConnectionAsync()
+        {
+            try
+            {
+                if (IsConnected || IsConnected2)
+                {
+                    // ── 断开连接（两个串口全部断开） ──
+                    DebugLog.WriteLine("MainViewModel.ToggleDualConnectionAsync: Disconnecting both serial ports");
+                    _rawLogger.StopSession();
+
+                    if (IsConnected)
+                    {
+                        await _serialService.DisconnectAsync();
+                        _serialService.DataReceived -= OnDataReceivedCH1;
+                    }
+                    if (IsConnected2 && _serialService2 != null)
+                    {
+                        await _serialService2.DisconnectAsync();
+                        _serialService2.DataReceived -= OnDataReceivedCH2;
+                        _serialService2.ConnectionStatusChanged -= OnConnectionStatusChanged2;
+                    }
+                    SetConnectionResult(true, "已断开");
+                    SetConnectionResult2(true, "已断开");
+                    DebugLog.WriteLine("MainViewModel.ToggleDualConnectionAsync: Both ports disconnected");
+                }
+                else
+                {
+                    // ── 连接（两个串口同时连接） ──
+                    var port1 = SelectedPort?.PortName;
+                    var port2 = SelectedPort2?.PortName;
+                    var baud = int.Parse(SelectedBaudRate);
+
+                    if (string.IsNullOrEmpty(port1) || string.IsNullOrEmpty(port2))
+                    {
+                        DebugLog.WriteLine("MainViewModel.ToggleDualConnectionAsync: CH1 or CH2 port not selected");
+                        SetConnectionResult(false, "请选择 CH1 和 CH2 串口");
+                        return;
+                    }
+                    if (port1 == port2)
+                    {
+                        DebugLog.WriteLine("MainViewModel.ToggleDualConnectionAsync: CH1 and CH2 are the same port");
+                        SetConnectionResult(false, "CH1 和 CH2 不能选择相同串口");
+                        return;
+                    }
+
+                    DebugLog.WriteLine($"MainViewModel.ToggleDualConnectionAsync: Connecting CH1={port1}, CH2={port2} at {baud} baud");
+
+                    // 确保 _serialService2 已创建
+                    EnsureSerialService2();
+
+                    // 双串口监听模式：禁用自动应答（只收不发）
+                    _serialService.EnableAutoResponse = false;
+                    _serialService2!.EnableAutoResponse = false;
+
+                    // 连接 CH1
+                    string? errorMsg1 = null;
+                    var success1 = await _serialService.ConnectAsync(port1, baud);
+                    if (success1)
+                    {
+                        _serialService.DataReceived += OnDataReceivedCH1;
+                        DebugLog.WriteLine($"MainViewModel.ToggleDualConnectionAsync: CH1={port1} connected");
+                    }
+                    else
+                    {
+                        errorMsg1 = $"CH1({port1}) 连接失败";
+                        DebugLog.WriteLine($"MainViewModel.ToggleDualConnectionAsync: CH1={port1} connection failed");
+                    }
+
+                    // 连接 CH2
+                    string? errorMsg2 = null;
+                    _serialService2!.ConnectionStatusChanged += OnConnectionStatusChanged2;
+                    var success2 = await _serialService2.ConnectAsync(port2, baud);
+                    if (success2)
+                    {
+                        _serialService2.DataReceived += OnDataReceivedCH2;
+                        DebugLog.WriteLine($"MainViewModel.ToggleDualConnectionAsync: CH2={port2} connected");
+                    }
+                    else
+                    {
+                        _serialService2.ConnectionStatusChanged -= OnConnectionStatusChanged2;
+                        errorMsg2 = $"CH2({port2}) 连接失败";
+                        DebugLog.WriteLine($"MainViewModel.ToggleDualConnectionAsync: CH2={port2} connection failed");
+                    }
+
+                    if (success1 || success2)
+                    {
+                        _rawLogger.StartSession();
+                        SaveAppSettings();
+                    }
+
+                    // CH1/CH2 分别显示连接结果
+                    if (success1)
+                    {
+                        SetConnectionResult(true, $"连接成功 {port1}@{baud}");
+                    }
+                    else
+                    {
+                        if (string.IsNullOrEmpty(ConnectionDisplayText) || ConnectionDisplayText == "未连接")
+                        {
+                            SetConnectionResult(false, errorMsg1!);
+                        }
+                    }
+
+                    if (success2)
+                    {
+                        SetConnectionResult2(true, $"连接成功 {port2}@{baud}");
+                    }
+                    else
+                    {
+                        if (string.IsNullOrEmpty(ConnectionDisplayText2) || ConnectionDisplayText2 == "未连接")
+                        {
+                            SetConnectionResult2(false, errorMsg2!);
+                        }
+                    }
+                }
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                DebugLog.WriteLine($"MainViewModel.ToggleDualConnectionAsync: Port access denied | {ex}");
+                SetConnectionResult(false, "串口被占用，无法打开");
+            }
+            catch (System.IO.IOException ex)
+            {
+                DebugLog.WriteLine($"MainViewModel.ToggleDualConnectionAsync: Port IO error | {ex}");
+                SetConnectionResult(false, "串口不存在或已拔出");
+            }
+            catch (Exception ex)
+            {
+                DebugLog.WriteLine($"MainViewModel.ToggleDualConnectionAsync: Unexpected error | {ex}");
+                SetConnectionResult(false, $"双串口异常：{ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// 确保 _serialService2 实例已创建（延迟初始化，仅双串口模式需要）
+        /// </summary>
+        private void EnsureSerialService2()
+        {
+            if (_serialService2 != null) return;
+
+            _serialService2 = new SerialService();
+            _serialService2.ErrorOccurred += OnSerialError;  // 串口2也订阅错误事件
+
+            // 初始化 CH2 Rx 指示灯定时器
+            _rxIndicatorTimer2 = new DispatcherTimer
+            {
+                Interval = TimeSpan.FromMilliseconds(100)
+            };
+            _rxIndicatorTimer2.Tick += (s, e) =>
+            {
+                RxIndicator2 = Brushes.Gray;
+                _rxIndicatorTimer2.Stop();
+            };
         }
 
         /// <summary>
@@ -774,8 +1125,116 @@ namespace serial_scope_wpf.ViewModels
             });
         }
 
+        // ── 双串口监听模式：CH1/CH2 分通道数据接收 ──
+
         /// <summary>
-        /// Trace 队列批量刷新（由 DispatcherTimer 每10ms 调用）
+        /// 双串口监听模式 CH1 数据接收处理
+        /// Direction 标记为 "CH1"，RxCount 累加到 CH1
+        /// </summary>
+        private void OnDataReceivedCH1(object? sender, SerialFrame frame)
+        {
+            OnDataReceivedDual(frame, "CH1", isChannel1: true);
+        }
+
+        /// <summary>
+        /// 双串口监听模式 CH2 数据接收处理
+        /// Direction 标记为 "CH2"，RxCount 累加到 CH2
+        /// </summary>
+        private void OnDataReceivedCH2(object? sender, SerialFrame frame)
+        {
+            OnDataReceivedDual(frame, "CH2", isChannel1: false);
+        }
+
+        /// <summary>
+        /// 双串口监听模式：通用数据接收处理（CH1/CH2 共用逻辑）
+        /// </summary>
+        /// <param name="frame">接收到的帧</param>
+        /// <param name="channelLabel">通道标签（"CH1" 或 "CH2"）</param>
+        /// <param name="isChannel1">true=CH1, false=CH2（用于区分 RxCount 和指示灯）</param>
+        private void OnDataReceivedDual(SerialFrame frame, string channelLabel, bool isChannel1)
+        {
+            try
+            {
+                var now = DateTime.Now;
+                var nowUtc = DateTime.UtcNow;
+
+                // 全局暂停时丢弃数据
+                if (IsPausedAll) return;
+
+                // 必须在双串口监听模式下
+                if (DataSourceMode != DataSourceMode.DualMonitor) return;
+
+                // 标记帧的通道（1=CH1, 2=CH2）
+                frame.Channel = isChannel1 ? 1 : 2;
+
+                // 记录原始数据到日志（双串口模式使用通道标签 CH1/CH2，与回放兼容）
+                _rawLogger.LogChannel(frame.RawData, now, channelLabel);
+
+                // 创建 Trace 条目，Direction 使用通道标签
+                var traceEntry = new TraceEntry
+                {
+                    TimeStamp = $"{(now - _baseTime).TotalSeconds:F3}",
+                    FrameId = $"0x{frame.Cmd:X2}",
+                    Direction = channelLabel,
+                    Length = frame.Length.ToString(),
+                    Data = BitConverter.ToString(frame.Data ?? Array.Empty<byte>()).Replace("-", " "),
+                    RawData = frame.Data ?? Array.Empty<byte>()
+                };
+                _traceEntryQueue.Enqueue(traceEntry);
+
+                var dispatcher = System.Windows.Application.Current?.Dispatcher;
+                if (dispatcher != null)
+                {
+                    dispatcher.BeginInvoke(() =>
+                    {
+                        // Rx 指示灯节流（CH1 和 CH2 各自独立）
+                        if (isChannel1)
+                        {
+                            if ((nowUtc - _lastRxIndicatorUpdate).TotalMilliseconds >= 200)
+                            {
+                                _lastRxIndicatorUpdate = nowUtc;
+                                RxIndicator = Brushes.Green;
+                                _rxIndicatorTimer.Stop();
+                                _rxIndicatorTimer.Start();
+                            }
+                            RxCount += frame.RawData.Length;
+                        }
+                        else
+                        {
+                            if ((nowUtc - _lastRxIndicatorUpdate2).TotalMilliseconds >= 200)
+                            {
+                                _lastRxIndicatorUpdate2 = nowUtc;
+                                RxIndicator2 = Brushes.Green;
+                                _rxIndicatorTimer2?.Stop();
+                                _rxIndicatorTimer2?.Start();
+                            }
+                            RxCount2 += frame.RawData.Length;
+                        }
+
+                        // Plot 更新：两个通道的数据都送入波形图
+                        if (!PlotViewModel.AbsoluteTimeBase.HasValue)
+                        {
+                            PlotViewModel.AbsoluteTimeBase = _baseTime;
+                        }
+                        PlotViewModel.CurrentTime = (now - _baseTime).TotalSeconds;
+                        DecodeAndUpdateSignals(frame);
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                DebugLog.WriteLine($"MainViewModel.OnDataReceivedDual({channelLabel}): Exception | {ex}");
+            }
+        }
+
+        /// <summary>
+        /// 串口2（CH2）连接状态变化处理
+        /// </summary>
+        private void OnConnectionStatusChanged2(object? sender, bool isConnected)
+        {
+            DebugLog.WriteLine($"MainViewModel.OnConnectionStatusChanged2: CH2 status → {(isConnected ? "Connected" : "Disconnected")}");
+            IsConnected2 = isConnected;
+        }
         /// Fix 3：复用 _flushBatch，不再每次 new List，消除高频 GC 压力
         /// </summary>
         private void FlushTraceQueue()
@@ -899,9 +1358,30 @@ namespace serial_scope_wpf.ViewModels
         }
 
         /// <summary>
+        /// 从双串口监听模式切换走时，断开两个串口并恢复状态
+        /// </summary>
+        private async Task DisconnectDualIfNeededAsync()
+        {
+            // 断开 CH1（双串口模式下的事件是 OnDataReceivedCH1）
+            if (IsConnected)
+            {
+                _rawLogger.StopSession();
+                await _serialService.DisconnectAsync();
+                _serialService.DataReceived -= OnDataReceivedCH1;
+            }
+            // 断开 CH2
+            if (IsConnected2 && _serialService2 != null)
+            {
+                await _serialService2.DisconnectAsync();
+                _serialService2.DataReceived -= OnDataReceivedCH2;
+                _serialService2.ConnectionStatusChanged -= OnConnectionStatusChanged2;
+            }
+        }
+
+        /// <summary>
         /// 数据源模式改变处理
         /// </summary>
-        private void OnDataSourceModeChanged()
+        private async void OnDataSourceModeChanged()
         {
             try
             {
@@ -909,7 +1389,8 @@ namespace serial_scope_wpf.ViewModels
 
                 if (DataSourceMode == DataSourceMode.Serial)
                 {
-                    // 切换到串口模式：停止回放
+                    // 切换到单串口模式：停止回放，断开双串口，停止所有发送
+                    await DisconnectDualIfNeededAsync();
                     if (SendReplayViewModel.ReplayViewModel?.IsPlaying == true)
                     {
                         SendReplayViewModel.ReplayViewModel.TogglePlayStopCommand.Execute(null);
@@ -918,23 +1399,78 @@ namespace serial_scope_wpf.ViewModels
                     {
                         SendReplayViewModel.ReplayViewModel.IsPlaybackMode = false;
                     }
+                    // 恢复自动应答（单串口模式需要）
+                    _serialService.EnableAutoResponse = true;
+                    // 单串口模式：显示发送Tab，隐藏回放Tab
+                    SendReplayViewModel.IsSendEnabled = true;
+                    SendReplayViewModel.IsReplayEnabled = false;
+                    SendReplayViewModel.SwitchToDbcSend();
+                    // 恢复发送/回放面板显示
+                    if (SendReplayPanel.IsClosed)
+                        SendReplayPanel.State = PanelState.Docked;
                     StatusMessage = "已切换到串口数据模式";
                 }
                 else if (DataSourceMode == DataSourceMode.Playback)
                 {
-                    // 切换到回放模式：断开串口连接
+                    // 切换到回放模式：断开串口连接（含双串口），停止所有发送
+                    await DisconnectDualIfNeededAsync();
                     if (IsConnected)
                     {
-                        _serialService.DisconnectAsync();
+                        await _serialService.DisconnectAsync();
                         _serialService.DataReceived -= OnDataReceived;
                         _serialService.DataSent -= OnDataSent;
                     }
+                    // 停止所有循环发送
+                    SendReplayViewModel.StopAllSending();
+                    // 恢复自动应答（回放模式不影响）
+                    _serialService.EnableAutoResponse = true;
                     if (SendReplayViewModel.ReplayViewModel != null)
                     {
                         SendReplayViewModel.ReplayViewModel.IsPlaybackMode = true;
                     }
-                    StatusMessage = "已切换到回放数据模式";
+                    // 回放模式：隐藏发送Tab，显示回放Tab
+                    SendReplayViewModel.IsSendEnabled = false;
+                    SendReplayViewModel.IsReplayEnabled = true;
+                    SendReplayViewModel.SwitchToReplay();
+                    // 恢复发送/回放面板显示
+                    if (SendReplayPanel.IsClosed)
+                        SendReplayPanel.State = PanelState.Docked;
+                    StatusMessage = "已切换到日志回放模式";
                 }
+                else if (DataSourceMode == DataSourceMode.DualMonitor)
+                {
+                    // 切换到双串口监听模式：断开当前单串口连接，停止回放，停止所有发送
+                    if (IsConnected)
+                    {
+                        await _serialService.DisconnectAsync();
+                        _serialService.DataReceived -= OnDataReceived;
+                        _serialService.DataSent -= OnDataSent;
+                    }
+                    if (SendReplayViewModel.ReplayViewModel?.IsPlaying == true)
+                    {
+                        SendReplayViewModel.ReplayViewModel.TogglePlayStopCommand.Execute(null);
+                    }
+                    if (SendReplayViewModel.ReplayViewModel != null)
+                    {
+                        SendReplayViewModel.ReplayViewModel.IsPlaybackMode = false;
+                    }
+                    // 停止所有循环发送
+                    SendReplayViewModel.StopAllSending();
+                    // 双串口模式：关闭整个发送/回放面板，只保留 Plot + Trace
+                    SendReplayViewModel.IsSendEnabled = false;
+                    SendReplayViewModel.IsReplayEnabled = false;
+                    SendReplayPanel.State = PanelState.Closed;
+                    StatusMessage = "已切换到双串口监听模式（只收不发）";
+                }
+
+                // 通知 UI 更新模式相关的属性
+                OnPropertyChanged(nameof(IsDualMonitorMode));
+                OnPropertyChanged(nameof(IsSingleSerialMode));
+                OnPropertyChanged(nameof(IsSingleSerialDataMode));
+                OnPropertyChanged(nameof(IsSerialConfigVisible));
+                OnPropertyChanged(nameof(IsSerialStatusVisible));
+                OnPropertyChanged(nameof(DirectionColumnHeader));
+                OnPropertyChanged(nameof(PortLabel));
 
                 DebugLog.WriteLine($"[MainViewModel] Mode switch to {DataSourceMode} completed");
             }
@@ -1223,11 +1759,22 @@ namespace serial_scope_wpf.ViewModels
             _traceFlushTimer?.Stop();
             _rxIndicatorTimer?.Stop();
             _txIndicatorTimer?.Stop();
+            _rxIndicatorTimer2?.Stop();
 
-            // 取消串口服务事件订阅，防止内存泄漏
+            // 取消串口1服务事件订阅，防止内存泄漏
             _serialService.ConnectionStatusChanged -= OnConnectionStatusChanged;
             _serialService.DataReceived -= OnDataReceived;
+            _serialService.DataReceived -= OnDataReceivedCH1;
             _serialService.DataSent -= OnDataSent;
+            _serialService.ErrorOccurred -= OnSerialError;
+
+            // 取消串口2服务事件订阅（如果存在）
+            if (_serialService2 != null)
+            {
+                _serialService2.ConnectionStatusChanged -= OnConnectionStatusChanged2;
+                _serialService2.DataReceived -= OnDataReceivedCH2;
+                _serialService2.ErrorOccurred -= OnSerialError;
+            }
 
             TraceViewModel?.Dispose();
             _rawLogger.Dispose();  // 关闭日志写入线程并释放资源

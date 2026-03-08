@@ -89,6 +89,14 @@ namespace serial_scope_wpf.ViewModels
     /// <summary>滚动到顶部的委托</summary>
     public Action? ScrollToTopAction { get; set; }
 
+        /// <summary>Trace 方向列标题（单串口="方向"，双串口="通道"）</summary>
+        private string _directionColumnHeader = "方向";
+        public string DirectionColumnHeader
+        {
+            get => _directionColumnHeader;
+            set => SetProperty(ref _directionColumnHeader, value);
+        }
+
         /// <summary>主ViewModel引用，用于数据源模式切换</summary>
         private MainViewModel? _mainViewModel;
         public MainViewModel? MainViewModel
@@ -359,6 +367,8 @@ namespace serial_scope_wpf.ViewModels
                 {
                     UserHasScrolled = false;
                 }
+                // 同步方向列标题：双串口监听时显示"通道"，否则显示"方向"
+                DirectionColumnHeader = _mainViewModel?.DirectionColumnHeader ?? "方向";
             }
         }
 
