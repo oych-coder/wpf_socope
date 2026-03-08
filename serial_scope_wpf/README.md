@@ -10,6 +10,8 @@
 ### ✅ 已完成
 
 - **串口通信**：连接/断开/收发数据，异步后台接收，帧同步组包（立即组包 + 空闲20ms兜底）
+- **双串口监控**：CH1+CH2 同时监听两个串口（只收不发），独立连接/断开/错误处理，自动关闭发送面板
+- **串口错误处理**：ErrorOccurred 事件驱动，致命错误自动断开+UI通知，连接异常预检测（端口不存在/被占用）
 - **协议解析**：DBC/YAML/INI 协议文件加载，帧头识别 + 校验，信号解码（位域/大小端/有符号/枚举）
 - **Trace 视图**：VirtualLogList 虚拟化列表（临时文件 + 行偏移索引），帧ID过滤，相对/绝对时间切换，高亮褪色效果（逐字节对比）
 - **波形图 Plot**：WPF DrawingContext 自绘（GPU加速），多通道/单Y轴模式，LOD 采样（Min-Max + 步进），单光标/差分光标测量，Y轴拖拽缩放平移，X轴动态刻度
@@ -17,8 +19,10 @@
 - **普通发送**：HEX/ASCII 格式输入，发送列表管理，循环发送
 - **日志保存**：实时自动保存 .slog 日志文件，支持手动保存
 - **串口原始数据日志**：SerialRawLogger 异步后台写入 .txt 到 External/replayLogs/，回放兼容格式，空文件自动删除
-- **数据回放**：单文件回放，进度控制，速度调节（0.25x~8x），空档快进，大文件高性能（1M帧/30s稳定）
+- **数据回放**：单文件回放，进度控制，速度调节（0.25x~8x），空档快进，大文件高性能（1M帧/30s稳定），日志类型自动检测（CH1/CH2 vs TX/RX）
 - **全局暂停/恢复**：TogglePauseAllCommand 统一控制串口和回放数据输入
+- **模式切换 UI 联动**：串口配置区/状态栏/发送面板/回放面板按模式（单串口/回放/双串口）自动显示隐藏
+- **状态栏**：连接指示灯（灰=未连接/绿=已连接/红=异常），单串口/双串口自适应显示，统一 ConnectionDisplayText
 - **MDI 窗口布局**：Cascade/TileH/TileV/Maximize 布局模式，子窗口拖拽/缩放/最小化/最大化
 
 ### 🔄 规划中
@@ -62,7 +66,7 @@ serial_scope_wpf/
 │   ├── Send*.cs                    #   发送项/发送列表配置
 │   └── ...                         #   其他模型
 ├── ViewModels/                     # ViewModel
-│   ├── MainViewModel.cs            #   主窗口（布局管理 + 数据源切换）
+│   ├── MainViewModel.cs            #   主窗口（布局管理 + 数据源切换 + 双串口 + 状态栏）
 │   ├── TraceViewModel.cs           #   Trace 显示（VirtualLogList 虚拟化）
 │   ├── PlotViewModel.cs            #   波形图（通道管理 + 命令桥接）
 │   ├── DbcSendViewModel.cs         #   DBC 发送（信号编码 + 列表管理）
@@ -78,14 +82,14 @@ serial_scope_wpf/
 │   ├── ReplayView.xaml             #   回放视图
 │   └── SendReplayView.xaml         #   发送回放视图
 ├── Services/                       # 业务服务
-│   ├── SerialService.cs            #   串口通信
+│   ├── SerialService.cs            #   串口通信（支持 ErrorOccurred 事件、EnableAutoResponse 控制）
 │   ├── ProtocolParser.cs           #   协议解析器
 │   ├── FrameSynchronizer.cs        #   帧同步器（组包）
 │   ├── ReplayService.cs            #   回放服务（流式读取 + 分段缓冲）
 │   ├── DbcParser.cs / DbcSender.cs #   DBC 解析/发送
 │   ├── SignalEncoder.cs            #   信号编码器
 │   ├── SerialRawLogger.cs          #   串口原始数据日志（异步写入 .txt，回放兼容格式）
-│   ├── SerialLogParser.cs          #   串口日志解析器（回放用）
+│   ├── SerialLogParser.cs          #   串口日志解析器（支持 CH1/CH2 + TX/RX 自动检测）
 │   ├── SignalMappingService.cs     #   信号映射
 │   └── ...                         #   其他服务接口与实现
 ├── Controls/                       # 自绘控件
@@ -148,12 +152,7 @@ AutoTest/                           # 自动化测试项目
 
 
 ## 后续计划
-1. 支持多串口同时监控和收发数据，应用场景是监视设备两段的数据收发，这个里面的指令肯定是不一样的，因为一个是
-收，一个是发；此时就需要禁掉所有发送功能的ui，
-或者把发送功能的页面隐藏掉，并需要在当前ui上新增切换开关，相关ui同步更新，如需要设置串口1和串口2打开关闭功能，
-trace显示的时候需要多一列通道号，日志里面的就不用tx和rx标识数据，改成通道号标识数据来源；plot里面就不用改，
-dbc发送和普通发送页面就要隐藏掉，同理回放报文的时候也存在多通道，所以需要在回放报文的时候需要自动识别当前报文是多通道还是
-普通的串口，状态栏的串口打开关闭，字节数也要同步ui更新；
+1. ✅ ~~支持多串口同时监控和收发数据~~（已完成：双串口监控模式，CH1+CH2 同时监听，方向列改为通道列，发送面板隐藏，状态栏双通道，日志格式兼容）
 
 2. 支持AT指令模式,即字符串方式，与当前十六进制协议解析进行二选一；
     AT指令基本格式：设置和响应格式：AT+XXX=YY/r/n;查询和请求格式：AT+XXX?/r/n;

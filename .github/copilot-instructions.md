@@ -33,6 +33,11 @@
   - ✅ 日志保存功能（实时保存和手动保存Trace日志）
   - ✅ 数据回放完整实现（单文件回放、进度控制、速度调节）
   - ✅ 串口原始数据日志（SerialRawLogger，异步后台写入 .txt，回放兼容格式，空文件自动删除）
+  - ✅ 双串口监控模式（DualMonitor：CH1+CH2 同时监听，只收不发，独立连接/断开/错误处理）
+  - ✅ 模式切换 UI 联动（串口配置区/状态栏/发送面板/回放面板 按模式显示隐藏）
+  - ✅ 状态栏重构（ConnectionDisplayText 统一显示，指示灯灰/绿/红三色）
+  - ✅ 串口错误处理增强（ErrorOccurred 事件，致命错误自动断开+UI通知）
+  - ✅ 回放日志类型自动检测（CH1/CH2 双通道 vs TX/RX 单通道）
 
 ### 待完成功能
 - 🔄 多文件连续回放
@@ -56,6 +61,8 @@
 
 ### 1. Serial Protocol（串口协议）
 - 实现串口通信、数据解析、帧校验。
+- 双串口监控模式（DualMonitor）：CH1+CH2 同时监听，只收不发。
+- 串口错误处理：ErrorOccurred 事件，致命错误自动断开。
 - 技能：System.IO.Ports, 异步通信, 协议解析。
 
 ### 2. Signal Plot（信号绘图）
@@ -143,6 +150,11 @@
 5l. 串口原始数据日志（已完成：SerialRawLogger 异步后台写入 .txt 到 External/replayLogs/，回放兼容格式，空文件自动删除）
 5m. 多文件连续回放（规划中）
 5n. 代码审计清理（已完成：删除死代码/死文件，修复内存泄漏，0错误0警告）
+5o. 双串口监控模式（已完成：CH1+CH2 同时监听，只收不发，独立连接/断开/错误处理）
+5p. 模式切换 UI 联动（已完成：串口配置区/状态栏/发送面板/回放面板 按模式显示隐藏）
+5q. 状态栏重构（已完成：ConnectionDisplayText 统一显示，指示灯灰/绿/红三色）
+5r. 串口错误处理增强（已完成：ErrorOccurred 事件，致命错误自动断开+UI通知）
+5s. 回放日志类型自动检测（已完成：CH1/CH2 双通道 vs TX/RX 单通道）
 ```
 
 ### 开发原则
@@ -189,7 +201,7 @@ serial_scope_wpf/
 │   └── YamlProtocolModels.cs       # YAML 协议模型
 ├── ViewModels/
 │   ├── Base/                       # ViewModel 基类
-│   ├── MainViewModel.cs            # 主窗口（布局管理 + 数据源切换）
+│   ├── MainViewModel.cs            # 主窗口（布局管理 + 数据源切换 + 双串口 + 状态栏）
 │   ├── TraceViewModel.cs           # Trace 显示（虚拟化列表）
 │   ├── PlotViewModel.cs            # 波形图（通道管理 + 命令）
 │   ├── DockPanelViewModel.cs       # 可停靠面板（MDI 子窗口状态）
@@ -215,7 +227,7 @@ serial_scope_wpf/
 │   ├── ReplayView.xaml             # 回放视图
 │   └── SendReplayView.xaml         # 发送回放视图
 ├── Services/
-│   ├── ISerialService.cs / SerialService.cs         # 串口通信服务
+│   ├── ISerialService.cs / SerialService.cs         # 串口通信服务（支持 ErrorOccurred 事件、EnableAutoResponse 控制）
 │   ├── IProtocolParser.cs / ProtocolParser.cs       # 协议解析器
 │   ├── IReplayService.cs / ReplayService.cs         # 回放服务（流式读取 + 分段缓冲）
 │   ├── IDbcSender.cs / DbcSender.cs                 # DBC 发送服务
@@ -226,7 +238,7 @@ serial_scope_wpf/
 │   ├── ColorPaletteService.cs      # 颜色分配服务
 │   ├── ExternalFileManager.cs      # 外部文件管理
 │   ├── SerialRawLogger.cs          # 串口原始数据日志（异步写入 .txt，回放兼容格式）
-│   ├── SerialLogParser.cs          # 串口日志解析器
+│   ├── SerialLogParser.cs          # 串口日志解析器（支持 CH1/CH2 + TX/RX 自动检测）
 │   └── SignalMappingService.cs     # 信号映射服务
 ├── Controls/
 │   ├── MultiChannelPlotControl.cs  # 多通道波形自绘控件（OnRender）

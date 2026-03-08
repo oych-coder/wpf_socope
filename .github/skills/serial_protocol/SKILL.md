@@ -45,6 +45,9 @@ description: 解析串口通信协议帧和信号字段。当用户涉及协议�
 - ✅ 帧同步器（FrameSynchronizer）组包
 - ✅ 信号映射服务（SignalMappingService）驱动 Plot/Trace 显示
 - ✅ 串口原始数据日志（SerialRawLogger，异步队列写入 .txt，回放兼容格式）
+- ✅ 双串口监控模式（DualMonitor：同时监听两个串口，只收不发）
+- ✅ 串口错误处理（ErrorOccurred 事件，致命错误自动断开）
+- ✅ 连接异常预检测（端口不存在/被占用，ConnectAsync 内部捕获）
 
 ## 功能实现逻辑
 - 按帧头识别协议帧，提取数据区并校验
@@ -190,6 +193,111 @@ public enum ChecksumType
 - 收到数据后立即尝试从缓存中提取完整帧，能组到多少包就立刻上报
 - 空闲超过 20ms 视为帧边界，最后尝试组包
 - 超过 20ms 仍无法组包的残余数据会被丢弃
+
+## 双串口监控模式（DualMonitor）
+
+### 功能说明
+- 同时监听两个串口（CH1 + CH2），用于监视设备两端的数据收发
+- 只收不发：禁用所有发送功能（DBC发送、普通发送），关闭发送/回放面板
+- 自动应答关闭（`EnableAutoResponse = false`），避免监听模式下干扰设备通信
+- 每个串口独立连接/断开/错误处理
+
+### 架构设计
+```
+MainViewModel
+├── _serialService  (CH1, ISerialService, DI 注入)
+├── _serialService2 (CH2, ISerialService, new SerialService())
+│
+├── OnDataReceivedCH1(sender, data)  → Direction = "CH1"
+├── OnDataReceivedCH2(sender, data)  → Direction = "CH2"
+│
+├── ToggleDualConnectionAsync()
+│   ├── 检查 CH1/CH2 串口选择（不能为空、不能相同）
+│   ├── CH1: _serialService.ConnectAsync() + 关闭自动应答
+│   ├── CH2: _serialService2.ConnectAsync() + 关闭自动应答
+│   ├── 独立报告连接结果（SetConnectionResult / SetConnectionResult2）
+│   └── 异常处理（UnauthorizedAccessException/IOException/通用异常）
+│
+├── DisconnectDualIfNeededAsync()
+│   ├── await _serialService.DisconnectAsync()
+│   ├── await _serialService2.DisconnectAsync()
+│   └── 清理事件订阅
+│
+└── OnSerialError(sender, errorMessage)
+    ├── 通过 sender == _serialService2 区分 CH1/CH2
+    └── 路由到 SetConnectionResult / SetConnectionResult2
+```
+
+### SerialService 增强
+```csharp
+// 错误事件（致命读取异常时触发）
+public event EventHandler<string>? ErrorOccurred;
+
+// 自动应答控制（双串口监听模式下关闭）
+public bool EnableAutoResponse { get; set; } = true;
+
+// ConnectAsync 异常预检测
+// - 端口不存在 → IOException → ErrorOccurred
+// - 端口被占用 → UnauthorizedAccessException → ErrorOccurred
+// - 内部 Task.Run 捕获，不抛出到调用方
+```
+
+### 数据源模式枚举
+```csharp
+public enum DataSourceMode
+{
+    Serial,       // 单串口（收发）
+    Playback,     // 日志回放
+    DualMonitor   // 双串口监听（只收不发）
+}
+```
+
+### 模式切换 UI 可见性对照表
+| 元素 | 单串口(Serial) | 日志回放(Playback) | 双串口(DualMonitor) |
+|------|---------------|-------------------|-------------------|
+| 串口配置区 | ✅ 显示 | ❌ 隐藏 | ✅ 显示（CH1+CH2） |
+| 状态栏串口状态 | ✅ "串口:" | ❌ 隐藏 | ✅ "CH1:" + "CH2:" |
+| 状态栏计数 | ✅ 接收+发送 | ❌ 隐藏 | ✅ CH1接收+CH2接收 |
+| DBC发送 Tab | ✅ | ❌+停止 | ❌+停止 |
+| 普通发送 Tab | ✅ | ❌+停止 | ❌+停止 |
+| 回放 Tab | ❌ | ✅ | ❌ |
+| 发送/回放面板 | ✅ | ✅ | ❌ 关闭 |
+| 连接指示灯 | 1个 | 隐藏 | 2个（CH1+CH2） |
+
+### 状态栏连接指示灯颜色
+| 状态 | 颜色 | 说明 |
+|------|------|------|
+| 未连接 | 灰色(Gray) | 初始状态/断开后 |
+| 已连接 | 绿色(Green) | 连接成功 |
+| 异常 | 红色(Red) | 连接失败/通信异常 |
+
+### 关键属性（MainViewModel）
+```csharp
+// 模式判断属性
+public bool IsDualMonitorMode => DataSourceMode == DataSourceMode.DualMonitor;
+public bool IsSingleSerialMode => DataSourceMode != DataSourceMode.DualMonitor;
+public bool IsSingleSerialDataMode => DataSourceMode == DataSourceMode.Serial;
+public bool IsSerialConfigVisible => DataSourceMode != DataSourceMode.Playback;
+public bool IsSerialStatusVisible => DataSourceMode != DataSourceMode.Playback;
+
+// 动态标签
+public string DirectionColumnHeader => IsDualMonitorMode ? "通道" : "方向";
+public string PortLabel => IsDualMonitorMode ? "CH1:" : "串口:";
+
+// 连接状态（统一显示文本）
+public string ConnectionDisplayText { get; set; }   // CH1 或单串口
+public string ConnectionDisplayText2 { get; set; }  // CH2
+public Brush ConnectionIndicator { get; set; }      // CH1 指示灯颜色
+public Brush ConnectionIndicator2 { get; set; }     // CH2 指示灯颜色
+```
+
+### CH1/CH2 日志格式
+双串口模式下 SerialRawLogger 记录格式：
+```
+2026-03-07 15:42:35.216 - CH1 55 AA 0A 00 F5 FF 01 02 03 04 05 06 07 08 09 0A CB 2C
+2026-03-07 15:42:35.220 - CH2 55 AA 08 00 F7 FF 01 02 03 04 05 06
+```
+- 方向标识从 `RX/TX` 变为 `CH1/CH2`（通道号标识数据来源）
 
 ## 帧定义文件格式（JSON，类 DBC）
 ```json

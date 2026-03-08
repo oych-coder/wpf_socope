@@ -12,6 +12,8 @@ description: 处理数据发送功能。当用户涉及发送数据、DBC发送�
 - ✅ 发送列表配置持久化（SendListConfigService）
 - ✅ 内存泄漏修复（事件订阅/取消订阅配对）
 - ✅ 资源清理（Dispose 模式完善）
+- ✅ 模式切换停止发送（StopAllSending，切换到回放/双串口模式时自动停止）
+- ✅ Tab 可见性控制（IsSendEnabled/IsReplayEnabled 按模式控制）
 
 ## 功能实现逻辑
 - DBC 模式：加载帧定义 → 信号编码 → 生成字节 → SerialService 发送
@@ -90,3 +92,28 @@ DBC 发送：用户输入 → 编码 → SerialService.SendAsync(bytes)
 ### UI 改进
 - 消息列表单元格无边框显示
 - DLC 长度自动填充 "00" 到新字节
+
+## 模式切换与发送控制
+
+### StopAllSending 机制
+- 切换到回放模式或双串口模式时，自动调用 `SendReplayViewModel.StopAllSending()`
+- `StopAllSending()` 级联调用 `DbcSendViewModel.StopListLoop()` + `RawSendViewModel.StopSending()`
+- 确保所有循环发送立即停止，避免模式切换后残留发送任务
+
+### Tab 可见性控制
+```csharp
+// SendReplayViewModel 属性
+public bool IsSendEnabled { get; set; }    // 控制 DBC发送/普通发送 Tab 可见性
+public bool IsReplayEnabled { get; set; }  // 控制 回放 Tab 可见性
+```
+
+| 模式 | IsSendEnabled | IsReplayEnabled | 面板状态 |
+|------|--------------|-----------------|---------|
+| 单串口(Serial) | ✅ true | ❌ false | Docked |
+| 回放(Playback) | ❌ false | ✅ true | Docked |
+| 双串口(DualMonitor) | ❌ false | ❌ false | Closed |
+
+### 模式切换动作
+- **→ 单串口**：恢复发送Tab + 切到DBC发送 + 恢复面板
+- **→ 回放**：停止发送 + 隐藏发送Tab + 显示回放Tab + 恢复面板
+- **→ 双串口**：停止发送 + 隐藏所有Tab + 关闭整个面板

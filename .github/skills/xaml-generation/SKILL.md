@@ -161,9 +161,28 @@ DockPanelViewModel:
 ```
 
 ## 状态栏规则
-- 左侧：连接指示灯(Ellipse 8x8) + 状态文字 + 接收计数 + 发送计数 + 错误计数
-- 右侧：缓冲区占比(%) + 数据速率(KB/s) + 运行时间(HH:mm:ss)
-- 已连接：绿色圆点 + "已连接"，未连接：红色圆点 + "未连接"
+- 串口状态区域受 `IsSerialStatusVisible` 控制（回放模式隐藏）
+- 单串口模式：`串口: ● 状态文本` + 接收/发送计数
+- 双串口模式：`CH1: ● 状态 | CH2: ● 状态` + CH1接收/CH2接收计数
+- 指示灯颜色：灰色(Gray)=未连接，绿色(Green)=已连接，红色(Red)=异常
+- 错误计数：受 `IsSerialStatusVisible` 控制
+- 右侧：版本信息 + StatusMessage（蓝色，右对齐）
+- 连接状态统一显示：`ConnectionDisplayText`（CH1/单串口）、`ConnectionDisplayText2`（CH2）
+- 模式标签动态：`PortLabel` 属性（"串口:" 或 "CH1:"）
+
+### 状态栏模式对照
+| 元素 | 单串口(Serial) | 回放(Playback) | 双串口(DualMonitor) |
+|------|---------------|---------------|-------------------|
+| 串口状态 | ✅ "串口: ●" | ❌ 隐藏 | ✅ "CH1: ● \| CH2: ●" |
+| 接收/发送计数 | ✅ 接收+发送 | ❌ 隐藏 | ✅ CH1接收+CH2接收 |
+| 错误计数 | ✅ | ❌ 隐藏 | ✅ |
+| 版本号 | ✅ | ✅ | ✅ |
+| StatusMessage | ✅ | ✅ | ✅ |
+
+### 串口配置区域
+- 受 `IsSerialConfigVisible` 控制（回放模式隐藏）
+- 单串口：一组 COM口+波特率 选择
+- 双串口：两组 COM口 选择（CH1+CH2）+ 共用波特率
 
 ## 通用 XAML 规范
 - 按钮样式统一 ToolIconButton（26x26，图标 14px）

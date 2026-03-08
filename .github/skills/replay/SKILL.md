@@ -15,6 +15,7 @@ description: 处理串口数据回放功能。当用户涉及日志回放、日�
 - ✅ 大文件高性能回放（1M帧/30s稳定）
 - ✅ 快速启动（GetFirstLastTimestamp 只读头尾，不全量解析）
 - ✅ 串口原始数据日志自动保存（SerialRawLogger → .txt，回放兼容格式）
+- ✅ 日志类型自动检测（CH1/CH2 双通道 vs TX/RX 单通道，SerialLogParser.DetectLogType）
 - 🔄 多文件连续回放（规划中）
 
 ## 功能实现逻辑
@@ -250,3 +251,33 @@ PlotViewModel 接收 → 显示在波形图
 | 数据内容 | 帧ID/帧名/帧长度 + 帧内容 | 仅原始 HEX 字节 |
 | 生成方式 | TraceViewModel 写入 | SerialRawLogger 后台异步写入 |
 | 回放支持 | ✅ | ✅（SerialLogParser 兼容） |
+
+## 日志类型自动检测（双串口/单串口）
+
+### 功能说明
+- 回放时 SerialLogParser 自动检测日志文件中的方向标识
+- 支持两种日志类型：
+  - **CH1/CH2 格式**（双串口监听模式生成）：`时间戳 - CH1 HEX数据` / `时间戳 - CH2 HEX数据`
+  - **TX/RX 格式**（单串口模式生成）：`时间戳 - TX HEX数据` / `时间戳 - RX HEX数据`
+- 回放时自动还原 Trace 的方向/通道列显示
+
+### 检测逻辑
+```csharp
+// SerialLogParser.DetectLogType(filePath)
+// 扫描前 N 行，检查方向标识
+// - 包含 "CH1" 或 "CH2" → DualChannel 类型
+// - 包含 "TX" 或 "RX" → SingleChannel 类型
+// - 回放时据此设置 Trace 的 Direction 字段
+```
+
+### 回放数据流（双通道日志）
+```
+SerialLogParser 读取 .txt 日志
+  ↓
+DetectLogType → DualChannel
+  ↓
+解析每行：时间戳 + CH1/CH2 + HEX数据
+  ↓
+TraceViewModel 接收 → Direction 显示 CH1/CH2
+PlotViewModel 接收 → 信号解码显示波形
+```
