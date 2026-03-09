@@ -173,22 +173,66 @@ namespace serial_scope_wpf.Services
             return frame;
         }
 
+        /// <summary>
+        /// 高性能 hex 解析：直接逐字符扫描，避免 Split 产生大量临时字符串。
+        /// 每帧约 30-50 字节的 hex 字符串，Split 会产生 30-50 个小字符串 × 40B = 1.2-2KB/帧。
+        /// 50万帧 × 1.5KB = 750MB GC 压力，是内存爆涨的主要原因。
+        /// </summary>
         private byte[]? ParseHexData(string hexData)
         {
+            if (string.IsNullOrEmpty(hexData)) return null;
+
             try
             {
-                var parts = hexData.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                var bytes = new List<byte>();
-                foreach (var part in parts)
+                // 预估字节数：每个 hex 字节占 2 字符 + 1 空格
+                int estimatedCount = (hexData.Length + 1) / 3;
+                byte[] buffer = new byte[estimatedCount];
+                int byteIndex = 0;
+                int i = 0;
+                int len = hexData.Length;
+
+                while (i < len)
                 {
-                    if (byte.TryParse(part, System.Globalization.NumberStyles.HexNumber, null, out byte b))
-                        bytes.Add(b);
-                    else
-                        return null;
+                    // 跳过空格
+                    while (i < len && hexData[i] == ' ') i++;
+                    if (i >= len) break;
+
+                    // 解析高4位
+                    int hi = HexCharToNibble(hexData[i]);
+                    if (hi < 0) return null;
+                    i++;
+
+                    // 解析低4位
+                    if (i >= len) return null;
+                    int lo = HexCharToNibble(hexData[i]);
+                    if (lo < 0) return null;
+                    i++;
+
+                    if (byteIndex >= buffer.Length)
+                    {
+                        // 极少发生的扩容
+                        Array.Resize(ref buffer, buffer.Length * 2);
+                    }
+                    buffer[byteIndex++] = (byte)((hi << 4) | lo);
                 }
-                return bytes.ToArray();
+
+                if (byteIndex == 0) return null;
+                if (byteIndex != buffer.Length)
+                {
+                    Array.Resize(ref buffer, byteIndex);
+                }
+                return buffer;
             }
             catch { return null; }
+        }
+
+        /// <summary>单个 hex 字符转 4位数值，无效返回 -1</summary>
+        private static int HexCharToNibble(char c)
+        {
+            if (c >= '0' && c <= '9') return c - '0';
+            if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+            if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+            return -1;
         }
 
         private bool TryParseProtocolYamlFormat(SerialFrame frame)

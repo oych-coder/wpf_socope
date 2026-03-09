@@ -29,6 +29,18 @@ namespace serial_scope_wpf.Services
         private long _lastStallLogTicks;
         private int _gapFastForwardThresholdMs = 2000; // 空档快进阈值（毫秒）
 
+        /// <summary>
+        /// 下游背压回调：返回当前待消费帧数。
+        /// 当待消费帧数超过阈值时，PlaybackLoop 会主动等待，防止内存无限增长。
+        /// </summary>
+        public Func<long>? GetPendingCount { get; set; }
+
+        /// <summary>背压阈值：待消费帧数超过此值时暂停发射</summary>
+        public int BackpressureThreshold { get; set; } = 10000;
+
+        /// <summary>背压恢复阈值：待消费帧数降到此值以下时恢复发射</summary>
+        public int BackpressureResumeThreshold { get; set; } = 2000;
+
         public event Action<SerialFrame>? FrameReady;
         public event Action? PlaybackStopped;
         public event Action<string>? DiagnosticLog;
@@ -176,12 +188,15 @@ namespace serial_scope_wpf.Services
             return _frameCount;
         }
 
-        private void FillBuffer(int targetCount)
+        private void FillBuffer(int targetCount, CancellationToken token = default)
         {
             if (_reachedEnd || _lineEnumerator == null) return;
 
             while (_frameBuffer.Count < targetCount)
             {
+                // 高速回放时 FillBuffer 可能批量读取大量行，必须检查取消令牌
+                if (token.IsCancellationRequested) return;
+
                 if (!_lineEnumerator.MoveNext())
                 {
                     _reachedEnd = true;
@@ -196,9 +211,9 @@ namespace serial_scope_wpf.Services
             }
         }
 
-        private bool TryPeekFrame(out SerialFrame? frame)
+        private bool TryPeekFrame(out SerialFrame? frame, CancellationToken token = default)
         {
-            FillBuffer(StreamBufferFrames);
+            FillBuffer(StreamBufferFrames, token);
             if (_frameBuffer.Count == 0)
             {
                 frame = null;
@@ -209,9 +224,9 @@ namespace serial_scope_wpf.Services
             return true;
         }
 
-        private SerialFrame? DequeueFrame()
+        private SerialFrame? DequeueFrame(CancellationToken token = default)
         {
-            FillBuffer(StreamBufferFrames);
+            FillBuffer(StreamBufferFrames, token);
             if (_frameBuffer.Count == 0)
             {
                 return null;
@@ -227,11 +242,17 @@ namespace serial_scope_wpf.Services
             {
                 while (!token.IsCancellationRequested)
                 {
+                    // 背压检查：如果下游积压过多，等待消费追上
+                    WaitForBackpressure(token);
+                    if (token.IsCancellationRequested) break;
+
                     _pauseEvent.Wait(token);
-                    if (!TryPeekFrame(out var nextFrame) || nextFrame == null)
+                    if (!TryPeekFrame(out var nextFrame, token) || nextFrame == null)
                     {
                         break;
                     }
+                    if (token.IsCancellationRequested) break;
+
                     var targetOffset = nextFrame.Timestamp - _baseTimestamp;
                     var elapsed = TimeSpan.FromMilliseconds(_playbackClock.ElapsedMilliseconds);
                     var played = _playbackOffset + TimeSpan.FromMilliseconds(elapsed.TotalMilliseconds * _speed);
@@ -256,9 +277,9 @@ namespace serial_scope_wpf.Services
 
                             // 统计本次窗口内实际发送的帧数，用于判断是否进入空档
                             int emittedCount = 0;
-                            while (true)
+                            while (!token.IsCancellationRequested)
                             {
-                                if (!TryPeekFrame(out var peekFrame) || peekFrame == null)
+                                if (!TryPeekFrame(out var peekFrame, token) || peekFrame == null)
                                 {
                                     break;
                                 }
@@ -267,7 +288,7 @@ namespace serial_scope_wpf.Services
                                 {
                                     break;
                                 }
-                                var frame = DequeueFrame();
+                                var frame = DequeueFrame(token);
                                 if (frame == null)
                                 {
                                     break;
@@ -282,9 +303,12 @@ namespace serial_scope_wpf.Services
                                 _lastEmitTicks = DateTime.UtcNow.Ticks;
                             }
 
+                            // 取消后直接退出，不再执行空档快进逻辑
+                            if (token.IsCancellationRequested) break;
+
                             // 如果当前窗口内没有任何帧，说明进入长时间空档
                             // 此时直接快进到下一帧时间，避免进度条长时间停滞
-                            if (emittedCount == 0 && TryPeekFrame(out var nextFrameOffsetFrame) && nextFrameOffsetFrame != null)
+                            if (emittedCount == 0 && TryPeekFrame(out var nextFrameOffsetFrame, token) && nextFrameOffsetFrame != null)
                             {
                                 var nextFrameOffset = nextFrameOffsetFrame.Timestamp - _baseTimestamp;
                                 if (nextFrameOffset > _nextStepOffset)
@@ -309,7 +333,7 @@ namespace serial_scope_wpf.Services
 
                     if (played >= targetOffset)
                     {
-                        var frame = DequeueFrame();
+                        var frame = DequeueFrame(token);
                         if (frame == null)
                         {
                             break;
@@ -358,6 +382,31 @@ namespace serial_scope_wpf.Services
                 }
                 _cts = null;
                 PlaybackStopped?.Invoke();
+            }
+        }
+
+        /// <summary>
+        /// 背压等待：当下游待消费帧数超过阈值时，暂停发射直到降到恢复阈值以下。
+        /// 防止高速回放时 _pendingFrames 无限增长导致内存爆掉。
+        /// </summary>
+        private void WaitForBackpressure(CancellationToken token)
+        {
+            var getPending = GetPendingCount;
+            if (getPending == null) return;
+
+            long pending = getPending();
+            if (pending < BackpressureThreshold) return;
+
+            LogDiagnostic($"Backpressure: pending={pending}, waiting for resume threshold={BackpressureResumeThreshold}.");
+            while (!token.IsCancellationRequested)
+            {
+                Thread.Sleep(10);
+                pending = getPending();
+                if (pending <= BackpressureResumeThreshold)
+                {
+                    LogDiagnostic($"Backpressure: resumed, pending={pending}.");
+                    break;
+                }
             }
         }
 

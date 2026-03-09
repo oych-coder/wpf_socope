@@ -129,7 +129,13 @@ namespace serial_scope_wpf.ViewModels
         // --- 虚拟化与文件缓存机制 ---
         private string? _tempFilePath;
         private FileStream? _tempWriteFs;
-        private readonly List<long> _lineOffsets = new() { 0 }; // 缓存每行的起始字节位置
+        private StreamWriter? _cachedWriter; // 缓存 StreamWriter，避免每批重复分配 65KB 内部缓冲区
+        private byte[]? _scanBuffer; // 缓存行偏移扫描缓冲区，避免每批重复分配
+        private const int ScanBufferSize = 65536;
+        // 预分配容量，避免 List<long> 反复扩容导致 LOH 碎片
+        // 500K × 8B = 4MB 的 long[] 超过 85KB LOH 阈值，扩容时旧数组无法紧凑回收
+        private const int LineOffsetsInitialCapacity = 600_000;
+        private readonly List<long> _lineOffsets = new(LineOffsetsInitialCapacity) { 0 }; // 缓存每行的起始字节位置
         private readonly object _fileLock = new();
         
         private int _totalLines = 0;
@@ -141,6 +147,7 @@ namespace serial_scope_wpf.ViewModels
         {
             _tempFilePath = Path.GetTempFileName();
             _tempWriteFs = new FileStream(_tempFilePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
+            _cachedWriter = new StreamWriter(_tempWriteFs, Encoding.UTF8, bufferSize: 65536, leaveOpen: true);
             _lineOffsets.Clear();
             _lineOffsets.Add(0);
             _totalLines = 0;
@@ -156,6 +163,12 @@ namespace serial_scope_wpf.ViewModels
         {
             lock (_fileLock)
             {
+                if (_cachedWriter != null)
+                {
+                    try { _cachedWriter.Flush(); } catch { }
+                    _cachedWriter.Dispose();
+                    _cachedWriter = null;
+                }
                 if (_tempWriteFs != null)
                 {
                     _tempWriteFs.Dispose();
@@ -221,6 +234,146 @@ namespace serial_scope_wpf.ViewModels
         public bool CanToggleTimeDisplay => true;
         // TimeDisplayFormat property already exists and ToggleTimeDisplayFormat() implemented above
 
+        // ── 共享 hex 字符查找表，避免每帧重复创建 ──
+        private static readonly char[] HexCharsUpper = "0123456789ABCDEF".ToCharArray();
+
+        /// <summary>
+        /// 高性能批量写入：直接从 SerialFrame 写入临时文件，跳过 TraceEntry / TraceEntryViewModel 分配。
+        /// 500K 帧时可减少约 200-300MB 的 GC 压力（每帧避免 1 个 TraceEntry + 1 个 TraceEntryViewModel + 6-8 个 string）。
+        /// </summary>
+        /// <param name="frames">原始帧列表</param>
+        /// <param name="startTime">回放起始时间（用于计算相对时间秒数）</param>
+        /// <param name="stopRequested">停止请求检查函数，返回 true 时中断写入</param>
+        /// <returns>实际写入的帧数</returns>
+        public int AddFramesDirect(IReadOnlyList<serial_scope_wpf.Services.SerialFrame> frames,
+                                   DateTime startTime,
+                                   Func<bool>? stopRequested = null)
+        {
+            if (IsPaused || frames == null || frames.Count == 0) return 0;
+
+            int localAdded = 0;
+
+            lock (_fileLock)
+            {
+                if (_tempWriteFs == null || _cachedWriter == null) return 0;
+
+                _tempWriteFs.Seek(0, SeekOrigin.End);
+                long posBeforeWrite = _tempWriteFs.Position;
+
+                // 使用缓存的 StreamWriter，避免每批重复分配 65KB 内部缓冲区
+                var writer = _cachedWriter;
+
+                foreach (var frame in frames)
+                {
+                    if (stopRequested?.Invoke() == true) break;
+
+                    // 计算序号和时间差
+                    int index = _sequenceIndex++;
+                    double relativeSeconds = (frame.Timestamp - startTime).TotalSeconds;
+                    double deltaSeconds = 0.0;
+                    if (_lastTimeSeconds.HasValue)
+                    {
+                        deltaSeconds = Math.Abs(relativeSeconds - _lastTimeSeconds.Value);
+                    }
+                    _lastTimeSeconds = relativeSeconds;
+
+                    // 列 0: Index
+                    writer.Write(index);
+                    writer.Write('\t');
+
+                    // 列 1: TimeDelta
+                    writer.Write(deltaSeconds.ToString("F3"));
+                    writer.Write('\t');
+
+                    // 列 2: TimeStamp（显示用，按当前格式）
+                    if (TimeDisplayFormat == TimeFormat.Absolute)
+                    {
+                        DateTime absTime = startTime.AddSeconds(relativeSeconds);
+                        writer.Write(absTime.ToString("yyyy-MM-dd HH:mm:ss.fff"));
+                    }
+                    else
+                    {
+                        writer.Write(relativeSeconds.ToString("F3"));
+                    }
+                    writer.Write('\t');
+
+                    // 列 3: FrameId
+                    writer.Write("0x");
+                    writer.Write(HexCharsUpper[frame.Cmd >> 4]);
+                    writer.Write(HexCharsUpper[frame.Cmd & 0xF]);
+                    writer.Write('\t');
+
+                    // 列 4: Direction
+                    writer.Write(frame.Direction);
+                    writer.Write('\t');
+
+                    // 列 5: Length
+                    writer.Write(frame.Length);
+                    writer.Write('\t');
+
+                    // 列 6: Data (hex string) — 逐字节写入，零 string 分配
+                    var data = frame.Data ?? Array.Empty<byte>();
+                    if (data.Length > 0)
+                    {
+                        for (int i = 0; i < data.Length; i++)
+                        {
+                            if (i > 0) writer.Write(' ');
+                            writer.Write(HexCharsUpper[data[i] >> 4]);
+                            writer.Write(HexCharsUpper[data[i] & 0xF]);
+                        }
+                    }
+                    writer.Write('\t');
+
+                    // 列 7: RawTimeStamp（相对秒数，固定格式，用于时间格式切换）
+                    writer.Write(relativeSeconds.ToString("F3"));
+                    writer.Write('\n');
+                }
+                writer.Flush();
+
+                // 扫描写入的字节区间，计算行偏移（使用缓存的扫描缓冲区）
+                long posAfterWrite = _tempWriteFs.Position;
+                long bytesWritten = posAfterWrite - posBeforeWrite;
+                if (bytesWritten > 0)
+                {
+                    _tempWriteFs.Seek(posBeforeWrite, SeekOrigin.Begin);
+                    _scanBuffer ??= new byte[ScanBufferSize];
+                    long scanned = 0;
+                    while (scanned < bytesWritten)
+                    {
+                        int toRead = (int)Math.Min(ScanBufferSize, bytesWritten - scanned);
+                        int read = _tempWriteFs.Read(_scanBuffer, 0, toRead);
+                        if (read <= 0) break;
+                        for (int i = 0; i < read; i++)
+                        {
+                            if (_scanBuffer[i] == (byte)'\n')
+                            {
+                                _lineOffsets.Add(posBeforeWrite + scanned + i + 1);
+                                _totalLines++;
+                                localAdded++;
+                            }
+                        }
+                        scanned += read;
+                    }
+                }
+            }
+
+            // 触发 Virtual List 增加通知
+            if (localAdded > 0 && _virtualList != null)
+            {
+                _virtualList.NotifyItemsAdded(_lastNotifiedCount, localAdded);
+                _lastNotifiedCount = _totalLines;
+
+                // 自动滚动控制
+                if (UserHasScrolled == false && (DateTime.Now - _lastScrollTime).TotalMilliseconds > 66)
+                {
+                    _lastScrollTime = DateTime.Now;
+                    ScrollToEndAction?.Invoke();
+                }
+            }
+
+            return localAdded;
+        }
+
         /// <summary>批量添加Trace条目，写入临时文件并通知 VirtualLogList</summary>
         public void AddTraceEntries(IReadOnlyList<TraceEntryViewModel> entries)
         {
@@ -235,40 +388,53 @@ namespace serial_scope_wpf.ViewModels
                 entry.UpdateTimeDisplay(TimeDisplayFormat, _baseTime);
             }
 
-            // 批量写入：一次 lock + 一次 StringBuilder + 一次 Write + 一次 Flush
+            // 批量写入：使用缓存的 StreamWriter，避免每批重复分配 65KB 缓冲区
             lock (_fileLock)
             {
-                if (_tempWriteFs != null)
+                if (_tempWriteFs != null && _cachedWriter != null)
                 {
                     _tempWriteFs.Seek(0, SeekOrigin.End);
-                    var sb = new System.Text.StringBuilder(entries.Count * 80);
+                    long posBeforeWrite = _tempWriteFs.Position;
+
+                    var writer = _cachedWriter;
                     foreach (var entry in entries)
                     {
-                        sb.Append(entry.Index).Append('\t')
-                          .Append(entry.TimeDelta).Append('\t')
-                          .Append(entry.TimeStamp).Append('\t')
-                          .Append(entry.FrameId).Append('\t')
-                          .Append(entry.Direction).Append('\t')
-                          .Append(entry.Length).Append('\t')
-                          .Append(entry.Data).Append('\t')
-                          .Append(entry.RawTimeStamp).Append('\n'); // 第8列：原始相对时间秒数，用于时间格式切换
+                        writer.Write(entry.Index); writer.Write('\t');
+                        writer.Write(entry.TimeDelta); writer.Write('\t');
+                        writer.Write(entry.TimeStamp); writer.Write('\t');
+                        writer.Write(entry.FrameId); writer.Write('\t');
+                        writer.Write(entry.Direction); writer.Write('\t');
+                        writer.Write(entry.Length); writer.Write('\t');
+                        writer.Write(entry.Data); writer.Write('\t');
+                        writer.Write(entry.RawTimeStamp); writer.Write('\n');
                     }
-                    var bytes = Encoding.UTF8.GetBytes(sb.ToString());
-                    _tempWriteFs.Write(bytes, 0, bytes.Length);
+                    writer.Flush();
 
-                    // 一次性计算所有行偏移（从写入前的文件位置开始扫描换行符）
-                    long baseOffset = _tempWriteFs.Position - bytes.Length;
-                    for (int i = 0; i < bytes.Length; i++)
+                    // 扫描写入的字节区间，计算行偏移（使用缓存的扫描缓冲区）
+                    long posAfterWrite = _tempWriteFs.Position;
+                    long bytesWritten = posAfterWrite - posBeforeWrite;
+                    if (bytesWritten > 0)
                     {
-                        if (bytes[i] == (byte)'\n')
+                        _tempWriteFs.Seek(posBeforeWrite, SeekOrigin.Begin);
+                        _scanBuffer ??= new byte[ScanBufferSize];
+                        long scanned = 0;
+                        while (scanned < bytesWritten)
                         {
-                            _lineOffsets.Add(baseOffset + i + 1);
-                            _totalLines++;
-                            localAdded++;
+                            int toRead = (int)Math.Min(ScanBufferSize, bytesWritten - scanned);
+                            int read = _tempWriteFs.Read(_scanBuffer, 0, toRead);
+                            if (read <= 0) break;
+                            for (int i = 0; i < read; i++)
+                            {
+                                if (_scanBuffer[i] == (byte)'\n')
+                                {
+                                    _lineOffsets.Add(posBeforeWrite + scanned + i + 1);
+                                    _totalLines++;
+                                    localAdded++;
+                                }
+                            }
+                            scanned += read;
                         }
                     }
-
-                    _tempWriteFs.Flush();
                 }
             }
 
@@ -333,6 +499,11 @@ namespace serial_scope_wpf.ViewModels
         private void ClearTrace()
         {
             CleanupTempFile();
+
+            // 不调用 TrimExcess：保留 _lineOffsets 预分配容量（600K × 8B = 4.8MB），
+            // 避免每次回放重新扩容产生 LOH 碎片
+            // InitTempFile 内部会 Clear + Add(0)
+
             InitTempFile();
 
             _activeFrameIdSet.Clear();

@@ -40,6 +40,8 @@ namespace serial_scope_wpf.ViewModels
         private TimeSpan _fixedUiFrameInterval = TimeSpan.FromMilliseconds(16);
         // 回放不丢帧模式：提高批处理上限，关闭采样与丢弃
         private int _maxUiFramesPerBatch = 2000;
+        // 缓存批处理列表，避免每次 DrainPendingFrames 都 new List（20K × 8B = 160KB → LOH 碎片）
+        private List<serial_scope_wpf.Services.SerialFrame>? _reusableBatchList;
         private const int UiStrideThreshold1 = int.MaxValue;
         private const int UiStrideThreshold2 = int.MaxValue;
         private const int UiStrideThreshold3 = int.MaxValue;
@@ -267,6 +269,12 @@ namespace serial_scope_wpf.ViewModels
             _replayService.FrameReady += OnFrameReady;
             _replayService.PlaybackStopped += OnPlaybackStopped;
 
+            // 注册背压回调：让 ReplayService 感知下游队列深度，防止内存无限增长
+            if (_replayService is serial_scope_wpf.Services.ReplayService concreteService)
+            {
+                concreteService.GetPendingCount = () => Interlocked.Read(ref _uiPendingCount);
+            }
+
             // 回放不丢帧模式：关闭固定帧率限制，允许更高刷新吞吐
             FixedUiFpsEnabled = false;
             FixedUiFps = 60;
@@ -482,18 +490,28 @@ namespace serial_scope_wpf.ViewModels
 
         private void StopPlayback()
         {
+            // 第一步：立即设置停止标志，阻止所有后续帧处理
             _forceStopRequested = true;
             _isStopping = true;
+
+            // 第二步：立即停止 UI 定时器，释放 UI 线程调度压力
+            _uiDrainTimer.Stop();
+
+            // 第三步：停止后端回放引擎（取消 PlaybackLoop 后台线程）
+            _replayService?.Stop();
+
+            // 第四步：清空待处理帧队列，释放内存
             ClearPendingFrames();
             _drainScheduled = 0;
-            _replayService?.Stop();
+
+            // 第五步：重置所有状态
             IsPlaying = false; IsPaused = false; Progress = 0;
             CurrentTime = "00:00:00";
-            _traceEntryCount = 0; // 重置序号计数器
-            _startTime = null; // 重置开始时间
-            _hasSetBaseTime = false; // 重置基准时间标志
-            _cachedSignalLookup = null; // 清除信号字典缓存
-            TotalFrames = 0; // 重置总帧数
+            _traceEntryCount = 0;
+            _startTime = null;
+            _hasSetBaseTime = false;
+            _cachedSignalLookup = null;
+            TotalFrames = 0;
             _uiFrameCounter = 0;
             _lastUiFrameStride = 1;
             _forceStopRequested = false;
@@ -507,6 +525,13 @@ namespace serial_scope_wpf.ViewModels
             _traceViewModel.DirectionColumnHeader =
                 _traceViewModel.MainViewModel?.DirectionColumnHeader ?? "方向";
             _isStopping = false;
+
+            // 第六步：延迟触发 GC 回收高速回放期间产生的大量临时对象
+            // 使用 BeginInvoke 在 UI 空闲时执行，避免阻塞停止操作
+            App.Current.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() =>
+            {
+                GC.Collect(2, GCCollectionMode.Optimized, blocking: false);
+            }));
         }
 
         private void ApplySpeedOption(ReplaySpeedOption? option)
@@ -709,9 +734,25 @@ namespace serial_scope_wpf.ViewModels
 
             try
             {
-                var batchFrames = new List<serial_scope_wpf.Services.SerialFrame>(_maxUiFramesPerBatch);
+                // 复用批处理列表，避免每次 DrainPendingFrames 分配 LOH 大数组
+                if (_reusableBatchList == null || _reusableBatchList.Capacity < _maxUiFramesPerBatch)
+                {
+                    _reusableBatchList = new List<serial_scope_wpf.Services.SerialFrame>(_maxUiFramesPerBatch);
+                }
+                else
+                {
+                    _reusableBatchList.Clear();
+                }
+                var batchFrames = _reusableBatchList;
                 while (processed < _maxUiFramesPerBatch && _pendingFrames.TryDequeue(out var frame))
                 {
+                    // 高速回放停止时立即中断消费，释放 UI 线程
+                    if (_forceStopRequested || _isStopping)
+                    {
+                        ClearPendingFrames();
+                        break;
+                    }
+
                     _uiFrameCounter++;
                     bool shouldProcess = stride <= 1 || (_uiFrameCounter % stride == 0);
                     if (shouldProcess)
@@ -754,7 +795,7 @@ namespace serial_scope_wpf.ViewModels
                 }
             }
 
-            if (!_pendingFrames.IsEmpty)
+            if (!_pendingFrames.IsEmpty && !_isStopping && !_forceStopRequested && IsPlaying)
             {
                 ScheduleUiDrain();
             }
@@ -872,6 +913,9 @@ namespace serial_scope_wpf.ViewModels
         {
             try
             {
+                // 停止请求时立即返回，不再处理剩余帧
+                if (_forceStopRequested || _isStopping) return;
+
                 var traceViewModel = _traceViewModel;
                 if (traceViewModel == null || frames == null || frames.Count == 0)
                 {
@@ -890,36 +934,16 @@ namespace serial_scope_wpf.ViewModels
                     _startTime = frames[0].Timestamp;
                 }
 
-                var traceBatch = new List<TraceEntryViewModel>(frames.Count);
-                foreach (var frame in frames)
-                {
-                    _traceEntryCount++;
-                    var dataBytes = frame.Data ?? Array.Empty<byte>();
-                    // 使用高性能 hex 转换（避免 BitConverter.ToString + Replace 的双次分配）
-                    var dataString = FormatHexData(dataBytes);
-                    var traceModel = new Models.TraceEntry
-                    {
-                        TimeStamp = "0.000",
-                        FrameId = $"0x{frame.Cmd:X2}",
-                        Direction = frame.Direction,
-                        Length = frame.Length.ToString(),
-                        Data = dataString,
-                        RawData = dataBytes
-                    };
+                // 零分配路径：直接从 SerialFrame 写入临时文件，跳过 TraceEntry + TraceEntryViewModel 分配
+                // 500K 帧可减少约 200-300MB GC 压力
+                int written = traceViewModel.AddFramesDirect(
+                    frames,
+                    _startTime!.Value,
+                    () => _forceStopRequested || _isStopping);
+                _traceEntryCount += written;
 
-                    var vm = traceViewModel.CreateTraceEntryViewModel(traceModel);
-
-                    if (_startTime.HasValue)
-                    {
-                        double relativeSeconds = (frame.Timestamp - _startTime.Value).TotalSeconds;
-                        vm.UpdateRelativeTime(relativeSeconds);
-                        vm.UpdateTimeDisplay(traceViewModel.TimeDisplayFormat, _startTime.Value);
-                    }
-
-                    traceBatch.Add(vm);
-                }
-
-                traceViewModel.AddTraceEntries(traceBatch);
+                // 停止时跳过进度和 Plot 更新
+                if (_forceStopRequested || _isStopping) return;
 
                 var lastFrame = frames[^1];
 
