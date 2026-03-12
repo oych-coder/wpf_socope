@@ -122,6 +122,11 @@ namespace serial_scope_wpf.ViewModels
                 return;
 
             var val = _signalValueProvider.GetSignalValue(_selectedSignalSource);
+            // 调试日志：记录handle信号的同步过程
+            if (_selectedSignalSource.Contains("blm_handle"))
+            {
+                Helpers.DebugLog.WriteLine($"[ApplySignalSource] signal={Name}, source={_selectedSignalSource}, providerVal={val ?? "NULL"}, currentActual={_model.ActualValue}, changed={val != null && _model.ActualValue != val}");
+            }
             if (val != null && _model.ActualValue != val)
             {
                 _model.ActualValue = val;

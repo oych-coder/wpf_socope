@@ -1162,25 +1162,73 @@ namespace serial_scope_wpf.Controls
                     using (var ctx = geometry.Open())
                     {
                         bool started = false;
-                        int step = Math.Max(1, pointCount / MaxDrawPointsPerChannel); // 简单降采样
+                        int step = Math.Max(1, pointCount / MaxDrawPointsPerChannel);
 
-                        for (int i = startIdx; i <= endIdx; i += step)
+                        if (step <= 1)
                         {
-                            double t = timeData[i];
-                            double v = valueData[i];
-
-                            double x = MapX(t, trackRect.Left, trackRect.Right);
-                            double y = MapY(v, yMin, yMax, drawTop, drawBottom);
-
-                            if (!started)
+                            // 无需降采样，逐点绘制
+                            for (int i = startIdx; i <= endIdx; i++)
                             {
-                                ctx.BeginFigure(new Point(x, y), false, false);
-                                started = true;
+                                double t = timeData[i];
+                                double v = valueData[i];
+
+                                double x = MapX(t, trackRect.Left, trackRect.Right);
+                                double y = MapY(v, yMin, yMax, drawTop, drawBottom);
+
+                                if (!started)
+                                {
+                                    ctx.BeginFigure(new Point(x, y), false, false);
+                                    started = true;
+                                }
+                                else
+                                {
+                                    ctx.LineTo(new Point(x, y), true, false);
+                                }
                             }
-                            else
+                        }
+                        else
+                        {
+                            // 降采样时保留每个窗口的 min/max，防止峰值丢失
+                            for (int windowStart = startIdx; windowStart <= endIdx; windowStart += step)
                             {
-                                // 统一按模拟量连续折线绘制
-                                ctx.LineTo(new Point(x, y), true, false);
+                                int windowEnd = Math.Min(windowStart + step - 1, endIdx);
+
+                                // 查找窗口内的 min 和 max 值及其索引
+                                int minIdx = windowStart;
+                                int maxIdx = windowStart;
+                                float minVal = valueData[windowStart];
+                                float maxVal = valueData[windowStart];
+
+                                for (int j = windowStart + 1; j <= windowEnd; j++)
+                                {
+                                    float v = valueData[j];
+                                    if (v < minVal) { minVal = v; minIdx = j; }
+                                    if (v > maxVal) { maxVal = v; maxIdx = j; }
+                                }
+
+                                // 按时间顺序输出 min/max 两个点（保留峰谷形状）
+                                int firstIdx = Math.Min(minIdx, maxIdx);
+                                int secondIdx = Math.Max(minIdx, maxIdx);
+
+                                // 如果 min 和 max 相同，只画一个点
+                                if (minIdx == maxIdx)
+                                {
+                                    double x = MapX(timeData[firstIdx], trackRect.Left, trackRect.Right);
+                                    double y = MapY(valueData[firstIdx], yMin, yMax, drawTop, drawBottom);
+                                    if (!started) { ctx.BeginFigure(new Point(x, y), false, false); started = true; }
+                                    else { ctx.LineTo(new Point(x, y), true, false); }
+                                }
+                                else
+                                {
+                                    double x1 = MapX(timeData[firstIdx], trackRect.Left, trackRect.Right);
+                                    double y1 = MapY(valueData[firstIdx], yMin, yMax, drawTop, drawBottom);
+                                    double x2 = MapX(timeData[secondIdx], trackRect.Left, trackRect.Right);
+                                    double y2 = MapY(valueData[secondIdx], yMin, yMax, drawTop, drawBottom);
+
+                                    if (!started) { ctx.BeginFigure(new Point(x1, y1), false, false); started = true; }
+                                    else { ctx.LineTo(new Point(x1, y1), true, false); }
+                                    ctx.LineTo(new Point(x2, y2), true, false);
+                                }
                             }
                         }
                     }
@@ -1189,14 +1237,18 @@ namespace serial_scope_wpf.Controls
                 }
 
                 // ── 数据点圆圈（#11 点线切换） ──
-                if (ShowDataPoints)
+                // 使用原始数据判断可视范围内实际采样点数量
+                // 只在原始点数不超过阈值时绘制，确保每个圆圈都是真实采样点
+                int rawVisibleCount = rawEndIdx - rawStartIdx + 1;
+                if (ShowDataPoints && rawVisibleCount <= MaxDrawPointsPerChannel)
                 {
                     const double pointRadius = 2.5;
-                    int step = Math.Max(1, pointCount / MaxDrawPointsPerChannel);
-                    for (int i = startIdx; i <= endIdx; i += step)
+                    var rawTimeData = channel.TimeData;
+                    var rawValueData = channel.ValueData;
+                    for (int i = rawStartIdx; i <= rawEndIdx; i++)
                     {
-                        double t = timeData[i];
-                        double v = valueData[i];
+                        double t = rawTimeData[i];
+                        double v = rawValueData[i];
                         double px = MapX(t, trackRect.Left, trackRect.Right);
                         double py = MapY(v, yMin, yMax, drawTop, drawBottom);
 

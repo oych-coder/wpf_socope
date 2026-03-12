@@ -17,7 +17,10 @@ namespace serial_scope_wpf.ViewModels
         private int _cyclicPeriodMs = 100;
         private bool _isCyclicSending;
 
-        // 循环发送相关
+        // 每帧独立的周期发送取消令牌（按帧实例索引，支持同ID不同帧并行）
+        private readonly Dictionary<DbcSendFrameViewModel, CancellationTokenSource> _cyclicTasks = new();
+
+        // 列表循环发送相关
         private CancellationTokenSource? _listLoopCts;
         private int _loopCount = 1;
         private bool _isListLoopSending;
@@ -397,9 +400,9 @@ namespace serial_scope_wpf.ViewModels
         }
 
         /// <summary>
-        /// 开始周期发送
+        /// 开始周期发送：每个选中帧按各自 PeriodMs 独立并行循环发送
         /// </summary>
-        private async void StartCyclic()
+        private void StartCyclic()
         {
             if (IsCyclicSending)
                 return;
@@ -407,79 +410,100 @@ namespace serial_scope_wpf.ViewModels
             // 检查是否有选中的帧
             var selectedFrames = SendFrames.Where(f => f.IsSelected).ToList();
             if (!selectedFrames.Any())
-            {
-                // 没有选中任何帧
                 return;
-            }
 
             IsCyclicSending = true;
 
+            // 发送前先保存当前选中帧的信号状态到缓存
+            SaveSignalItemsToCache(_selectedSendFrame);
+
             foreach (var frame in selectedFrames)
             {
-                try
-                {
-                    // 转换为FrameDefinition
-                    var frameDef = ConvertToFrameDefinition(frame);
+                // 解析帧自身的发送间隔，默认使用全局 CyclicPeriodMs
+                int periodMs = int.TryParse(frame.PeriodMs, out int p) && p > 0 ? p : CyclicPeriodMs;
 
-                    // 收集信号值（用户通过下拉选择或手动输入的值）
-                    var signalValues = CollectSignalValues();
+                var cts = new CancellationTokenSource();
+                _cyclicTasks[frame] = cts;
 
-                    // 使用DBC发送器启动周期发送
-                    var success = await _dbcSender.StartPeriodicSendAsync(frameDef, signalValues, CyclicPeriodMs);
-
-                    if (success)
-                    {
-                        frame.Status = "周期发送中";
-                    }
-                    else
-                    {
-                        frame.Status = "启动周期发送失败";
-                    }
-                }
-                catch (Exception ex)
-                {
-                    frame.Status = $"启动周期发送失败: {ex.Message}";
-                }
+                // 为每个帧启动独立的周期发送任务
+                _ = RunFrameCyclicAsync(frame, periodMs, cts.Token);
             }
         }
 
         /// <summary>
-        /// 停止周期发送
+        /// 单帧独立周期发送循环：每次发送前实时获取最新信号值
         /// </summary>
-        private async void StopCyclic()
+        private async Task RunFrameCyclicAsync(DbcSendFrameViewModel frame, int periodMs, CancellationToken token)
+        {
+            frame.Status = "周期发送中";
+            DebugLog.WriteLine($"[CyclicSend] Started: {frame.MessageName}, period={periodMs}ms");
+
+            try
+            {
+                while (!token.IsCancellationRequested)
+                {
+                    try
+                    {
+                        // 每次发送前实时获取信号值（支持下拉模式动态更新）
+                        var frameDef = ConvertToFrameDefinition(frame);
+                        var signalValues = CollectSignalValuesForFrame(frame);
+
+                        // 回写缓存
+                        UpdateCacheWithLatestValues(frame, signalValues);
+
+                        // 发送
+                        var success = await _dbcSender.SendFrameAsync(frameDef, signalValues);
+
+                        if (success)
+                        {
+                            // UI 线程更新计数
+                            var cnt = int.TryParse(frame.SentCount, out int c) ? c + 1 : 1;
+                            frame.SentCount = cnt.ToString();
+                        }
+
+                        await Task.Delay(periodMs, token).ConfigureAwait(false);
+                    }
+                    catch (TaskCanceledException)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        DebugLog.WriteLine($"[CyclicSend] Error on {frame.MessageName}: {ex.Message}");
+                        // 发送失败，稍等后继续
+                        try { await Task.Delay(500, token).ConfigureAwait(false); }
+                        catch (TaskCanceledException) { break; }
+                    }
+                }
+            }
+            finally
+            {
+                frame.Status = "已停止";
+                DebugLog.WriteLine($"[CyclicSend] Stopped: {frame.MessageName}");
+            }
+        }
+
+        /// <summary>
+        /// 停止周期发送：停止所有帧的独立循环任务
+        /// </summary>
+        private void StopCyclic()
         {
             if (!IsCyclicSending)
                 return;
 
             IsCyclicSending = false;
 
-            // 停止所有选中帧的周期发送
-            var selectedFrames = SendFrames.Where(f => f.IsSelected).ToList();
-            foreach (var frame in selectedFrames)
+            // 取消所有帧的周期发送任务
+            foreach (var kvp in _cyclicTasks)
             {
-                try
-                {
-                    var frameDef = ConvertToFrameDefinition(frame);
-                    var success = await _dbcSender.StopPeriodicSendAsync(frameDef);
-
-                    if (success)
-                    {
-                        frame.Status = "已停止";
-                    }
-                    else
-                    {
-                        frame.Status = "停止失败";
-                    }
-                }
-                catch (Exception ex)
-                {
-                    frame.Status = $"停止失败: {ex.Message}";
-                }
+                kvp.Value.Cancel();
+                kvp.Value.Dispose();
             }
+            _cyclicTasks.Clear();
         }
 
         /// <summary>
-        /// 异步发送选中帧（用于周期发送）
+        /// 异步发送选中帧（逐帧独立获取信号值）
         /// </summary>
         private async Task SendOnceAsync()
         {
@@ -491,15 +515,18 @@ namespace serial_scope_wpf.ViewModels
                 return;
             }
 
+            // 发送前先保存当前选中帧的信号状态到缓存（确保缓存是最新的）
+            SaveSignalItemsToCache(_selectedSendFrame);
+
             foreach (var frame in selectedFrames)
             {
                 try
                 {
-                    // 转换为FrameDefinition
+                    // 转换为FrameDefinition（从 DBC 获取完整信号定义）
                     var frameDef = ConvertToFrameDefinition(frame);
 
-                    // 收集信号值（用户通过下拉选择或手动输入的值）
-                    var signalValues = CollectSignalValues();
+                    // 收集该帧的信号值（从缓存+信号源实时获取）
+                    var signalValues = CollectSignalValuesForFrame(frame);
 
                     // 使用DBC发送器发送
                     var success = await _dbcSender.SendFrameAsync(frameDef, signalValues);
@@ -516,7 +543,7 @@ namespace serial_scope_wpf.ViewModels
         }
 
         /// <summary>
-        /// 发送单个帧
+        /// 发送单个帧（支持非当前选中帧，从缓存+信号源实时获取值）
         /// </summary>
         private async Task SendSingleFrameAsync(DbcSendFrameViewModel? frame)
         {
@@ -524,11 +551,14 @@ namespace serial_scope_wpf.ViewModels
 
             try
             {
-                // 转换为FrameDefinition
+                // 转换为FrameDefinition（从 DBC 数据库获取完整信号定义）
                 var frameDef = ConvertToFrameDefinition(frame);
 
-                // 收集信号值（用户通过下拉选择或手动输入的值）
-                var signalValues = CollectSignalValues();
+                // 收集信号值（针对该帧，从缓存+信号源实时获取）
+                var signalValues = CollectSignalValuesForFrame(frame);
+
+                // 发送后将实时获取的信号值回写到缓存（保持缓存与实际发送值一致）
+                UpdateCacheWithLatestValues(frame, signalValues);
 
                 // 使用DBC发送器发送
                 var success = await _dbcSender.SendFrameAsync(frameDef, signalValues);
@@ -536,10 +566,49 @@ namespace serial_scope_wpf.ViewModels
                 // 更新发送计数和状态
                 frame.SentCount = (int.Parse(frame.SentCount) + 1).ToString();
                 frame.Status = success ? "成功" : "失败";
+
+                // 如果发送的是当前选中帧，同步更新 UI 上的 SignalItems
+                if (frame == _selectedSendFrame)
+                {
+                    foreach (var item in SignalItems)
+                    {
+                        if (signalValues.TryGetValue(item.Name, out var val))
+                        {
+                            // 直接更新 model，避免触发 ActualValueChanged 循环
+                            var valStr = val.ToString(CultureInfo.InvariantCulture);
+                            if (item.ActualValue != valStr)
+                            {
+                                item.ActualValue = valStr;
+                            }
+                        }
+                    }
+                }
             }
             catch (Exception ex)
             {
                 frame.Status = $"失败: {ex.Message}";
+            }
+        }
+
+        /// <summary>
+        /// 将实时获取的信号值回写到帧缓存中（保持缓存与发送值一致）
+        /// </summary>
+        private void UpdateCacheWithLatestValues(DbcSendFrameViewModel frame, Dictionary<string, double> signalValues)
+        {
+            if (!_signalCache.TryGetValue(frame, out var frameCache))
+                return;
+
+            foreach (var kvp in signalValues)
+            {
+                if (frameCache.TryGetValue(kvp.Key, out var entry))
+                {
+                    var newActualValue = kvp.Value.ToString(CultureInfo.InvariantCulture);
+                    if (entry.ActualValue != newActualValue)
+                    {
+                        // 更新缓存中的实际值，保留其他设置（UseDropdown、SelectedSignalSource）
+                        frameCache[kvp.Key] = entry with { ActualValue = newActualValue };
+                    }
+                }
             }
         }
 
@@ -552,10 +621,29 @@ namespace serial_scope_wpf.ViewModels
         }
 
         /// <summary>
-        /// 将DbcSendFrameViewModel转换为FrameDefinition
+        /// 将DbcSendFrameViewModel转换为FrameDefinition（当前选中帧，使用SignalItems）
         /// </summary>
         private FrameDefinition ConvertToFrameDefinition(DbcSendFrameViewModel frame)
         {
+            // 优先从 DBC 数据库获取完整的信号定义（确保 Length、Endianness 等正确）
+            var loadedFrames = _externalFileManager.GetLoadedFrames();
+            if (loadedFrames != null && loadedFrames.TryGetValue(frame.MessageName, out var dbcFrameDef))
+            {
+                return new FrameDefinition
+                {
+                    Name = frame.MessageName,
+                    IdHex = frame.IdHex,
+                    Id = Convert.ToUInt32(frame.IdHex, 16),
+                    Dlc = int.Parse(frame.Dlc),
+                    Comment = dbcFrameDef.Comment,
+                    Signals = dbcFrameDef.Signals,  // 使用 DBC 定义的完整信号列表
+                    ChecksumType = dbcFrameDef.ChecksumType,
+                    IsPeriodic = false,
+                    PeriodMs = 0
+                };
+            }
+
+            // 回退：从当前 SignalItems 构建（仅当 DBC 帧定义不存在时）
             return new FrameDefinition
             {
                 Name = frame.MessageName,
@@ -567,8 +655,8 @@ namespace serial_scope_wpf.ViewModels
                 {
                     Name = s.Name,
                     StartBit = int.Parse(s.StartBit),
-                    Length = 8, // 默认8位，实际应该从DBC解析
-                    Endianness = 0, // 默认Intel小端
+                    Length = 8,
+                    Endianness = 0,
                     Scale = double.Parse(s.Scale),
                     Offset = double.Parse(s.Offset),
                     Min = 0,
@@ -584,7 +672,7 @@ namespace serial_scope_wpf.ViewModels
         }
 
         /// <summary>
-        /// 从SignalItems收集信号值
+        /// 从SignalItems收集信号值（仅用于当前选中帧）
         /// </summary>
         private Dictionary<string, double> CollectSignalValues()
         {
@@ -595,6 +683,58 @@ namespace serial_scope_wpf.ViewModels
                 if (double.TryParse(signalItem.ActualValue, out var value))
                 {
                     signalValues[signalItem.Name] = value;
+                }
+            }
+
+            return signalValues;
+        }
+
+        /// <summary>
+        /// 从帧缓存中收集信号值（用于非当前选中帧的发送）。
+        /// 对于使用下拉选择模式的信号，实时从 ISignalValueProvider 读取最新值。
+        /// </summary>
+        private Dictionary<string, double> CollectSignalValuesForFrame(DbcSendFrameViewModel frame)
+        {
+            // 如果是当前选中帧，直接用 SignalItems（因为定时器已经刷新了最新值）
+            if (frame == _selectedSendFrame)
+            {
+                // 先刷新当前帧中使用下拉模式的信号值
+                foreach (var item in SignalItems)
+                {
+                    if (item.UseDropdown)
+                    {
+                        item.ApplySignalSourceValue();
+                    }
+                }
+                return CollectSignalValues();
+            }
+
+            // 非当前选中帧：从缓存 + ISignalValueProvider 获取信号值
+            var signalValues = new Dictionary<string, double>();
+
+            if (!_signalCache.TryGetValue(frame, out var frameCache))
+                return signalValues;
+
+            foreach (var kvp in frameCache)
+            {
+                var signalName = kvp.Key;
+                var entry = kvp.Value;
+
+                string valueStr;
+                if (entry.UseDropdown && !string.IsNullOrEmpty(entry.SelectedSignalSource) && _signalValueProvider != null)
+                {
+                    // 下拉模式：实时从接收端读取最新值
+                    valueStr = _signalValueProvider.GetSignalValue(entry.SelectedSignalSource) ?? entry.ActualValue;
+                }
+                else
+                {
+                    // 手动输入模式：使用缓存的值
+                    valueStr = entry.ActualValue;
+                }
+
+                if (double.TryParse(valueStr, NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+                {
+                    signalValues[signalName] = value;
                 }
             }
 
@@ -1216,7 +1356,11 @@ namespace serial_scope_wpf.ViewModels
         /// <summary>
         /// 停止所有发送（供模式切换时外部调用）
         /// </summary>
-        public void StopAllSending() => StopListLoop();
+        public void StopAllSending()
+        {
+            StopCyclic();
+            StopListLoop();
+        }
 
         /// <summary>
         /// 发送选中帧列表的核心逻辑
@@ -1229,6 +1373,9 @@ namespace serial_scope_wpf.ViewModels
             {
                 return;
             }
+
+            // 发送前先保存当前选中帧的信号状态到缓存（确保缓存是最新的）
+            SaveSignalItemsToCache(_selectedSendFrame);
 
             // 重置选中帧的状态为待发送
             foreach (var frame in selectedFrames)
@@ -1279,10 +1426,11 @@ namespace serial_scope_wpf.ViewModels
         }
 
         /// <summary>
-        /// 下拉选择模式实时刷新：更新使用下拉模式的信号项的值
+        /// 下拉选择模式实时刷新：更新所有帧中使用下拉模式的信号值
         /// </summary>
         private void OnDropdownRefreshTimerTick(object? sender, EventArgs e)
         {
+            // 1. 更新当前选中帧的 SignalItems（UI 可见的信号列表）
             foreach (var item in SignalItems)
             {
                 if (item.UseDropdown)
@@ -1291,6 +1439,31 @@ namespace serial_scope_wpf.ViewModels
                     item.RefreshDropdownOptions();
                     // 从选中信号源读取最新值
                     item.ApplySignalSourceValue();
+                }
+            }
+
+            // 2. 更新非当前选中帧的缓存值（确保所有帧发送时都能获取最新信号值）
+            if (_signalValueProvider == null) return;
+            foreach (var kvp in _signalCache)
+            {
+                // 跳过当前选中帧（已通过上面的 SignalItems 更新）
+                if (kvp.Key == _selectedSendFrame) continue;
+
+                var frameCache = kvp.Value;
+                foreach (var signalName in frameCache.Keys.ToList())
+                {
+                    var entry = frameCache[signalName];
+                    if (entry.UseDropdown && !string.IsNullOrEmpty(entry.SelectedSignalSource))
+                    {
+                        var latestVal = _signalValueProvider.GetSignalValue(entry.SelectedSignalSource);
+                        if (latestVal != null && entry.ActualValue != latestVal)
+                        {
+                            // 调试日志：记录非当前帧的缓存更新
+                            DebugLog.WriteLine($"[DropdownRefresh] cache update: frame={kvp.Key.MessageName}, signal={signalName}, source={entry.SelectedSignalSource}, old={entry.ActualValue}, new={latestVal}");
+                            // 更新缓存中的实际值
+                            frameCache[signalName] = entry with { ActualValue = latestVal };
+                        }
+                    }
                 }
             }
         }
@@ -1305,7 +1478,15 @@ namespace serial_scope_wpf.ViewModels
                 _dropdownRefreshTimer = null;
             }
 
-            // 停止发送
+            // 停止周期发送任务
+            foreach (var kvp in _cyclicTasks)
+            {
+                kvp.Value.Cancel();
+                kvp.Value.Dispose();
+            }
+            _cyclicTasks.Clear();
+
+            // 停止列表循环发送
             _listLoopCts?.Cancel();
             _listLoopCts?.Dispose();
             _saveCts?.Cancel();

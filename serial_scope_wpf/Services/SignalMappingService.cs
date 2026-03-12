@@ -105,7 +105,12 @@ namespace serial_scope_wpf.Services
         {
             // frameData 包含整个 frame.Data（第0字节为 Cmd），payload 起点在 index 1
             int idx = 1 + field.OffsetByte;
-           // DebugLog.WriteLine($"[DecodeField] Decoding field '{field.Signal}' at offsetByte {field.OffsetByte}, type {field.Type}, frameData.Length={frameData.Length}, idx={idx}");
+            // 调试日志：仅对 handle 信号打印详细解码过程
+            bool debugThis = field.Signal.Contains("blm_handle");
+            if (debugThis)
+            {
+                DebugLog.WriteLine($"[DecodeField] '{field.Signal}' offsetByte={field.OffsetByte}, idx={idx}, type={field.Type}, frameData.Length={frameData.Length}, raw[idx]={(idx < frameData.Length ? $"0x{frameData[idx]:X2}" : "OUT_OF_RANGE")}");
+            }
             try
             {
                 switch (field.Type.ToLowerInvariant())

@@ -692,25 +692,9 @@ namespace serial_scope_wpf.ViewModels
                     ConfigFilePath = settings.Dbc.ConfigDirectory;
                     _externalFileManager.SetConfigDirectory(settings.Dbc.ConfigDirectory);
 
-                    // 异步加载DBC文件
-                    Task.Run(async () =>
-                    {
-                        var success = await _externalFileManager.ReloadAllFilesAsync();
-                        System.Windows.Application.Current.Dispatcher.Invoke(() =>
-                        {
-                            if (success)
-                            {
-                                SendReplayViewModel.ReloadDbcMessages();
-                                ReloadSignalMappingsAndSignals();
-                                ApplySignalPalette();
-                                StatusMessage = "DBC配置已恢复";
-                            }
-                            else
-                            {
-                                StatusMessage = "DBC配置恢复失败";
-                            }
-                        });
-                    });
+                    // 不在这里异步加载DBC文件，构造函数后续会同步调用
+                    // LoadAllFilesAsync().Wait() + ReloadSignalMappingsAndSignals()
+                    // 避免火灾遗忘的 Task.Run 与构造函数同步加载产生竞态条件
                 }
 
                 // 应用Plot缓冲区容量配置
@@ -1273,6 +1257,11 @@ namespace serial_scope_wpf.ViewModels
         private void DecodeAndUpdateSignals(SerialFrame frame)
         {
             var fields = _mappingService.GetFieldsForCmd(frame.Cmd);
+            // 调试日志：记录0x16/0xA7解析过程
+            if (frame.Cmd == 0x16 || frame.Cmd == 0xA7)
+            {
+                DebugLog.WriteLine($"[DecodeSignals] CMD=0x{frame.Cmd:X2}, Data.Length={frame.Data.Length}, fields.Count={fields.Count}");
+            }
             foreach (var field in fields)
             {
                 var signal = Signals.FirstOrDefault(s => s.Name == field.Signal);
@@ -1281,6 +1270,17 @@ namespace serial_scope_wpf.ViewModels
                     var decodedValue = SignalMappingService.DecodeField(frame.Data, field);
                     signal.Value = decodedValue ?? "decode error";
                     signal.Unit = field.Unit;
+                    // 调试日志：记录关键信号解码结果（仅限handle/connect_state信号，避免刷屏）
+                    if ((frame.Cmd == 0x16 || frame.Cmd == 0xA7) &&
+                        (field.Signal.Contains("handle") || field.Signal.Contains("connect_state")))
+                    {
+                        DebugLog.WriteLine($"[DecodeSignals] {field.Signal} = {signal.Value} (offsetByte={field.OffsetByte}, type={field.Type})");
+                    }
+                }
+                else if (frame.Cmd == 0x16 || frame.Cmd == 0xA7)
+                {
+                    // 调试日志：信号在Signals集合中找不到
+                    DebugLog.WriteLine($"[DecodeSignals] WARNING: signal '{field.Signal}' not found in Signals collection!");
                 }
             }
         }
@@ -1293,6 +1293,11 @@ namespace serial_scope_wpf.ViewModels
         public string? GetSignalValue(string signalName)
         {
             var signal = Signals.FirstOrDefault(s => s.Name == signalName);
+            // 调试日志：仅对 handle 信号打印查询结果
+            if (signalName.Contains("blm_handle"))
+            {
+                DebugLog.WriteLine($"[GetSignalValue] '{signalName}' → found={signal != null}, value={signal?.Value ?? "NULL"}");
+            }
             return signal?.Value;
         }
 
@@ -1494,6 +1499,7 @@ namespace serial_scope_wpf.ViewModels
         {
             // 从信号映射配置中动态加载所有信号
             var allFields = _mappingService.GetAllFields();
+            DebugLog.WriteLine($"[LoadSignals] Loading {allFields.Count} signal fields from mappings");
             var dbcRanges = BuildDbcSignalRanges();
             foreach (var field in allFields)
             {
@@ -1507,7 +1513,13 @@ namespace serial_scope_wpf.ViewModels
                     MaxValue = maxValue
                 };
                 Signals.Add(new SignalItemViewModel(signalItem));
+                // 调试日志：记录handle信号加载
+                if (field.Signal.Contains("blm_handle"))
+                {
+                    DebugLog.WriteLine($"[LoadSignals] Added signal: '{field.Signal}' (offsetByte={field.OffsetByte}, type={field.Type})");
+                }
             }
+            DebugLog.WriteLine($"[LoadSignals] Total signals loaded: {Signals.Count}");
         }
 
         /// <summary>

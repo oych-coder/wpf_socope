@@ -289,9 +289,9 @@ namespace serial_scope_wpf.ViewModels
                 new ReplaySpeedOption("8x", 8, 100),
                 new ReplaySpeedOption("16x", 16, 200)
             };
-            SelectedSpeedOption = SpeedOptions.Count > 1 ? SpeedOptions[1] : null;
+            // 注意：不在这里设置 SelectedSpeedOption，由 ApplyReplaySettings 统一处理默认速度档位
 
-            // 加载回放配置（包含批量回放默认参数）
+            // 加载回放配置（包含批量回放默认参数和默认速度档位选择）
             ApplyReplaySettings();
 
             // 复用主ViewModel的映射服务，确保回放解码与当前配置一致
@@ -1223,7 +1223,11 @@ namespace serial_scope_wpf.ViewModels
             }
             catch
             {
-                // 忽略配置加载失败
+                // 配置加载失败时，确保有默认选中项（1x）
+                if (SpeedOptions != null && SelectedSpeedOption == null)
+                {
+                    SelectedSpeedOption = SpeedOptions.Count > 1 ? SpeedOptions[1] : SpeedOptions.FirstOrDefault();
+                }
             }
         }
 
