@@ -3,36 +3,46 @@
     {
       "cmd": 21,
       "fields": [
-        { "signal": "conn1_filtered_master_rssi", "offset": 2, "type": "int8", "endianness": "LE", "unit": "dBm" },
-        { "signal": "conn1_raw_master_rssi", "offset": 19, "type": "int8", "endianness": "LE", "unit": "dBm" }        
+        { "signal": "conn1_filtered_master_rssi", "offsetByte": 2, "type": "int8", "endianness": "LE", "unit": "dBm" },
+        { "signal": "conn1_raw_master_rssi", "offsetByte": 19, "type": "int8", "endianness": "LE", "unit": "dBm" },
+        { "signal": "conn2_filtered_master_rssi", "offsetByte": 8, "type": "int8", "endianness": "LE", "unit": "dBm" },
+        { "signal": "conn2_raw_master_rssi", "offsetByte": 24, "type": "int8", "endianness": "LE", "unit": "dBm" },
+        { "signal": "conn3_filtered_master_rssi", "offsetByte": 14, "type": "int8", "endianness": "LE", "unit": "dBm" },
+        { "signal": "conn4_raw_master_rssi", "offsetByte": 29, "type": "int8", "endianness": "LE", "unit": "dBm" }
       ]
     },
     {
       "cmd": 22,
       "fields": [
-        { "signal": "dev1_blm_connect_state", "offset": 2, "type": "bit", "bit": 1, "unit": "" },
-        { "signal": "dev2_blm_connect_state", "offset": 12, "type": "bit", "bit": 1, "unit": "" },
-        { "signal": "dev3_blm_connect_state", "offset": 22, "type": "bit", "bit": 1, "unit": "" },
-        { "signal": "blm_adv_stat", "offset": 0, "type": "bit", "bit": 1, "unit": "" },
-        { "signal": "blm_fob_scan", "offset": 0, "type": "bit", "bit": 1, "unit": "" },
-        { "signal": "dev1_blm_handle", "offset": 1, "type": "uint8", "bit": 8, "unit": "" },
-        { "signal": "heartBeat", "offset": 33, "type": "bit", "bit": 4, "bitLength": 4, "unit": "" },
-        { "signal": "antVolt", "offset": 32, "type": "uint8", "bit": 8, "unit": "" },
-        { "signal": "mbl_sw_ver", "offset": 34, "type": "uint8", "bit": 8, "unit": "" }
+        { "signal": "dev1_blm_connect_state", "offsetByte": 2, "type": "bit", "offsetBit": 1, "unit": "" },
+        { "signal": "dev2_blm_connect_state", "offsetByte": 12, "type": "bit", "offsetBit": 1, "unit": "" },
+        { "signal": "dev3_blm_connect_state", "offsetByte": 22, "type": "bit", "offsetBit": 1, "unit": "" },
+        { "signal": "dev1_blm_role", "offsetByte": 2, "type": "bit", "offsetBit": 0, "unit": "" },
+        { "signal": "dev2_blm_role", "offsetByte": 12, "type": "bit", "offsetBit": 0, "unit": "" },
+        { "signal": "dev3_blm_role", "offsetByte": 22, "type": "bit", "offsetBit": 0, "unit": "" },
+        { "signal": "blm_adv_stat", "offsetByte": 0, "type": "bit", "offsetBit": 0, "unit": "" },
+        { "signal": "blm_fob_scan", "offsetByte": 0, "type": "bit", "offsetBit": 1, "unit": "" },
+        { "signal": "dev1_blm_handle", "offsetByte": 1, "type": "uint8", "unit": "" },
+        { "signal": "heartBeat", "offsetByte": 33, "type": "bit", "offsetBit": 4, "bitLength": 4, "unit": "" },
+        { "signal": "antVolt", "offsetByte": 32, "type": "uint8", "unit": "" },
+        { "signal": "mbl_sw_ver", "offsetByte": 34, "type": "uint8", "unit": "" }
       ]
     },
     {
       "cmd": 167,
       "fields": [
-        { "signal": "dev1_blm_connect_state", "offset": 2, "type": "bit", "bit": 1, "unit": "" },
-        { "signal": "dev2_blm_connect_state", "offset": 12, "type": "bit", "bit": 1, "unit": "" },
-        { "signal": "dev3_blm_connect_state", "offset": 22, "type": "bit", "bit": 1, "unit": "" },
-        { "signal": "blm_adv_stat", "offset": 0, "type": "bit", "bit": 1, "unit": "" },
-        { "signal": "blm_fob_scan", "offset": 0, "type": "bit", "bit": 1, "unit": "" },
-        { "signal": "dev1_blm_handle", "offset": 1, "type": "uint8", "bit": 8, "unit": "" },
-        { "signal": "heartBeat", "offset": 33, "type": "bit", "bit": 4, "bitLength": 4, "unit": "" },
-        { "signal": "antVolt", "offset": 32, "type": "uint8", "bit": 8, "unit": "" },
-        { "signal": "mbl_sw_ver", "offset": 34, "type": "uint8", "bit": 8, "unit": "" }
+        { "signal": "dev1_blm_connect_state", "offsetByte": 2, "type": "bit", "offsetBit": 1, "unit": "" },
+        { "signal": "dev2_blm_connect_state", "offsetByte": 12, "type": "bit", "offsetBit": 1, "unit": "" },
+        { "signal": "dev3_blm_connect_state", "offsetByte": 22, "type": "bit", "offsetBit": 1, "unit": "" },
+        { "signal": "dev1_blm_role", "offsetByte": 2, "type": "bit", "offsetBit": 0, "unit": "" },
+        { "signal": "dev2_blm_role", "offsetByte": 12, "type": "bit", "offsetBit": 0, "unit": "" },
+        { "signal": "dev3_blm_role", "offsetByte": 22, "type": "bit", "offsetBit": 0, "unit": "" },
+        { "signal": "blm_adv_stat", "offsetByte": 0, "type": "bit", "offsetBit": 0, "unit": "" },
+        { "signal": "blm_fob_scan", "offsetByte": 0, "type": "bit", "offsetBit": 1, "unit": "" },
+        { "signal": "dev1_blm_handle", "offsetByte": 1, "type": "uint8", "unit": "" },
+        { "signal": "heartBeat", "offsetByte": 33, "type": "bit", "offsetBit": 4, "bitLength": 4, "unit": "" },
+        { "signal": "antVolt", "offsetByte": 32, "type": "uint8", "unit": "" },
+        { "signal": "mbl_sw_ver", "offsetByte": 34, "type": "uint8", "unit": "" }
       ]
     }
   ]

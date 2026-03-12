@@ -6,10 +6,11 @@ namespace serial_scope_wpf.Models
         // 要更新的信号名称（对应 SignalItem.Name）
         public string Signal { get; set; } = string.Empty;
 
-        // 偏移（相对于 CMD 后第一个字节，也就是 payload 起点的字节索引）
-        public int Offset { get; set; }
+        // 字节偏移（相对于 CMD 后第一个字节，也就是 payload 起点的字节索引）
+        // JSON 字段名: "offsetByte"
+        public int OffsetByte { get; set; }
 
-        // 数据类型，例如: int8, uint8, int16, uint16, int32, uint32, float32
+        // 数据类型，例如: int8, uint8, int16, uint16, int32, uint32, float32, bit
         public string Type { get; set; } = string.Empty;
 
         // 字节序：LE 或 BE（对单字节类型可忽略）
@@ -21,10 +22,11 @@ namespace serial_scope_wpf.Models
         // 因子（可选），用于缩放原始值
         public double Factor { get; set; } = 1.0;
 
-        // Bit位置（可选），用于bit类型，指定要提取的bit位（0-7）
-        public int? Bit { get; set; }
+        // 位偏移（可选），用于 bit 类型，指定字节内要提取的起始 bit 位（0-7）
+        // JSON 字段名: "offsetBit"
+        public int? OffsetBit { get; set; }
 
-        // Bit长度（可选），用于bit类型，指定要提取的bit位宽（默认1）
+        // 位宽（可选），用于 bit 类型，指定要提取的 bit 位数（默认1，省略即为1）
         public int? BitLength { get; set; }
     }
 

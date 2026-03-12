@@ -104,8 +104,8 @@ namespace serial_scope_wpf.Services
         public static string? DecodeField(byte[] frameData, FieldMapping field)
         {
             // frameData 包含整个 frame.Data（第0字节为 Cmd），payload 起点在 index 1
-            int idx = 1 + field.Offset;
-           // DebugLog.WriteLine($"[DecodeField] Decoding field '{field.Signal}' at offset {field.Offset}, type {field.Type}, frameData.Length={frameData.Length}, idx={idx}");
+            int idx = 1 + field.OffsetByte;
+           // DebugLog.WriteLine($"[DecodeField] Decoding field '{field.Signal}' at offsetByte {field.OffsetByte}, type {field.Type}, frameData.Length={frameData.Length}, idx={idx}");
             try
             {
                 switch (field.Type.ToLowerInvariant())
@@ -129,10 +129,10 @@ namespace serial_scope_wpf.Services
                         }
                         break;
                     case "bit":
-                        if (idx + 1 <= frameData.Length && field.Bit.HasValue && field.Bit.Value >= 0 && field.Bit.Value <= 7)
+                        if (idx + 1 <= frameData.Length && field.OffsetBit.HasValue && field.OffsetBit.Value >= 0 && field.OffsetBit.Value <= 7)
                         {
                             byte v = frameData[idx];
-                            int bitOffset = field.Bit.Value;
+                            int bitOffset = field.OffsetBit.Value;
                             int bitLength = field.BitLength.HasValue ? Math.Max(1, field.BitLength.Value) : 1;
                             if (bitLength > 8 || bitOffset + bitLength > 8)
                             {
