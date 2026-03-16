@@ -14,6 +14,7 @@ description: 处理数据发送功能。当用户涉及发送数据、DBC发送�
 - ✅ 资源清理（Dispose 模式完善）
 - ✅ 模式切换停止发送（StopAllSending，切换到回放/双串口模式时自动停止）
 - ✅ Tab 可见性控制（IsSendEnabled/IsReplayEnabled 按模式控制）
+- ✅ 周期发送按帧独立并行，使用每帧 PeriodMs 并在每次发送前实时取值
 
 ## 功能实现逻辑
 - DBC 模式：加载帧定义 → 信号编码 → 生成字节 → SerialService 发送

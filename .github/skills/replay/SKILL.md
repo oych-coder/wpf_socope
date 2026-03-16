@@ -16,6 +16,7 @@ description: 处理串口数据回放功能。当用户涉及日志回放、日�
 - ✅ 快速启动（GetFirstLastTimestamp 只读头尾，不全量解析）
 - ✅ 串口原始数据日志自动保存（SerialRawLogger → .txt，回放兼容格式）
 - ✅ 日志类型自动检测（CH1/CH2 双通道 vs TX/RX 单通道，SerialLogParser.DetectLogType）
+- ✅ 默认回放速度对齐 800x，速度档位包含 32x~800x 高倍选项
 - 🔄 多文件连续回放（规划中）
 
 ## 功能实现逻辑
@@ -126,6 +127,8 @@ public enum ReplayState
 | 2x | 两倍速 |
 | 4x | 四倍速 |
 | 8x | 八倍速 |
+| 16x | 十六倍速 |
+| 32x~800x | 批量高速回放（步进 200ms） |
 
 ### 播放控制
 | 按钮 | 功能 |
