@@ -5,10 +5,19 @@
       "fields": [
         { "signal": "conn1_filtered_master_rssi", "offsetByte": 2, "type": "int8", "endianness": "LE", "unit": "dBm" },
         { "signal": "conn1_raw_master_rssi", "offsetByte": 19, "type": "int8", "endianness": "LE", "unit": "dBm" },
+        { "signal": "conn1_filtered_left_rssi", "offsetByte": 3, "type": "int8", "endianness": "LE", "unit": "dBm" },
+        { "signal": "conn1_filtered_right_rssi", "offsetByte": 4, "type": "int8", "endianness": "LE", "unit": "dBm" },
+        { "signal": "conn1_filtered_back_rssi", "offsetByte": 5, "type": "int8", "endianness": "LE", "unit": "dBm" }, 
         { "signal": "conn2_filtered_master_rssi", "offsetByte": 8, "type": "int8", "endianness": "LE", "unit": "dBm" },
         { "signal": "conn2_raw_master_rssi", "offsetByte": 24, "type": "int8", "endianness": "LE", "unit": "dBm" },
+        { "signal": "conn2_filtered_left_rssi", "offsetByte": 9, "type": "int8", "endianness": "LE", "unit": "dBm" },
+        { "signal": "conn2_filtered_right_rssi", "offsetByte": 10, "type": "int8", "endianness": "LE", "unit": "dBm" },
+        { "signal": "conn2_filtered_back_rssi", "offsetByte": 11, "type": "int8", "endianness": "LE", "unit": "dBm" },
         { "signal": "conn3_filtered_master_rssi", "offsetByte": 14, "type": "int8", "endianness": "LE", "unit": "dBm" },
-        { "signal": "conn4_raw_master_rssi", "offsetByte": 29, "type": "int8", "endianness": "LE", "unit": "dBm" }
+        { "signal": "conn3_raw_master_rssi", "offsetByte": 29, "type": "int8", "endianness": "LE", "unit": "dBm" },
+        { "signal": "conn3_filtered_left_rssi", "offsetByte": 15, "type": "int8", "endianness": "LE", "unit": "dBm" },
+        { "signal": "conn3_filtered_right_rssi", "offsetByte": 16, "type": "int8", "endianness": "LE", "unit": "dBm" },
+        { "signal": "conn3_filtered_back_rssi", "offsetByte": 17, "type": "int8", "endianness": "LE", "unit": "dBm" }
       ]
     },
     {

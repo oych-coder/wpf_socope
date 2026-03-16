@@ -279,16 +279,8 @@ namespace serial_scope_wpf.ViewModels
             FixedUiFpsEnabled = false;
             FixedUiFps = 60;
 
-            // 速度档位（可根据测试调整为最流畅的档位）
-            SpeedOptions = new ObservableCollection<ReplaySpeedOption>
-            {
-                new ReplaySpeedOption("0.5x", 0.5, 0),
-                new ReplaySpeedOption("1x", 1, 0),
-                new ReplaySpeedOption("2x", 2, 0),
-                new ReplaySpeedOption("4x", 4, 0),
-                new ReplaySpeedOption("8x", 8, 100),
-                new ReplaySpeedOption("16x", 16, 200)
-            };
+            // 速度档位：统一通过构建函数创建，避免不同路径出现不一致
+            SpeedOptions = BuildDefaultSpeedOptions();
             // 注意：不在这里设置 SelectedSpeedOption，由 ApplyReplaySettings 统一处理默认速度档位
 
             // 加载回放配置（包含批量回放默认参数和默认速度档位选择）
@@ -1205,7 +1197,10 @@ namespace serial_scope_wpf.ViewModels
                     stepMs = 0;
                 }
 
-                // 确保速度档位存在，并选中默认批量档
+                // 第一层保护：配置生效前，统一重建速度档位来源（避免旧路径覆盖导致丢档）
+                EnsureSpeedOptionsInitialized();
+
+                // 第二层保护：确保默认档位存在，并选中默认批量档
                 if (SpeedOptions != null)
                 {
                     var option = SpeedOptions.FirstOrDefault(o => Math.Abs(o.SpeedMultiplier - parsedSpeed) < 0.01 && o.StepMilliseconds == stepMs);
@@ -1214,7 +1209,12 @@ namespace serial_scope_wpf.ViewModels
                         string label = parsedSpeed >= 50 ? $"批量 {parsedSpeed:0.#}x" : $"{parsedSpeed:0.#}x";
                         option = new ReplaySpeedOption(label, parsedSpeed, stepMs);
                         SpeedOptions.Add(option);
+                        DebugLog.WriteLine($"[ReplaySpeed] Default speed option missing, auto-added: {label}, step={stepMs}ms");
                     }
+
+                    // 按倍率排序，保证下拉项稳定
+                    SortSpeedOptionsByMultiplier();
+
                     SelectedSpeedOption = option;
                 }
 
@@ -1228,6 +1228,76 @@ namespace serial_scope_wpf.ViewModels
                 {
                     SelectedSpeedOption = SpeedOptions.Count > 1 ? SpeedOptions[1] : SpeedOptions.FirstOrDefault();
                 }
+            }
+        }
+
+        /// <summary>
+        /// 统一构建默认速度档位列表（单文件/批量共用）
+        /// </summary>
+        private static ObservableCollection<ReplaySpeedOption> BuildDefaultSpeedOptions()
+        {
+            return new ObservableCollection<ReplaySpeedOption>
+            {
+                new ReplaySpeedOption("0.5x", 0.5, 0),
+                new ReplaySpeedOption("1x", 1, 0),
+                new ReplaySpeedOption("2x", 2, 0),
+                new ReplaySpeedOption("4x", 4, 0),
+                new ReplaySpeedOption("8x", 8, 100),
+                new ReplaySpeedOption("16x", 16, 200),
+                new ReplaySpeedOption("批量 32x", 32, 200),
+                new ReplaySpeedOption("批量 64x", 64, 200),
+                new ReplaySpeedOption("批量 100x", 100, 200),
+                new ReplaySpeedOption("批量 200x", 200, 200),
+                new ReplaySpeedOption("批量 400x", 400, 200),
+                new ReplaySpeedOption("批量 800x", 800, 200)
+            };
+        }
+
+        /// <summary>
+        /// 确保速度档位初始化为统一来源（防止运行时被清空/替换后丢失）
+        /// </summary>
+        private void EnsureSpeedOptionsInitialized()
+        {
+            if (SpeedOptions.Count > 0)
+            {
+                return;
+            }
+
+            foreach (var option in BuildDefaultSpeedOptions())
+            {
+                SpeedOptions.Add(option);
+            }
+
+            DebugLog.WriteLine("[ReplaySpeed] Speed options were empty, rebuilt from defaults.");
+        }
+
+        /// <summary>
+        /// 按速度倍率排序速度档位，确保UI显示顺序一致
+        /// </summary>
+        private void SortSpeedOptionsByMultiplier()
+        {
+            if (SpeedOptions.Count <= 1)
+            {
+                return;
+            }
+
+            var selected = SelectedSpeedOption;
+            var ordered = SpeedOptions.OrderBy(o => o.SpeedMultiplier).ThenBy(o => o.StepMilliseconds).ToList();
+
+            if (!SpeedOptions.SequenceEqual(ordered))
+            {
+                SpeedOptions.Clear();
+                foreach (var item in ordered)
+                {
+                    SpeedOptions.Add(item);
+                }
+            }
+
+            if (selected != null)
+            {
+                SelectedSpeedOption = SpeedOptions.FirstOrDefault(o =>
+                    Math.Abs(o.SpeedMultiplier - selected.SpeedMultiplier) < 0.01 &&
+                    o.StepMilliseconds == selected.StepMilliseconds) ?? selected;
             }
         }
 
