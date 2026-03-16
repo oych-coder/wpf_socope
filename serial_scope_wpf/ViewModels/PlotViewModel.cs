@@ -1,5 +1,7 @@
 using serial_scope_wpf.ViewModels.Base;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Windows;
 
 namespace serial_scope_wpf.ViewModels
@@ -18,6 +20,24 @@ namespace serial_scope_wpf.ViewModels
 
         /// <summary>信号列表集合（由 MainViewModel 传入共享）</summary>
         public ObservableCollection<SignalItemViewModel> Signals { get; }
+
+        private bool? _allSignalsVisible;
+        public RelayCommand ToggleAllSignalsCommand { get; }
+        /// <summary>
+        /// 信号列表全选状态：true=全选，false=全取消，null=部分选中
+        /// </summary>
+        public bool? AllSignalsVisible
+        {
+            get => _allSignalsVisible;
+            set
+            {
+                if (_allSignalsVisible != value)
+                {
+                    _allSignalsVisible = value;
+                    OnPropertyChanged();
+                }
+            }
+        }
 
         private SignalItemViewModel? _selectedSignal;
         private string? _selectedSignalName;
@@ -334,6 +354,16 @@ namespace serial_scope_wpf.ViewModels
         {
             Signals = signals;
 
+            // 监听信号列表变化，维护全选状态
+            Signals.CollectionChanged += OnSignalsCollectionChanged;
+            foreach (var signal in Signals)
+            {
+                signal.PropertyChanged += OnSignalPropertyChanged;
+            }
+            UpdateAllSignalsVisible();
+
+            ToggleAllSignalsCommand = new RelayCommand(_ => ToggleAllSignals());
+
             ToggleSignalListCommand = new RelayCommand(_ => ToggleSignalList());
 
             ToggleMaximizeCommand = new RelayCommand(_ => ToggleMaximizeAction?.Invoke());
@@ -352,6 +382,71 @@ namespace serial_scope_wpf.ViewModels
             ToggleDataPointsCommand = new RelayCommand(_ => ShowDataPoints = !ShowDataPoints);
             ToggleCursorCommand = new RelayCommand(_ => { /* ToggleButton IsChecked 绑定自动处理 */ });
             ToggleDiffCursorCommand = new RelayCommand(_ => { /* ToggleButton IsChecked 绑定自动处理 */ });
+        }
+
+        private void ToggleAllSignals()
+        {
+            bool target = AllSignalsVisible != true;
+            foreach (var signal in Signals)
+            {
+                signal.IsVisible = target;
+            }
+            UpdateAllSignalsVisible();
+        }
+
+        private void OnSignalsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        {
+            if (e.OldItems != null)
+            {
+                foreach (var item in e.OldItems)
+                {
+                    if (item is SignalItemViewModel oldSignal)
+                    {
+                        oldSignal.PropertyChanged -= OnSignalPropertyChanged;
+                    }
+                }
+            }
+
+            if (e.NewItems != null)
+            {
+                foreach (var item in e.NewItems)
+                {
+                    if (item is SignalItemViewModel newSignal)
+                    {
+                        newSignal.PropertyChanged += OnSignalPropertyChanged;
+                    }
+                }
+            }
+
+            UpdateAllSignalsVisible();
+        }
+
+        private void OnSignalPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(SignalItemViewModel.IsVisible))
+            {
+                UpdateAllSignalsVisible();
+            }
+        }
+
+        private void UpdateAllSignalsVisible()
+        {
+            if (Signals.Count == 0)
+            {
+                _allSignalsVisible = false;
+                OnPropertyChanged(nameof(AllSignalsVisible));
+                return;
+            }
+
+            bool allVisible = Signals.All(s => s.IsVisible);
+            bool noneVisible = Signals.All(s => !s.IsVisible);
+
+            bool? newValue = allVisible ? true : (noneVisible ? false : (bool?)null);
+            if (_allSignalsVisible != newValue)
+            {
+                _allSignalsVisible = newValue;
+                OnPropertyChanged(nameof(AllSignalsVisible));
+            }
         }
 
         private void ClearCursorReadings()

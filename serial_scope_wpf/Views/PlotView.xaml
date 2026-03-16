@@ -18,6 +18,14 @@
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Text="信号列表" FontWeight="SemiBold" Margin="10,8" />
                 <ListView x:Name="SignalListView" Margin="6" ItemsSource="{Binding Signals}" SelectedItem="{Binding SelectedSignal, Mode=TwoWay}" BorderThickness="0" SelectionMode="Single" FontSize="11">
+                    <ListView.Resources>
+                        <!-- 让表头与内容对齐，去掉默认内边距 -->
+                        <Style TargetType="GridViewColumnHeader">
+                            <Setter Property="Padding" Value="2,0,0,0" />
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            <Setter Property="VerticalContentAlignment" Value="Center" />
+                        </Style>
+                    </ListView.Resources>
                     <ListView.ItemContainerStyle>
                         <Style TargetType="ListViewItem">
                             <Setter Property="Padding" Value="2" />
@@ -41,7 +49,22 @@
                         <GridView AllowsColumnReorder="False">
                             <GridViewColumn Width="200">
                                 <GridViewColumn.Header>
-                                    <TextBlock Text="名称" Margin="34,0,0,0" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="22" />
+                                            <ColumnDefinition Width="22" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox Grid.Column="0"
+                                                  IsThreeState="True"
+                                                  IsChecked="{Binding DataContext.AllSignalsVisible, RelativeSource={RelativeSource AncestorType=ListView}, Mode=OneWay}"
+                                                  Command="{Binding DataContext.ToggleAllSignalsCommand, RelativeSource={RelativeSource AncestorType=ListView}}"
+                                                  ToolTip="全选/全取消"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center"
+                                                  Margin="0" />
+                                        <TextBlock Grid.Column="2" Text="名称" Margin="6,0,0,0" VerticalAlignment="Center" />
+                                    </Grid>
                                 </GridViewColumn.Header>
                                 <GridViewColumn.CellTemplate>
                                     <DataTemplate>
