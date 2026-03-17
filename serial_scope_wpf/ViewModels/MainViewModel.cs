@@ -53,7 +53,8 @@ namespace serial_scope_wpf.ViewModels
         private int _errorCount;
         private Brush _txIndicator = Brushes.Gray;
         private Brush _rxIndicator = Brushes.Gray;
-        private string _statusMessage = "就绪";
+    private string _statusMessage = "就绪";
+    private string _signalLoadStatus = string.Empty;
 
         // ── 双串口监听模式：状态栏（CH2） ──
         private Brush _connectionIndicator2 = Brushes.Gray;  // 灰色=未连接，绿色=已连接，红色=异常
@@ -177,6 +178,10 @@ namespace serial_scope_wpf.ViewModels
         private readonly List<TraceEntryViewModel> _flushBatch = new(TraceFlushBatchLimit);
         private readonly ISendListConfigService _sendListConfigService;
         private readonly SerialRawLogger _rawLogger;
+    // ── 信号映射文件监听 ──
+    private FileSystemWatcher? _signalMappingWatcher;
+    private DispatcherTimer? _signalMappingReloadTimer;
+    private string _signalMappingWatchPath = string.Empty;
 
         // ── 双串口监听模式：串口2 服务 ──
         private ISerialService? _serialService2;
@@ -266,6 +271,7 @@ namespace serial_scope_wpf.ViewModels
             // 加载外部文件
             Task.Run(async () => await _externalFileManager.LoadAllFilesAsync()).Wait();
             ReloadSignalMappingsAndSignals();
+            SetupSignalMappingWatcher();
             _serialService.ConnectionStatusChanged += OnConnectionStatusChanged;
             _serialService.ErrorOccurred += OnSerialError;
             // 注意：DataReceived和DataSent事件在连接成功时注册，断开时取消注册
@@ -666,7 +672,44 @@ namespace serial_scope_wpf.ViewModels
         public string StatusMessage
         {
             get => _statusMessage;
-            set => SetProperty(ref _statusMessage, value);
+            set
+            {
+                if (SetProperty(ref _statusMessage, value))
+                {
+                    OnPropertyChanged(nameof(StatusMessageDisplay));
+                }
+            }
+        }
+
+        /// <summary>
+        /// 信号加载状态提示（用于状态栏括号提示）
+        /// </summary>
+        public string SignalLoadStatus
+        {
+            get => _signalLoadStatus;
+            set
+            {
+                if (SetProperty(ref _signalLoadStatus, value))
+                {
+                    OnPropertyChanged(nameof(StatusMessageDisplay));
+                }
+            }
+        }
+
+        /// <summary>
+        /// 状态栏显示文本：基础状态 + (信号加载状态)
+        /// </summary>
+        public string StatusMessageDisplay
+        {
+            get
+            {
+                if (string.IsNullOrWhiteSpace(SignalLoadStatus))
+                {
+                    return StatusMessage;
+                }
+
+                return $"{StatusMessage} ({SignalLoadStatus})";
+            }
         }
 
         // ── 私有方法 ──
@@ -1495,7 +1538,7 @@ namespace serial_scope_wpf.ViewModels
             }
         }
 
-        private void LoadSignals()
+        private int LoadSignals()
         {
             // 从信号映射配置中动态加载所有信号
             var allFields = _mappingService.GetAllFields();
@@ -1520,6 +1563,7 @@ namespace serial_scope_wpf.ViewModels
                 }
             }
             DebugLog.WriteLine($"[LoadSignals] Total signals loaded: {Signals.Count}");
+            return Signals.Count;
         }
 
         /// <summary>
@@ -1604,14 +1648,152 @@ namespace serial_scope_wpf.ViewModels
 
         private void ReloadSignalMappingsAndSignals()
         {
+            var signalStatus = string.Empty;
+            SetupSignalMappingWatcher();
+
             var mappingPath = _externalFileManager.GetSignalMappingFilePath();
-            if (!_mappingService.Reload(mappingPath))
+            if (string.IsNullOrWhiteSpace(mappingPath))
+            {
+                signalStatus = "信号加载[GetSignalMappingFilePath]为空";
+                DebugLog.WriteLine("Signal mapping path is empty.");
+            }
+
+            var reloadOk = _mappingService.Reload(mappingPath);
+            if (!reloadOk)
             {
                 DebugLog.WriteLine($"Signal mapping reload failed: {mappingPath}");
+                var errorDetail = _mappingService.LastError;
+                if (!string.IsNullOrWhiteSpace(errorDetail))
+                {
+                    // 缩短错误信息，避免状态栏过长
+                    if (errorDetail.Length > 60)
+                    {
+                        errorDetail = errorDetail.Substring(0, 60) + "...";
+                    }
+                    signalStatus = $"信号加载[ReloadMapping]失败: {errorDetail}";
+                }
+                else
+                {
+                    signalStatus = "信号加载[ReloadMapping]失败";
+                }
+                SignalLoadStatus = signalStatus;
+                return;
             }
 
             Signals.Clear();
-            LoadSignals();
+            try
+            {
+                var loadedCount = LoadSignals();
+                if (loadedCount == 0)
+                {
+                    signalStatus = "信号加载[LoadSignals]为空";
+                }
+                else if (reloadOk)
+                {
+                    signalStatus = string.Empty;
+                }
+            }
+            catch (Exception ex)
+            {
+                DebugLog.WriteLine($"[LoadSignals] Exception: {ex}");
+                signalStatus = "信号加载[LoadSignals]异常";
+            }
+
+            SignalLoadStatus = signalStatus;
+        }
+
+        /// <summary>
+        /// 监听信号映射文件变更（手动编辑 JSON 后自动刷新状态栏/信号列表）
+        /// </summary>
+        private void SetupSignalMappingWatcher()
+        {
+            var mappingPath = _externalFileManager.GetSignalMappingFilePath();
+            if (string.IsNullOrWhiteSpace(mappingPath))
+            {
+                StopSignalMappingWatcher();
+                return;
+            }
+
+            if (string.Equals(mappingPath, _signalMappingWatchPath, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            StopSignalMappingWatcher();
+
+            var directory = Path.GetDirectoryName(mappingPath);
+            var fileName = Path.GetFileName(mappingPath);
+            if (string.IsNullOrWhiteSpace(directory) || string.IsNullOrWhiteSpace(fileName))
+            {
+                DebugLog.WriteLine($"[SignalMappingWatcher] Invalid mapping path: {mappingPath}");
+                return;
+            }
+
+            _signalMappingWatcher = new FileSystemWatcher(directory, fileName)
+            {
+                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.FileName
+            };
+            _signalMappingWatcher.Changed += OnSignalMappingFileChanged;
+            _signalMappingWatcher.Created += OnSignalMappingFileChanged;
+            _signalMappingWatcher.Renamed += OnSignalMappingFileChanged;
+            _signalMappingWatcher.EnableRaisingEvents = true;
+            _signalMappingWatchPath = mappingPath;
+
+            if (_signalMappingReloadTimer == null)
+            {
+                _signalMappingReloadTimer = new DispatcherTimer
+                {
+                    Interval = TimeSpan.FromMilliseconds(300)
+                };
+                _signalMappingReloadTimer.Tick += (s, e) =>
+                {
+                    _signalMappingReloadTimer.Stop();
+                    ReloadSignalMappingsAndSignals();
+                    ApplySignalPalette();
+                };
+            }
+
+            DebugLog.WriteLine($"[SignalMappingWatcher] Watching mapping file: {mappingPath}");
+        }
+
+        /// <summary>
+        /// 释放信号映射文件监听器
+        /// </summary>
+        private void StopSignalMappingWatcher()
+        {
+            if (_signalMappingWatcher != null)
+            {
+                _signalMappingWatcher.EnableRaisingEvents = false;
+                _signalMappingWatcher.Changed -= OnSignalMappingFileChanged;
+                _signalMappingWatcher.Created -= OnSignalMappingFileChanged;
+                _signalMappingWatcher.Renamed -= OnSignalMappingFileChanged;
+                _signalMappingWatcher.Dispose();
+                _signalMappingWatcher = null;
+            }
+
+            _signalMappingWatchPath = string.Empty;
+        }
+
+        /// <summary>
+        /// 信号映射文件变化事件（后台线程触发）
+        /// </summary>
+        private void OnSignalMappingFileChanged(object sender, FileSystemEventArgs e)
+        {
+            if (System.Windows.Application.Current?.Dispatcher != null)
+            {
+                System.Windows.Application.Current.Dispatcher.Invoke(() =>
+                {
+                    SignalLoadStatus = "信号配置变更，重新加载中";
+                    _signalMappingReloadTimer?.Stop();
+                    _signalMappingReloadTimer?.Start();
+                });
+            }
+            else
+            {
+                SignalLoadStatus = "信号配置变更，重新加载中";
+                _signalMappingReloadTimer?.Stop();
+                _signalMappingReloadTimer?.Start();
+            }
         }
 
         private void EnsureConfigFilePath()
@@ -1732,6 +1914,7 @@ namespace serial_scope_wpf.ViewModels
                             SendReplayViewModel.ReloadDbcMessages();
                             ReloadSignalMappingsAndSignals();
                             ApplySignalPalette();
+                            SetupSignalMappingWatcher();
                             DebugLog.WriteLine("已通知ViewModel重新加载数据");
 
                             // 保存配置
@@ -1772,6 +1955,8 @@ namespace serial_scope_wpf.ViewModels
             _rxIndicatorTimer?.Stop();
             _txIndicatorTimer?.Stop();
             _rxIndicatorTimer2?.Stop();
+            _signalMappingReloadTimer?.Stop();
+            StopSignalMappingWatcher();
 
             // 取消串口1服务事件订阅，防止内存泄漏
             _serialService.ConnectionStatusChanged -= OnConnectionStatusChanged;

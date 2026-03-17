@@ -165,7 +165,7 @@
             <Separator />
             <StatusBarItem HorizontalAlignment="Right">
                 <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="{Binding StatusMessage}" FontSize="11" Margin="0,0,12,0" Foreground="Blue" />
+                    <TextBlock Text="{Binding StatusMessageDisplay}" FontSize="11" Margin="0,0,12,0" Foreground="Blue" />
                 </StackPanel>
             </StatusBarItem>
         </StatusBar>

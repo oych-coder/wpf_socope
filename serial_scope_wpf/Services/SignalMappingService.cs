@@ -2,6 +2,7 @@ using serial_scope_wpf.Helpers;
 using serial_scope_wpf.Models;
 using System.IO;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace serial_scope_wpf.Services
 {
@@ -12,6 +13,9 @@ namespace serial_scope_wpf.Services
     {
         private readonly SignalMappingRoot _root = new SignalMappingRoot();
         private string _currentConfigPath = string.Empty;
+
+        /// <summary>最近一次加载失败原因（用于状态栏提示）</summary>
+        public string LastError { get; private set; } = string.Empty;
 
         public SignalMappingService()
         {
@@ -25,11 +29,14 @@ namespace serial_scope_wpf.Services
         /// </summary>
         public bool Reload(string? cfgPath)
         {
+            string text = string.Empty;
             try
             {
+                LastError = string.Empty;
                 if (string.IsNullOrWhiteSpace(cfgPath))
                 {
                     DebugLog.WriteLine("[SignalMappingService] Config path is empty, skip reload");
+                    LastError = "配置路径为空";
                     return false;
                 }
 
@@ -37,15 +44,17 @@ namespace serial_scope_wpf.Services
                 if (!File.Exists(cfgPath))
                 {
                     DebugLog.WriteLine($"[SignalMappingService] Config file not found: {cfgPath}");
+                    LastError = "配置文件不存在";
                     return false;
                 }
 
-                var text = File.ReadAllText(cfgPath);
+                text = File.ReadAllText(cfgPath);
                 var opts = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
                 var parsed = JsonSerializer.Deserialize<SignalMappingRoot>(text, opts);
                 if (parsed == null)
                 {
                     DebugLog.WriteLine($"[SignalMappingService] Failed to parse config: {cfgPath}");
+                    LastError = BuildJsonErrorDetail(text, null);
                     return false;
                 }
 
@@ -64,12 +73,87 @@ namespace serial_scope_wpf.Services
 
                 return true;
             }
+            catch (JsonException ex)
+            {
+                DebugLog.WriteLine($"[SignalMappingService] Json parse error: {ex.Message}");
+                LastError = BuildJsonErrorDetail(text, ex);
+                return false;
+            }
             catch (Exception ex)
             {
                 DebugLog.WriteLine($"[SignalMappingService] Error loading config: {ex.Message}");
+                LastError = ex.Message;
                 // 忽略配置加载错误，保持程序可用（将使用空映射表）
                 return false;
             }
+        }
+
+        /// <summary>
+        /// 根据 JSON 内容与异常信息推断常见错误原因（便于状态栏提示）
+        /// </summary>
+        private static string BuildJsonErrorDetail(string text, JsonException? ex)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return "配置解析失败";
+            }
+
+            var issues = new List<string>();
+
+            // UTF-8 BOM
+            if (text.Length > 0 && text[0] == '\uFEFF')
+            {
+                issues.Add("包含UTF-8 BOM");
+            }
+
+            // 隐藏控制字符
+            if (text.Any(c => char.IsControl(c) && c != '\r' && c != '\n' && c != '\t'))
+            {
+                issues.Add("包含隐藏控制字符");
+            }
+
+            // 全角标点
+            if (text.Contains('，') || text.Contains('：') || text.Contains('【') || text.Contains('】'))
+            {
+                issues.Add("包含全角标点(，：【】)");
+            }
+
+            // 尾随逗号
+            if (Regex.IsMatch(text, @",\s*(\]|\})"))
+            {
+                issues.Add("存在尾随逗号");
+            }
+
+            // 注释
+            if (Regex.IsMatch(text, @"//|/\*"))
+            {
+                issues.Add("包含注释");
+            }
+
+            // 键未加双引号
+            if (Regex.IsMatch(text, @"(?m)(^|[{,]\s*)([A-Za-z_][A-Za-z0-9_]*)(\s*:)") )
+            {
+                issues.Add("键未加双引号");
+            }
+
+            // 字符串未用双引号
+            if (Regex.IsMatch(text, @"'[^'\r\n]*'"))
+            {
+                issues.Add("字符串使用单引号");
+            }
+
+            // 非标准转义
+            if (Regex.IsMatch(text, @"\\(?![""/\\bfnrtu])"))
+            {
+                issues.Add("非标准转义");
+            }
+
+            if (issues.Count > 0)
+            {
+                return $"JSON疑似{string.Join("、", issues)}";
+            }
+
+            return ex?.Message ?? "配置解析失败";
         }
 
         public IReadOnlyList<FieldMapping> GetFieldsForCmd(byte cmd)
