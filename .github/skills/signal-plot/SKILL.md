@@ -38,6 +38,7 @@ description: 处理波形图(Plot)显示与交互功能。当用户涉及波形�
 - PlotChannel 维护原始与 LOD 缓冲（1:10/1:100）
 - 可视区裁剪 + 扩展窗口缓存降低重算
 - 光标激活时自动停止滚动，并限制拖拽在可视范围内
+- 数据源模式切换到串口监控时，必须重置 Plot 光标时间上下文（AbsoluteTimeBase/CursorTime/DeltaTime/光标位置），避免沿用回放残留时间基准
 - 单Y轴模式通过共享范围绘制：GetSharedOverlayYRange/ApplyOverlayYRange 统一所有可见通道
 - 单Y轴缩放/平移以可见数据范围 ClampYRangeToVisibleData 约束
 - AutoFitY 在单Y轴模式按可见数据范围 + 5% 余量计算

@@ -1453,6 +1453,10 @@ namespace serial_scope_wpf.ViewModels
                     SendReplayViewModel.IsSendEnabled = true;
                     SendReplayViewModel.IsReplayEnabled = false;
                     SendReplayViewModel.SwitchToDbcSend();
+
+                    // 重置 Plot 光标时间上下文，避免沿用回放模式留下的绝对时间基准
+                    PlotViewModel?.ResetCursorTimeContext();
+
                     // 恢复发送/回放面板显示
                     if (SendReplayPanel.IsClosed)
                         SendReplayPanel.State = PanelState.Docked;

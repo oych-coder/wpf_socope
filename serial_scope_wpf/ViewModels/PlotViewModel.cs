@@ -470,6 +470,35 @@ namespace serial_scope_wpf.ViewModels
         }
 
         /// <summary>
+        /// 重置光标时间上下文（用于模式切换后避免沿用旧回放时间基准）
+        /// </summary>
+        public void ResetCursorTimeContext()
+        {
+            // 清除绝对时间基准，后续由新数据源首帧重新建立
+            AbsoluteTimeBase = null;
+
+            // 重置光标位置与显示文本，避免残留显示旧时间
+            _cursorPosition = 0;
+            OnPropertyChanged(nameof(CursorPosition));
+            _cursorAPosition = 0;
+            OnPropertyChanged(nameof(CursorAPosition));
+            _cursorBPosition = 0;
+            OnPropertyChanged(nameof(CursorBPosition));
+
+            CursorTime = "--";
+            DeltaTime = "--";
+
+            // 同步清空每个信号的光标值显示
+            foreach (var s in Signals)
+            {
+                s.CursorValue = "--";
+                s.CursorAValue = "--";
+                s.CursorBValue = "--";
+                s.DeltaValue = "--";
+            }
+        }
+
+        /// <summary>
         /// 由外部（MainViewModel）调用以应用全局暂停/恢复状态
         /// </summary>
         public void ApplyGlobalPause(bool paused)
