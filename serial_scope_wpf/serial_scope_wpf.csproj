@@ -29,8 +29,8 @@
     <Company>Ou Studio</Company>
     <Product>Serial Scope</Product>
     <Copyright>Copyright © 2026 ChadOu</Copyright>
-    <Version>1.2.2</Version>
-    <FileVersion>1.2.2</FileVersion>
+    <Version>1.2.3</Version>
+    <FileVersion>1.2.3</FileVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|AnyCPU'">

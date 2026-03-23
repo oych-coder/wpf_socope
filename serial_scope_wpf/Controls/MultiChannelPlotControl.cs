@@ -2475,6 +2475,16 @@ namespace serial_scope_wpf.Controls
                     Cursor = Cursors.ScrollWE;
                 }
             }
+            else if (IsInXAxisArea(pos.X, pos.Y))
+            {
+                // X 轴区域拖拽：复用现有 PanX 逻辑，连续平移时间轴
+                _dragMode = DragMode.PanX;
+                _dragStart = pos;
+                _dragStartXMin = _viewXMin;
+                _dragStartXMax = _viewXMax;
+                CaptureMouse();
+                Cursor = Cursors.ScrollWE;
+            }
 
             e.Handled = true;
         }
@@ -2653,6 +2663,8 @@ namespace serial_scope_wpf.Controls
                 var pos = e.GetPosition(this);
                 if (IsInPlotArea(pos.X, pos.Y))
                     Cursor = Cursors.Cross;
+                else if (IsInXAxisArea(pos.X, pos.Y))
+                    Cursor = Cursors.SizeWE;
                 else
                     Cursor = Cursors.Arrow;
             }

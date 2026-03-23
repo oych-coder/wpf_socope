@@ -192,7 +192,7 @@ namespace serial_scope_wpf.ViewModels
         public ObservableCollection<SignalItemViewModel> Signals { get; } = new();
         public ObservableCollection<ReplayFileViewModel> ReplayFiles { get; } = new();
         public ObservableCollection<SerialPortInfo> AvailablePorts { get; } = new();
-        public ObservableCollection<string> AvailableBaudRates { get; } = new() { "9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600" };
+        public ObservableCollection<string> AvailableBaudRates { get; } = new() { "9600", "19200", "38400", "57600", "115200", "230400", "460800", "921600","1000000","2000000","3000000" };
 
         // ── 子 ViewModel ──
         public PlotViewModel PlotViewModel { get; }
