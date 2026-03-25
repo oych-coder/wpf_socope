@@ -1,5 +1,6 @@
 using serial_scope_wpf.Models;
 using System.IO;
+using YamlDotNet.Core;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
@@ -21,7 +22,10 @@ namespace serial_scope_wpf.Services
             try
             {
                 if (!File.Exists(filePath))
+                {
+                    Helpers.DebugLog.WriteLine($"[ProtocolParser] Protocol file not found: {filePath}");
                     return false;
+                }
 
                 // 保存当前协议文件路径，用于解析相对路径的帧文件
                 _currentProtocolFilePath = filePath;
@@ -42,12 +46,19 @@ namespace serial_scope_wpf.Services
                     }
                     else
                     {
+                        Helpers.DebugLog.WriteLine($"[ProtocolParser] Unsupported protocol file format: {filePath}");
                         return false; // 不支持的格式
                     }
                 }
             }
-            catch (Exception)
+            catch (YamlException ex)
             {
+                LogYamlException("LoadProtocolDefinitionAsync", ex, filePath);
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Helpers.DebugLog.WriteLine($"[ProtocolParser] Failed to load protocol definition: {filePath} | {ex}");
                 return false;
             }
         }
@@ -60,8 +71,14 @@ namespace serial_scope_wpf.Services
                 var content = await File.ReadAllTextAsync(filePath);
                 return LoadYamlProtocolDefinitionFromContent(content);
             }
-            catch (Exception)
+            catch (YamlException ex)
             {
+                LogYamlException("LoadYamlProtocolDefinitionAsync", ex, filePath);
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Helpers.DebugLog.WriteLine($"[ProtocolParser] Failed to read YAML protocol file: {filePath} | {ex}");
                 return false;
             }
         }
@@ -126,10 +143,31 @@ namespace serial_scope_wpf.Services
 
                 return _frameDefinitions.Count > 0;
             }
-            catch (Exception)
+            catch (YamlException ex)
             {
+                LogYamlException("LoadYamlProtocolDefinitionFromContent", ex, _currentProtocolFilePath);
                 return false;
             }
+            catch (Exception ex)
+            {
+                Helpers.DebugLog.WriteLine($"[ProtocolParser] Failed to deserialize protocol YAML: {_currentProtocolFilePath} | {ex}");
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 记录 YAML 解析异常详细信息，便于快速定位具体出错行列
+        /// </summary>
+        private static void LogYamlException(string stage, YamlException ex, string? filePath)
+        {
+            string location = string.Empty;
+            if (ex.Start.Line > 0 || ex.Start.Column > 0)
+            {
+                location = $" (Line={ex.Start.Line}, Column={ex.Start.Column})";
+            }
+
+            Helpers.DebugLog.WriteLine($"[ProtocolParser] YAML parse error at {stage}: {filePath}{location} | {ex.Message}");
+            Helpers.DebugLog.WriteLine($"[ProtocolParser] YAML exception detail: {ex}");
         }
 
         /// <summary>处理接收到的原始字节数据，返回解析出的帧列表</summary>

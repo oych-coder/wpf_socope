@@ -69,6 +69,9 @@ namespace serial_scope_wpf.Models
 
         [YamlMember(Alias = "checksum_size")]
         public int? ChecksumSize { get; set; } = 1;             // 校验和大小（字节）
+
+        [YamlMember(Alias = "endianness")]
+        public string Endianness { get; set; } = "little";     // 帧级字节序（当前主要用于 YAML 配置兼容保留）
     }
 
     /// <summary>

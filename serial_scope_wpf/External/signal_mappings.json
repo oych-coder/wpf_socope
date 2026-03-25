@@ -35,9 +35,9 @@
         { "signal": "antVolt", "offsetByte": 32, "type": "uint8", "unit": "" },
         { "signal": "dev1_blm_handle", "offsetByte": 1, "type": "uint8", "unit": "" },
         { "signal": "dev2_blm_handle", "offsetByte": 11, "type": "uint8", "unit": "" },
-        { "signal": "dev3_blm_handle", "offsetByte": 21, "type": "uint8", "unit": "" }
-        
-       
+        { "signal": "dev3_blm_handle", "offsetByte": 21, "type": "uint8", "unit": "" },
+		{ "signal": "mbl_sw_ver", "offsetByte": 34, "type": "uint8", "unit": "" },
+		{ "signal": "userRstReason", "offsetByte": 35, "type": "uint8", "unit": "" }       
       ]
     },
     {
@@ -55,7 +55,9 @@
         { "signal": "antVolt", "offsetByte": 32, "type": "uint8", "unit": "" },
         { "signal": "dev1_blm_handle", "offsetByte": 1, "type": "uint8", "unit": "" },
         { "signal": "dev2_blm_handle", "offsetByte": 11, "type": "uint8", "unit": "" },
-        { "signal": "dev3_blm_handle", "offsetByte": 21, "type": "uint8", "unit": "" }
+        { "signal": "dev3_blm_handle", "offsetByte": 21, "type": "uint8", "unit": "" },
+		{ "signal": "mbl_sw_ver", "offsetByte": 34, "type": "uint8", "unit": "" },
+		{ "signal": "userRstReason", "offsetByte": 35, "type": "uint8", "unit": "" }   
       ]
     }
   ]

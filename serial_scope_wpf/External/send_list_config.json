@@ -1,0 +1,13 @@
+{
+  "dbcSendFrames": [],
+  "rawSendItems": [
+    {
+      "index": 1,
+      "data": "00 11 22 33 44 55 66 77",
+      "type": 1,
+      "interval": 100,
+      "count": 1,
+      "isSelected": true
+    }
+  ]
+}

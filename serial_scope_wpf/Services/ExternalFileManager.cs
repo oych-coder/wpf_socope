@@ -86,16 +86,13 @@ namespace serial_scope_wpf.Services
                 }
 
                 // 3. 寻找信号映射文件 (json)
-                var jsonFiles = Directory.GetFiles(_configDirectory, "*.json");
-                if (jsonFiles.Length > 0)
+                // 必须使用固定文件名，避免误选 send_list_config.json 等非信号映射文件
+                var defaultMappingPath = Path.Combine(_configDirectory, "signal_mappings.json");
+                _signalMappingFilePath = File.Exists(defaultMappingPath) ? defaultMappingPath : string.Empty;
+
+                if (string.IsNullOrEmpty(_signalMappingFilePath))
                 {
-                    _signalMappingFilePath = jsonFiles[0];
-                }
-                else
-                {
-                    // 尝试查找signal_mappings.json
-                    var defaultMappingPath = Path.Combine(_configDirectory, "signal_mappings.json");
-                    _signalMappingFilePath = File.Exists(defaultMappingPath) ? defaultMappingPath : string.Empty;
+                    DebugLog.WriteLine($"Signal mapping file not found by fixed name: {defaultMappingPath}");
                 }
 
                 // 4. 设置日志目录
