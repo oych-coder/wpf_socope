@@ -1249,7 +1249,8 @@ namespace serial_scope_wpf.ViewModels
                 new ReplaySpeedOption("批量 100x", 100, 200),
                 new ReplaySpeedOption("批量 200x", 200, 200),
                 new ReplaySpeedOption("批量 400x", 400, 200),
-                new ReplaySpeedOption("批量 800x", 800, 200)
+                new ReplaySpeedOption("批量 800x", 800, 200),
+                new ReplaySpeedOption("批量 1600x", 1600, 200)
             };
         }
 

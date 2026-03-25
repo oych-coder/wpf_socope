@@ -857,7 +857,7 @@ namespace serial_scope_wpf.Controls
 
             if (Signals == null) return;
 
-            DebugLog.WriteLine($"[InitChannelsFromSignals] Initializing {Signals.Count} channels from signals\n");
+            DebugLog.WriteLine($"[InitChannelsFromSignals] Initializing {Signals.Count} channels (BufferCapacity={PlotChannel.DefaultBufferCapacity})\n");
 
             foreach (var signal in Signals)
             {

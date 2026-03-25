@@ -752,7 +752,7 @@ namespace serial_scope_wpf.ViewModels
 
                 EnsureConfigFilePath();
 
-                DebugLog.WriteLine("应用配置已加载");
+                DebugLog.WriteLine($"应用配置已加载 | Plot.BufferCapacity={Models.PlotChannel.DefaultBufferCapacity}, EnableLod={Models.PlotChannel.EnableLodBuffers}");
             }
             catch (Exception ex)
             {

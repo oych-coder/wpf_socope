@@ -10,7 +10,7 @@ namespace serial_scope_wpf.Models
     /// </summary>
     public sealed class PlotChannel
     {
-        /// <summary>默认缓冲区容量（可由配置覆盖）</summary>
+        /// <summary>默认缓冲区容量（可由 appsettings.json 中 Plot.BufferCapacity 覆盖）</summary>
         public static int DefaultBufferCapacity { get; set; } = 500_000;
         /// <summary>是否启用LOD缓存（降采样缓存）</summary>
         public static bool EnableLodBuffers { get; set; } = true;
