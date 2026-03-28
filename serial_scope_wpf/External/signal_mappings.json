@@ -36,8 +36,18 @@
         { "signal": "dev1_blm_handle", "offsetByte": 1, "type": "uint8", "unit": "" },
         { "signal": "dev2_blm_handle", "offsetByte": 11, "type": "uint8", "unit": "" },
         { "signal": "dev3_blm_handle", "offsetByte": 21, "type": "uint8", "unit": "" },
-		{ "signal": "mbl_sw_ver", "offsetByte": 34, "type": "uint8", "unit": "" },
-		{ "signal": "userRstReason", "offsetByte": 35, "type": "uint8", "unit": "" }       
+        { "signal": "mbl_sw_ver", "offsetByte": 34, "type": "uint8", "unit": "" },
+        { "signal": "userRstReason", "offsetByte": 35, "type": "uint8", "unit": "" },
+        { "signal": "dev1_con_interval", "offsetByte": 8, "type": "uint8", "unit": "" },
+        { "signal": "dev1_con_latency", "offsetByte": 9, "type": "uint8", "unit": "" }, 
+        { "signal": "dev2_con_interval", "offsetByte": 18, "type": "uint8", "unit": "" },
+        { "signal": "dev2_con_latency", "offsetByte": 19, "type": "uint8", "unit": "" },   
+        { "signal": "dev3_con_interval", "offsetByte": 28, "type": "uint8", "unit": "" },
+        { "signal": "dev3_con_latency", "offsetByte": 29, "type": "uint8", "unit": "" },
+        { "signal": "dev1_blm_lostPacketRate", "offsetByte": 7, "type": "uint8", "unit": "" },    
+        { "signal": "dev2_blm_lostPacketRate", "offsetByte": 17, "type": "uint8", "unit": "" },    
+        { "signal": "dev3_blm_lostPacketRate", "offsetByte": 27, "type": "uint8", "unit": "" }    
+                       
       ]
     },
     {
@@ -56,8 +66,17 @@
         { "signal": "dev1_blm_handle", "offsetByte": 1, "type": "uint8", "unit": "" },
         { "signal": "dev2_blm_handle", "offsetByte": 11, "type": "uint8", "unit": "" },
         { "signal": "dev3_blm_handle", "offsetByte": 21, "type": "uint8", "unit": "" },
-		{ "signal": "mbl_sw_ver", "offsetByte": 34, "type": "uint8", "unit": "" },
-		{ "signal": "userRstReason", "offsetByte": 35, "type": "uint8", "unit": "" }   
+        { "signal": "mbl_sw_ver", "offsetByte": 34, "type": "uint8", "unit": "" },
+        { "signal": "userRstReason", "offsetByte": 35, "type": "uint8", "unit": "" },
+        { "signal": "dev1_con_interval", "offsetByte": 8, "type": "uint8", "unit": "" },
+        { "signal": "dev1_con_latency", "offsetByte": 9, "type": "uint8", "unit": "" }, 
+        { "signal": "dev2_con_interval", "offsetByte": 18, "type": "uint8", "unit": "" },
+        { "signal": "dev2_con_latency", "offsetByte": 19, "type": "uint8", "unit": "" },   
+        { "signal": "dev3_con_interval", "offsetByte": 28, "type": "uint8", "unit": "" },
+        { "signal": "dev3_con_latency", "offsetByte": 29, "type": "uint8", "unit": "" },
+        { "signal": "dev1_blm_lostPacketRate", "offsetByte": 7, "type": "uint8", "unit": "" },    
+        { "signal": "dev2_blm_lostPacketRate", "offsetByte": 17, "type": "uint8", "unit": "" },    
+        { "signal": "dev3_blm_lostPacketRate", "offsetByte": 27, "type": "uint8", "unit": "" }     
       ]
     }
   ]
