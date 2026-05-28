@@ -10,6 +10,14 @@ namespace serial_scope_wpf.Models
         public string Version { get; set; } = "2.0";
         public string Name { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
+
+        /// <summary>
+        /// 协议类型：hex（默认，二进制帧协议）或 at（AT 文本指令协议）
+        /// 决定串口数据的分帧和解析方式
+        /// </summary>
+        [YamlMember(Alias = "protocol_type")]
+        public string ProtocolType { get; set; } = "hex";
+
         public Dictionary<string, string> Nodes { get; set; } = new();
         public YamlFrameProtocol Protocol { get; set; } = new();
         public Dictionary<string, YamlFrameDefinition> Frames { get; set; } = new();

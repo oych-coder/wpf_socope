@@ -31,5 +31,10 @@ namespace serial_scope_wpf.Services
         /// 验证帧校验和
         /// </summary>
         bool ValidateChecksum(byte[] data, FrameDefinition frameDef);
+
+        /// <summary>
+        /// 获取当前加载的协议类型（"hex" 或 "at"），默认 "hex"
+        /// </summary>
+        string ProtocolType { get; }
     }
 }

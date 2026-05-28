@@ -271,6 +271,7 @@ namespace serial_scope_wpf.ViewModels
             // 加载外部文件
             Task.Run(async () => await _externalFileManager.LoadAllFilesAsync()).Wait();
             ReloadSignalMappingsAndSignals();
+            SyncProtocolModeToSerialService();  // 将协议类型同步到串口服务
             SetupSignalMappingWatcher();
             _serialService.ConnectionStatusChanged += OnConnectionStatusChanged;
             _serialService.ErrorOccurred += OnSerialError;
@@ -1049,17 +1050,27 @@ namespace serial_scope_wpf.ViewModels
                 }
 
                 // 记录串口原始数据到日志文件（回放兼容格式）
-                _rawLogger.LogReceived(frame.RawData, now);
+                // AT 模式使用文本记录，Hex 模式使用二进制 hex dump
+                if (frame.IsAtFrame)
+                {
+                    _rawLogger.LogReceivedText(frame.AtRawLine ?? "", now);
+                }
+                else
+                {
+                    _rawLogger.LogReceived(frame.RawData, now);
+                }
 
                 // 创建Trace条目并入队（由10ms定时器批量刷新到UI）
+                // AT 模式：FrameId 显示命令名，Data 显示原始文本
+                // Hex 模式：FrameId 显示命令码十六进制，Data 显示 hex dump
                 // 注意：日志写入由 TraceViewModel._frameWriter 负责（P0 Writer），此处不再双写
                 var traceEntry = new TraceEntry
                 {
                     TimeStamp = $"{(now - _baseTime).TotalSeconds:F3}",
-                    FrameId = $"0x{frame.Cmd:X2}",
+                    FrameId = frame.IsAtFrame ? $"AT:{frame.CmdName}" : $"0x{frame.Cmd:X2}",
                     Direction = "Rx",
-                    Length = frame.Length.ToString(),
-                    Data = BitConverter.ToString(frame.Data ?? Array.Empty<byte>()).Replace("-", " "),
+                    Length = frame.IsAtFrame ? (frame.AtParams?.Length.ToString() ?? "0") : frame.Length.ToString(),
+                    Data = frame.IsAtFrame ? (frame.AtRawLine ?? "") : BitConverter.ToString(frame.Data ?? Array.Empty<byte>()).Replace("-", " "),
                     RawData = frame.Data ?? Array.Empty<byte>()
                 };
                 _traceEntryQueue.Enqueue(traceEntry);
@@ -1125,15 +1136,23 @@ namespace serial_scope_wpf.ViewModels
             var now = DateTime.Now;
 
             // 记录串口发送数据到日志文件（回放兼容格式）
-            _rawLogger.LogSent(frame.RawData, now);
+            // AT 模式使用文本记录，Hex 模式使用二进制 hex dump
+            if (frame.IsAtFrame)
+            {
+                _rawLogger.LogReceivedText(frame.AtRawLine ?? "", now, "TX");
+            }
+            else
+            {
+                _rawLogger.LogSent(frame.RawData, now);
+            }
 
             var txEntry = new TraceEntry
             {
                 TimeStamp = $"{(now - _baseTime).TotalSeconds:F3}",
-                FrameId = $"0x{frame.Cmd:X2}",
+                FrameId = frame.IsAtFrame ? $"AT:{frame.CmdName}" : $"0x{frame.Cmd:X2}",
                 Direction = "Tx",
-                Length = frame.Length.ToString(),
-                Data = BitConverter.ToString(frame.Data ?? Array.Empty<byte>()).Replace("-", " "),
+                Length = frame.IsAtFrame ? (frame.AtParams?.Length.ToString() ?? "0") : frame.Length.ToString(),
+                Data = frame.IsAtFrame ? (frame.AtRawLine ?? "") : BitConverter.ToString(frame.Data ?? Array.Empty<byte>()).Replace("-", " "),
                 RawData = frame.Data ?? Array.Empty<byte>()
             };
             _traceEntryQueue.Enqueue(txEntry);
@@ -1195,16 +1214,23 @@ namespace serial_scope_wpf.ViewModels
                 frame.Channel = isChannel1 ? 1 : 2;
 
                 // 记录原始数据到日志（双串口模式使用通道标签 CH1/CH2，与回放兼容）
-                _rawLogger.LogChannel(frame.RawData, now, channelLabel);
+                if (frame.IsAtFrame)
+                {
+                    _rawLogger.LogReceivedText(frame.AtRawLine ?? "", now, channelLabel);
+                }
+                else
+                {
+                    _rawLogger.LogChannel(frame.RawData, now, channelLabel);
+                }
 
                 // 创建 Trace 条目，Direction 使用通道标签
                 var traceEntry = new TraceEntry
                 {
                     TimeStamp = $"{(now - _baseTime).TotalSeconds:F3}",
-                    FrameId = $"0x{frame.Cmd:X2}",
+                    FrameId = frame.IsAtFrame ? $"AT:{frame.CmdName}" : $"0x{frame.Cmd:X2}",
                     Direction = channelLabel,
-                    Length = frame.Length.ToString(),
-                    Data = BitConverter.ToString(frame.Data ?? Array.Empty<byte>()).Replace("-", " "),
+                    Length = frame.IsAtFrame ? (frame.AtParams?.Length.ToString() ?? "0") : frame.Length.ToString(),
+                    Data = frame.IsAtFrame ? (frame.AtRawLine ?? "") : BitConverter.ToString(frame.Data ?? Array.Empty<byte>()).Replace("-", " "),
                     RawData = frame.Data ?? Array.Empty<byte>()
                 };
                 _traceEntryQueue.Enqueue(traceEntry);
@@ -1295,10 +1321,19 @@ namespace serial_scope_wpf.ViewModels
 
         /// <summary>
         /// 解码信号并更新Plot
+        /// 支持 Hex 模式（按 Cmd 字节匹配）和 AT 模式（按 CmdName 字符串匹配）
         /// 注意：目前更新所有信号，阶段5完成后将只更新已添加到Plot的信号
         /// </summary>
         private void DecodeAndUpdateSignals(SerialFrame frame)
         {
+            // AT 模式帧：按命令名称查找映射，按参数索引解码
+            if (frame.IsAtFrame)
+            {
+                DecodeAtSignals(frame);
+                return;
+            }
+
+            // Hex 模式帧：按命令码查找映射，按字节偏移解码（原有逻辑）
             var fields = _mappingService.GetFieldsForCmd(frame.Cmd);
             // 调试日志：记录0x16/0xA7解析过程
             if (frame.Cmd == 0x16 || frame.Cmd == 0xA7)
@@ -1324,6 +1359,28 @@ namespace serial_scope_wpf.ViewModels
                 {
                     // 调试日志：信号在Signals集合中找不到
                     DebugLog.WriteLine($"[DecodeSignals] WARNING: signal '{field.Signal}' not found in Signals collection!");
+                }
+            }
+        }
+
+        /// <summary>
+        /// AT 模式信号解码：按 CmdName 查找映射，按 ParamIndex 从参数列表中提取值
+        /// </summary>
+        private void DecodeAtSignals(SerialFrame frame)
+        {
+            if (string.IsNullOrEmpty(frame.CmdName) || frame.AtParams == null) return;
+
+            var fields = _mappingService.GetFieldsForCmdName(frame.CmdName);
+            if (fields.Count == 0) return;
+
+            foreach (var field in fields)
+            {
+                var signal = Signals.FirstOrDefault(s => s.Name == field.Signal);
+                if (signal != null)
+                {
+                    var decodedValue = SignalMappingService.DecodeAtField(frame.AtParams, field);
+                    signal.Value = decodedValue ?? "decode error";
+                    signal.Unit = field.Unit;
                 }
             }
         }
@@ -1650,6 +1707,26 @@ namespace serial_scope_wpf.ViewModels
             return result;
         }
 
+        /// <summary>
+        /// 将 ProtocolParser 加载的协议类型同步到 SerialService
+        /// 在加载/重新加载配置后调用
+        /// </summary>
+        private void SyncProtocolModeToSerialService()
+        {
+            var protocolType = _protocolParser.ProtocolType;
+            var mode = string.Equals(protocolType, "at", StringComparison.OrdinalIgnoreCase)
+                ? ProtocolMode.AT
+                : ProtocolMode.Hex;
+
+            _serialService.CurrentProtocolMode = mode;
+            if (_serialService2 != null)
+            {
+                _serialService2.CurrentProtocolMode = mode;
+            }
+
+            DebugLog.WriteLine($"[MainViewModel] SerialService protocol mode synced to: {mode} (from protocol_type='{protocolType}')");
+        }
+
         private void ReloadSignalMappingsAndSignals()
         {
             var signalStatus = string.Empty;
@@ -1917,6 +1994,7 @@ namespace serial_scope_wpf.ViewModels
                             // 通知相关ViewModel重新加载数据
                             SendReplayViewModel.ReloadDbcMessages();
                             ReloadSignalMappingsAndSignals();
+                            SyncProtocolModeToSerialService();  // 配置切换后同步协议模式
                             ApplySignalPalette();
                             SetupSignalMappingWatcher();
                             DebugLog.WriteLine("已通知ViewModel重新加载数据");

@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "serial_scope_wpf", "serial_
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "flush_serial_test", "..\flush_serial_test\flush_serial_test.csproj", "{5DD064F1-1D83-4288-B829-51DFAC6CAD78}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "WpfApp_audio_plot", "..\WpfApp_audio_plot\WpfApp_audio_plot.csproj", "{07C48315-BD7E-4A83-9CED-13B98D6F1128}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -21,6 +23,10 @@ Global
 		{5DD064F1-1D83-4288-B829-51DFAC6CAD78}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{5DD064F1-1D83-4288-B829-51DFAC6CAD78}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{5DD064F1-1D83-4288-B829-51DFAC6CAD78}.Release|Any CPU.Build.0 = Release|Any CPU
+		{07C48315-BD7E-4A83-9CED-13B98D6F1128}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{07C48315-BD7E-4A83-9CED-13B98D6F1128}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{07C48315-BD7E-4A83-9CED-13B98D6F1128}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{07C48315-BD7E-4A83-9CED-13B98D6F1128}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -158,8 +158,8 @@ namespace serial_scope_wpf.Services
 
         public IReadOnlyList<FieldMapping> GetFieldsForCmd(byte cmd)
         {
-            // 尝试直接按字节值匹配
-            var mapping = _root.Mappings.FirstOrDefault(m => m.Cmd == cmd);
+            // 尝试直接按字节值匹配（仅匹配 Hex 模式映射，即 cmdName 为空的映射）
+            var mapping = _root.Mappings.FirstOrDefault(m => string.IsNullOrEmpty(m.CmdName) && m.Cmd == cmd);
             if (mapping != null)
             {
                 //DebugLog.WriteLine($"[SignalMappingService] Found {mapping.Fields.Count} fields for CMD 0x{cmd:X2} (byte match)");
@@ -167,6 +167,27 @@ namespace serial_scope_wpf.Services
             }
 
            // DebugLog.WriteLine($"[SignalMappingService] No mapping found for CMD 0x{cmd:X2}");
+            return Array.Empty<FieldMapping>();
+        }
+
+        /// <summary>
+        /// 根据 AT 命令名称获取字段映射（AT 模式专用）
+        /// 例如 cmdName="WS_DATA" 匹配 signal_mappings.json 中 "cmdName": "WS_DATA" 的映射
+        /// </summary>
+        public IReadOnlyList<FieldMapping> GetFieldsForCmdName(string cmdName)
+        {
+            if (string.IsNullOrEmpty(cmdName))
+                return Array.Empty<FieldMapping>();
+
+            var mapping = _root.Mappings.FirstOrDefault(m =>
+                !string.IsNullOrEmpty(m.CmdName) &&
+                string.Equals(m.CmdName, cmdName, StringComparison.OrdinalIgnoreCase));
+
+            if (mapping != null)
+            {
+                return mapping.Fields;
+            }
+
             return Array.Empty<FieldMapping>();
         }
 
@@ -182,6 +203,102 @@ namespace serial_scope_wpf.Services
             }
             // 按信号名称去重，保留第一个出现的
             return allFields.GroupBy(f => f.Signal).Select(g => g.First()).ToList();
+        }
+
+        /// <summary>
+        /// 解码 AT 文本帧中的单个字段值
+        /// 从逗号分隔的参数列表中按 ParamIndex 取值，再按 Type 转换
+        /// </summary>
+        /// <param name="atParams">AT 命令的参数数组（逗号分隔后的字符串列表）</param>
+        /// <param name="field">字段映射规则（使用 ParamIndex 定位参数）</param>
+        /// <returns>解码后的字符串值，null 表示无法解码</returns>
+        public static string? DecodeAtField(string[] atParams, FieldMapping field)
+        {
+            if (atParams == null || !field.ParamIndex.HasValue)
+                return null;
+
+            int idx = field.ParamIndex.Value;
+            if (idx < 0 || idx >= atParams.Length)
+                return null;
+
+            var paramValue = atParams[idx].Trim();
+
+            try
+            {
+                switch (field.Type.ToLowerInvariant())
+                {
+                    case "string":
+                        // 字符串类型：直接返回参数文本
+                        return paramValue;
+
+                    case "decimal":
+                    case "int":
+                    case "int32":
+                        // 整数类型：解析为整数后应用因子
+                        if (int.TryParse(paramValue, System.Globalization.NumberStyles.Any,
+                            System.Globalization.CultureInfo.InvariantCulture, out int intVal))
+                        {
+                            return (intVal * field.Factor).ToString();
+                        }
+                        // 尝试 hex 格式（0x 前缀）
+                        if (paramValue.StartsWith("0x", StringComparison.OrdinalIgnoreCase) &&
+                            int.TryParse(paramValue.AsSpan(2), System.Globalization.NumberStyles.HexNumber,
+                            System.Globalization.CultureInfo.InvariantCulture, out int hexVal))
+                        {
+                            return (hexVal * field.Factor).ToString();
+                        }
+                        return null;
+
+                    case "uint8":
+                    case "uint16":
+                    case "uint32":
+                        // 无符号整数
+                        if (uint.TryParse(paramValue, System.Globalization.NumberStyles.Any,
+                            System.Globalization.CultureInfo.InvariantCulture, out uint uintVal))
+                        {
+                            return (uintVal * field.Factor).ToString();
+                        }
+                        return null;
+
+                    case "int8":
+                    case "int16":
+                        // 有符号小整数
+                        if (int.TryParse(paramValue, System.Globalization.NumberStyles.Any,
+                            System.Globalization.CultureInfo.InvariantCulture, out int sintVal))
+                        {
+                            return (sintVal * field.Factor).ToString();
+                        }
+                        return null;
+
+                    case "float":
+                    case "float32":
+                    case "double":
+                        // 浮点类型
+                        if (double.TryParse(paramValue, System.Globalization.NumberStyles.Any,
+                            System.Globalization.CultureInfo.InvariantCulture, out double dblVal))
+                        {
+                            return (dblVal * field.Factor).ToString("F3");
+                        }
+                        return null;
+
+                    case "hex":
+                        // 十六进制字符串：直接返回原始文本（不转数值）
+                        return paramValue;
+
+                    default:
+                        // 未知类型：尝试当数值解析，失败则返回原始字符串
+                        if (double.TryParse(paramValue, System.Globalization.NumberStyles.Any,
+                            System.Globalization.CultureInfo.InvariantCulture, out double defaultVal))
+                        {
+                            return (defaultVal * field.Factor).ToString();
+                        }
+                        return paramValue;
+                }
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         // 解码单个字段的值为字符串（已应用因子与单位），返回 null 表示不能解码

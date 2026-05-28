@@ -1052,13 +1052,41 @@ namespace serial_scope_wpf.ViewModels
             double seconds = (frame.Timestamp - baseTime).TotalSeconds;
             _plotViewModel.CurrentTime = seconds;
 
+            // AT 模式帧：按命令名称查找映射，按参数索引解码
+            if (frame.IsAtFrame)
+            {
+                if (string.IsNullOrEmpty(frame.CmdName) || frame.AtParams == null) return;
+
+                var fields = _mappingService.GetFieldsForCmdName(frame.CmdName);
+                foreach (var f in fields)
+                {
+                    var decoded = serial_scope_wpf.Services.SignalMappingService.DecodeAtField(frame.AtParams, f);
+                    if (decoded == null) continue;
+
+                    if (signalLookup.TryGetValue(f.Signal, out var signalVm))
+                    {
+                        signalVm.Value = decoded;
+                        if (!string.IsNullOrEmpty(f.Unit))
+                        {
+                            signalVm.Unit = f.Unit;
+                        }
+                        if (!isSampled)
+                        {
+                            signalVm.ConfirmValue();
+                        }
+                    }
+                }
+                return;
+            }
+
+            // Hex 模式帧：按命令码查找映射，按字节偏移解码（原有逻辑）
             if (frame.Data == null)
             {
                 return;
             }
 
-            var fields = _mappingService.GetFieldsForCmd(frame.Cmd);
-            foreach (var f in fields)
+            var hexFields = _mappingService.GetFieldsForCmd(frame.Cmd);
+            foreach (var f in hexFields)
             {
                 var decoded = serial_scope_wpf.Services.SignalMappingService.DecodeField(frame.Data, f);
                 if (decoded == null)

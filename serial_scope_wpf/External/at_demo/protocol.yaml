@@ -1,0 +1,21 @@
+version: "2.0"
+name: "AT指令协议示例"
+description: "ESP32/BLE设备AT指令协议，支持实时上报解析和波形显示"
+
+# 协议类型：at（AT文本指令模式，\r\n分帧）
+# 切换此目录为配置目录后，串口服务将自动切换为AT文本模式
+protocol_type: at
+
+nodes:
+  master: "上位机"
+  slave: "ESP32设备"
+
+# AT模式不需要帧协议定义（无帧头/长度/校验），以下为占位
+protocol:
+  format:
+    header: []
+    checksum_type: "none"
+  timing:
+    inter_frame_timeout: 100
+    response_timeout: 1000
+    min_frame_interval: 10

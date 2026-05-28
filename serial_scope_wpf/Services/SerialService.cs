@@ -8,6 +8,17 @@ using System.Management;
 namespace serial_scope_wpf.Services
 {
     /// <summary>
+    /// 协议模式枚举：决定串口数据的分帧和解析方式
+    /// </summary>
+    public enum ProtocolMode
+    {
+        /// <summary>Hex 二进制帧模式（55 AA 帧头 + 长度 + CRC）</summary>
+        Hex,
+        /// <summary>AT 文本指令模式（\r\n 行结束符分帧）</summary>
+        AT
+    }
+
+    /// <summary>
     /// 串口服务实现
     /// </summary>
     public sealed class SerialService : ISerialService, IDisposable
@@ -32,6 +43,16 @@ namespace serial_scope_wpf.Services
         private const int FrameLengthFieldSize = 2;
         private const int FrameLengthComplementSize = 2;
         private const int FrameCrcSize = 2;
+
+        // ── AT 模式专用字段 ──
+        /// <summary>当前协议模式（Hex 或 AT），由外部设置</summary>
+        public ProtocolMode CurrentProtocolMode { get; set; } = ProtocolMode.Hex;
+        // AT 模式行缓冲区（累积文本直到遇到 \r\n）
+        private readonly System.Text.StringBuilder _atLineBuffer = new();
+        private const int MaxAtLineBufferChars = 4096; // AT 行缓冲区最大字符数，防止异常堆积
+        // AT 上报/响应匹配：+CMD_NAME:params 或 +CMD_NAME（无参数）
+        private static readonly System.Text.RegularExpressions.Regex _atResponseRegex =
+            new System.Text.RegularExpressions.Regex(@"^\+([A-Za-z_][A-Za-z0-9_]*)(?::(.*))?$");
 
         public event EventHandler<SerialFrame>? DataReceived;
         public event EventHandler<SerialFrame>? DataSent;
@@ -205,6 +226,7 @@ namespace serial_scope_wpf.Services
                             // 停止空闲分帧监控并清理缓存
                             StopIdleFrameMonitor();
                             _receiveBuffer.Clear();
+                            _atLineBuffer.Clear();
                             _lastReceiveTicks = 0;
 
                             DebugLog.WriteLine("SerialService.DisconnectAsync: Successfully disconnected");
@@ -332,6 +354,198 @@ namespace serial_scope_wpf.Services
         {
             try
             {
+                // 根据协议模式分发到不同的处理路径
+                if (CurrentProtocolMode == ProtocolMode.AT)
+                {
+                    HandleAtDataReceived();
+                }
+                else
+                {
+                    HandleHexDataReceived();
+                }
+            }
+            catch (Exception ex)
+            {
+                DebugLog.WriteLine($"SerialService.SerialPort_DataReceived: Exception occurred while reading serial data | {ex}");
+
+                // 致命错误（端口拔出、权限丢失等）：自动断开并通知上层
+                if (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException)
+                {
+                    HandleFatalSerialError(ex);
+                }
+            }
+        }
+
+        /// <summary>
+        /// AT 模式数据接收处理：按 \r\n 行结束符分帧，每完整行生成一个 SerialFrame
+        /// </summary>
+        private void HandleAtDataReceived()
+        {
+            List<SerialFrame>? completedFrames = null;
+
+            lock (_lock)
+            {
+                if (_serialPort == null || !_serialPort.IsOpen) return;
+
+                var bytesToRead = _serialPort.BytesToRead;
+                if (bytesToRead <= 0) return;
+
+                var buffer = new byte[bytesToRead];
+                _serialPort.Read(buffer, 0, bytesToRead);
+
+                // 将接收到的字节追加到 AT 行缓冲区
+                var text = System.Text.Encoding.UTF8.GetString(buffer);
+                _atLineBuffer.Append(text);
+
+                // 防溢出：超过最大字符数时清空
+                if (_atLineBuffer.Length > MaxAtLineBufferChars)
+                {
+                    DebugLog.WriteLine("SerialService.HandleAtDataReceived: AT line buffer overflow, clearing");
+                    _atLineBuffer.Clear();
+                    return;
+                }
+
+                // 提取所有完整行（以 \r\n 或 \n 结尾）
+                completedFrames = ExtractAtLines();
+            }
+
+            // 在锁外触发事件
+            if (completedFrames != null)
+            {
+                foreach (var frame in completedFrames)
+                {
+                    DataReceived?.Invoke(this, frame);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 从 AT 行缓冲区中提取所有完整行，转为 SerialFrame
+        /// 跳过 "OK" / "ERROR" 等纯状态行，只处理 +CMD:params 格式的上报/响应
+        /// </summary>
+        private List<SerialFrame>? ExtractAtLines()
+        {
+            List<SerialFrame>? frames = null;
+            var bufStr = _atLineBuffer.ToString();
+
+            int searchStart = 0;
+            while (true)
+            {
+                // 查找行结束符 \r\n 或 \n
+                int lineEnd = bufStr.IndexOf('\n', searchStart);
+                if (lineEnd < 0) break;
+
+                // 提取一行（去掉 \r\n）
+                var line = bufStr.Substring(searchStart, lineEnd - searchStart).TrimEnd('\r');
+                searchStart = lineEnd + 1;
+
+                // 跳过空行和纯状态行
+                var trimmedLine = line.Trim();
+                if (string.IsNullOrEmpty(trimmedLine)) continue;
+                if (trimmedLine == "OK" || trimmedLine == "ERROR" || trimmedLine == "FAIL" ||
+                    trimmedLine == "SEND OK" || trimmedLine == "SEND FAIL" || trimmedLine == "ready")
+                    continue;
+
+                // 尝试解析 AT 响应/上报行
+                var frame = BuildAtSerialFrame(trimmedLine);
+                if (frame != null)
+                {
+                    frames ??= new List<SerialFrame>();
+                    frames.Add(frame);
+                }
+            }
+
+            // 移除已处理的部分，保留未完成的行
+            if (searchStart > 0)
+            {
+                _atLineBuffer.Remove(0, searchStart);
+            }
+
+            return frames;
+        }
+
+        /// <summary>
+        /// 将 AT 文本行解析为 SerialFrame
+        /// 支持 +CMD_NAME:params 格式（上报/响应）
+        /// 不生成帧的行会被忽略（如 AT+CMD 发送指令、纯数据行等）
+        /// </summary>
+        private static SerialFrame? BuildAtSerialFrame(string line)
+        {
+            // 匹配 +CMD_NAME:params
+            var match = _atResponseRegex.Match(line);
+            if (!match.Success) return null;
+
+            string cmdName = match.Groups[1].Value;
+            string? paramsPart = match.Groups[2].Success ? match.Groups[2].Value : null;
+
+            // 解析参数
+            string[] atParams;
+            if (string.IsNullOrEmpty(paramsPart))
+            {
+                atParams = Array.Empty<string>();
+            }
+            else
+            {
+                atParams = SplitAtParams(paramsPart);
+            }
+
+            var rawBytes = System.Text.Encoding.UTF8.GetBytes(line);
+
+            return new SerialFrame
+            {
+                Timestamp = DateTime.Now,
+                Direction = "Rx",
+                RawData = rawBytes,
+                CmdName = cmdName,
+                AtParams = atParams,
+                AtRawLine = line,
+                Data = rawBytes,
+                Length = (ushort)rawBytes.Length,
+                Cmd = 0
+            };
+        }
+
+        /// <summary>
+        /// 智能分割 AT 参数：按逗号分隔，尊重双引号包裹
+        /// </summary>
+        private static string[] SplitAtParams(string paramsPart)
+        {
+            var result = new List<string>();
+            bool inQuote = false;
+            int start = 0;
+
+            for (int i = 0; i < paramsPart.Length; i++)
+            {
+                char c = paramsPart[i];
+                if (c == '"') inQuote = !inQuote;
+                else if (c == ',' && !inQuote)
+                {
+                    result.Add(StripQuotes(paramsPart.Substring(start, i - start)));
+                    start = i + 1;
+                }
+            }
+            if (start <= paramsPart.Length)
+                result.Add(StripQuotes(paramsPart.Substring(start)));
+
+            return result.ToArray();
+        }
+
+        /// <summary>去除参数两端的双引号</summary>
+        private static string StripQuotes(string s)
+        {
+            s = s.Trim();
+            if (s.Length >= 2 && s[0] == '"' && s[^1] == '"')
+                return s[1..^1];
+            return s;
+        }
+
+        /// <summary>
+        /// Hex 模式数据接收处理（原有逻辑，重构提取为独立方法）
+        /// </summary>
+        private void HandleHexDataReceived()
+        {
+            try
+            {
                 List<byte[]>? completedFrames = null;
                 lock (_lock)
                 {
@@ -385,43 +599,52 @@ namespace serial_scope_wpf.Services
             }
             catch (Exception ex)
             {
-                DebugLog.WriteLine($"SerialService.SerialPort_DataReceived: Exception occurred while reading serial data | {ex}");
+                DebugLog.WriteLine($"SerialService.HandleHexDataReceived: Exception occurred while reading serial data | {ex}");
 
                 // 致命错误（端口拔出、权限丢失等）：自动断开并通知上层
                 if (ex is IOException || ex is UnauthorizedAccessException || ex is InvalidOperationException)
                 {
-                    var portName = "(unknown)";
-                    try { portName = _serialPort?.PortName ?? portName; } catch { }
-
-                    // 后台线程安全断开，不阻塞当前回调
-                    Task.Run(() =>
-                    {
-                        try
-                        {
-                            lock (_lock)
-                            {
-                                if (_serialPort != null)
-                                {
-                                    _serialPort.DataReceived -= SerialPort_DataReceived;
-                                    try { _serialPort.Close(); } catch { }
-                                    try { _serialPort.Dispose(); } catch { }
-                                    _serialPort = null;
-                                    StopIdleFrameMonitor();
-                                    _receiveBuffer.Clear();
-                                    _lastReceiveTicks = 0;
-                                }
-                            }
-                            ConnectionStatusChanged?.Invoke(this, false);
-                        }
-                        catch (Exception cleanupEx)
-                        {
-                            DebugLog.WriteLine($"SerialService: Cleanup after fatal error failed | {cleanupEx.Message}");
-                        }
-                    });
-
-                    ErrorOccurred?.Invoke(this, $"串口 {portName} 通信异常已断开（{ex.GetType().Name}）");
+                    HandleFatalSerialError(ex);
                 }
             }
+        }
+
+        /// <summary>
+        /// 致命串口错误处理：后台线程安全断开，通知上层
+        /// </summary>
+        private void HandleFatalSerialError(Exception ex)
+        {
+            var portName = "(unknown)";
+            try { portName = _serialPort?.PortName ?? portName; } catch { }
+
+            // 后台线程安全断开，不阻塞当前回调
+            Task.Run(() =>
+            {
+                try
+                {
+                    lock (_lock)
+                    {
+                        if (_serialPort != null)
+                        {
+                            _serialPort.DataReceived -= SerialPort_DataReceived;
+                            try { _serialPort.Close(); } catch { }
+                            try { _serialPort.Dispose(); } catch { }
+                            _serialPort = null;
+                            StopIdleFrameMonitor();
+                            _receiveBuffer.Clear();
+                            _atLineBuffer.Clear();
+                            _lastReceiveTicks = 0;
+                        }
+                    }
+                    ConnectionStatusChanged?.Invoke(this, false);
+                }
+                catch (Exception cleanupEx)
+                {
+                    DebugLog.WriteLine($"SerialService: Cleanup after fatal error failed | {cleanupEx.Message}");
+                }
+            });
+
+            ErrorOccurred?.Invoke(this, $"串口 {portName} 通信异常已断开（{ex.GetType().Name}）");
         }
 
         /// <summary>

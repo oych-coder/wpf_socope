@@ -297,29 +297,53 @@ namespace serial_scope_wpf.ViewModels
                     }
                     writer.Write('\t');
 
-                    // 列 3: FrameId
-                    writer.Write("0x");
-                    writer.Write(HexCharsUpper[frame.Cmd >> 4]);
-                    writer.Write(HexCharsUpper[frame.Cmd & 0xF]);
+                    // 列 3: FrameId（AT 模式显示命令名，Hex 模式显示命令码十六进制）
+                    if (frame.IsAtFrame)
+                    {
+                        writer.Write("AT:");
+                        writer.Write(frame.CmdName ?? "?");
+                    }
+                    else
+                    {
+                        writer.Write("0x");
+                        writer.Write(HexCharsUpper[frame.Cmd >> 4]);
+                        writer.Write(HexCharsUpper[frame.Cmd & 0xF]);
+                    }
                     writer.Write('\t');
 
                     // 列 4: Direction
                     writer.Write(frame.Direction);
                     writer.Write('\t');
 
-                    // 列 5: Length
-                    writer.Write(frame.Length);
+                    // 列 5: Length（AT 模式显示参数个数，Hex 模式显示字节长度）
+                    if (frame.IsAtFrame)
+                    {
+                        writer.Write(frame.AtParams?.Length ?? 0);
+                    }
+                    else
+                    {
+                        writer.Write(frame.Length);
+                    }
                     writer.Write('\t');
 
-                    // 列 6: Data (hex string) — 逐字节写入，零 string 分配
-                    var data = frame.Data ?? Array.Empty<byte>();
-                    if (data.Length > 0)
+                    // 列 6: Data
+                    // AT 模式：直接写入原始文本行
+                    // Hex 模式：逐字节写入十六进制（零 string 分配）
+                    if (frame.IsAtFrame)
                     {
-                        for (int i = 0; i < data.Length; i++)
+                        writer.Write(frame.AtRawLine ?? "");
+                    }
+                    else
+                    {
+                        var data = frame.Data ?? Array.Empty<byte>();
+                        if (data.Length > 0)
                         {
-                            if (i > 0) writer.Write(' ');
-                            writer.Write(HexCharsUpper[data[i] >> 4]);
-                            writer.Write(HexCharsUpper[data[i] & 0xF]);
+                            for (int i = 0; i < data.Length; i++)
+                            {
+                                if (i > 0) writer.Write(' ');
+                                writer.Write(HexCharsUpper[data[i] >> 4]);
+                                writer.Write(HexCharsUpper[data[i] & 0xF]);
+                            }
                         }
                     }
                     writer.Write('\t');

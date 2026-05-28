@@ -16,6 +16,9 @@ namespace serial_scope_wpf.Services
         private FrameSynchronizer? _frameSynchronizer;
         private string _currentProtocolFilePath = string.Empty;
 
+        /// <summary>当前加载的协议类型（"hex" 或 "at"），默认 "hex"</summary>
+        public string ProtocolType { get; private set; } = "hex";
+
         /// <summary>加载协议定义文件</summary>
         public async Task<bool> LoadProtocolDefinitionAsync(string filePath)
         {
@@ -99,8 +102,20 @@ namespace serial_scope_wpf.Services
                 // 保存帧协议定义
                 _frameProtocol = yamlProtocol.Protocol ?? new YamlFrameProtocol();
 
-                // 初始化帧同步器
-                _frameSynchronizer = new FrameSynchronizer(_frameProtocol);
+                // 保存协议类型（hex / at）
+                ProtocolType = string.IsNullOrWhiteSpace(yamlProtocol.ProtocolType) ? "hex" : yamlProtocol.ProtocolType.Trim().ToLowerInvariant();
+                Helpers.DebugLog.WriteLine($"[ProtocolParser] Protocol type: {ProtocolType}");
+
+                // AT 模式不需要帧同步器（使用行结束符分帧）
+                if (ProtocolType == "at")
+                {
+                    _frameSynchronizer = null;
+                }
+                else
+                {
+                    // 初始化帧同步器
+                    _frameSynchronizer = new FrameSynchronizer(_frameProtocol);
+                }
 
                 _frameDefinitions.Clear();
 

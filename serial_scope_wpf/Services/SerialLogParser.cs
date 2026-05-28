@@ -6,6 +6,7 @@ namespace serial_scope_wpf.Services
     /// <summary>
     /// 简化的串口日志解析器（从 ProtocolTest 迁移的最小实现）
     /// 供回放服务使用：ParseLogFile 返回 SerialFrame 列表
+    /// 支持 Hex 帧（55 AA 开头）和 AT 文本帧（+CMD:params 或 AT+CMD 格式）
     /// </summary>
     public class SerialLogParser
     {
@@ -15,6 +16,11 @@ namespace serial_scope_wpf.Services
         private readonly Regex _timestampRegex = new Regex(@"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}) - ");
         // 快速匹配方向标识，用于检测日志类型
         private static readonly Regex _directionRegex = new Regex(@"\d{3} - (TX|RX|CH1|CH2) ");
+
+        // AT 上报/响应匹配：+CMD_NAME:param1,param2,...  或  +CMD_NAME（无参数）
+        private static readonly Regex _atResponseRegex = new Regex(@"^\+([A-Za-z_][A-Za-z0-9_]*)(?::(.*))?$");
+        // AT 发送命令匹配：AT+CMD_NAME=params 或 AT+CMD_NAME? 或 AT+CMD_NAME
+        private static readonly Regex _atCommandRegex = new Regex(@"^AT\+([A-Za-z_][A-Za-z0-9_]*)(?:[=?](.*))?$");
 
         /// <summary>日志类型枚举</summary>
         public enum LogType
@@ -147,11 +153,7 @@ namespace serial_scope_wpf.Services
 
             var timestamp = DateTime.Parse(match.Groups[1].Value);
             var direction = match.Groups[2].Value;
-            var hexData = match.Groups[3].Value;
-
-            var bytes = ParseHexData(hexData);
-            if (bytes == null || bytes.Length < 4) return null;
-            if (bytes[0] != 0x55 || bytes[1] != 0xAA) return null;
+            var payload = match.Groups[3].Value;
 
             // 根据方向标识设置通道号：CH1=1, CH2=2, TX/RX=0（单串口）
             int channel = direction switch
@@ -160,6 +162,16 @@ namespace serial_scope_wpf.Services
                 "CH2" => 2,
                 _ => 0
             };
+
+            // 先尝试 AT 文本帧解析（+CMD:params 或 AT+CMD=params）
+            var atFrame = TryParseAtLine(payload, timestamp, direction, channel);
+            if (atFrame != null)
+                return atFrame;
+
+            // 再尝试 Hex 帧解析（55 AA 开头的二进制帧）
+            var bytes = ParseHexData(payload);
+            if (bytes == null || bytes.Length < 4) return null;
+            if (bytes[0] != 0x55 || bytes[1] != 0xAA) return null;
 
             var frame = new SerialFrame
             {
@@ -171,6 +183,118 @@ namespace serial_scope_wpf.Services
 
             if (!TryParseProtocolYamlFormat(frame)) return null;
             return frame;
+        }
+
+        /// <summary>
+        /// 尝试将 payload 解析为 AT 文本帧
+        /// 支持格式：
+        ///   "+WS_DATA:0,4,test"     → CmdName=WS_DATA, AtParams=["0","4","test"]
+        ///   "+BLEADDR:24:0a:c4:..."  → CmdName=BLEADDR, AtParams=["24:0a:c4:..."]（冒号后整体作为单参数由信号映射决定拆分）
+        ///   "AT+CWMODE=1"            → CmdName=CWMODE, AtParams=["1"]
+        ///   "AT+RESTORE"             → CmdName=RESTORE, AtParams=[]
+        ///   "OK"                     → 跳过（不生成帧）
+        /// </summary>
+        private SerialFrame? TryParseAtLine(string payload, DateTime timestamp, string direction, int channel)
+        {
+            // 跳过纯状态响应（OK / ERROR / FAIL 等）
+            var trimmed = payload.Trim();
+            if (string.IsNullOrEmpty(trimmed)) return null;
+            if (trimmed == "OK" || trimmed == "ERROR" || trimmed == "FAIL" || trimmed == "SEND OK" || trimmed == "SEND FAIL")
+                return null;
+
+            string? cmdName = null;
+            string? paramsPart = null;
+
+            // 匹配 +CMD_NAME:params（上报/响应格式）
+            var atRespMatch = _atResponseRegex.Match(trimmed);
+            if (atRespMatch.Success)
+            {
+                cmdName = atRespMatch.Groups[1].Value;
+                paramsPart = atRespMatch.Groups[2].Success ? atRespMatch.Groups[2].Value : null;
+            }
+            else
+            {
+                // 匹配 AT+CMD_NAME=params 或 AT+CMD_NAME? 或 AT+CMD_NAME（发送命令格式）
+                var atCmdMatch = _atCommandRegex.Match(trimmed);
+                if (atCmdMatch.Success)
+                {
+                    cmdName = atCmdMatch.Groups[1].Value;
+                    paramsPart = atCmdMatch.Groups[2].Success ? atCmdMatch.Groups[2].Value : null;
+                }
+            }
+
+            if (cmdName == null) return null;
+
+            // 解析参数列表：按逗号分隔（注意：参数内部可能包含引号包裹的字符串）
+            string[] atParams;
+            if (string.IsNullOrEmpty(paramsPart))
+            {
+                atParams = Array.Empty<string>();
+            }
+            else
+            {
+                atParams = SplitAtParams(paramsPart);
+            }
+
+            // 将 AT 原始文本编码为 RawData（用于 Trace 显示和日志兼容）
+            var rawBytes = System.Text.Encoding.UTF8.GetBytes(trimmed);
+
+            return new SerialFrame
+            {
+                Timestamp = timestamp,
+                Direction = direction,
+                RawData = rawBytes,
+                Channel = channel,
+                CmdName = cmdName,
+                AtParams = atParams,
+                AtRawLine = trimmed,
+                // AT 帧的 Data 和 Cmd 置空/默认，下游通过 IsAtFrame 判断走 AT 解码路径
+                Data = rawBytes,
+                Length = (ushort)rawBytes.Length,
+                Cmd = 0
+            };
+        }
+
+        /// <summary>
+        /// 智能分割 AT 参数：按逗号分隔，但尊重双引号包裹的字符串
+        /// 例如: "0,4,\"hello,world\"" → ["0", "4", "hello,world"]
+        /// </summary>
+        private static string[] SplitAtParams(string paramsPart)
+        {
+            var result = new List<string>();
+            bool inQuote = false;
+            int start = 0;
+
+            for (int i = 0; i < paramsPart.Length; i++)
+            {
+                char c = paramsPart[i];
+                if (c == '"')
+                {
+                    inQuote = !inQuote;
+                }
+                else if (c == ',' && !inQuote)
+                {
+                    result.Add(StripQuotes(paramsPart.Substring(start, i - start)));
+                    start = i + 1;
+                }
+            }
+
+            // 添加最后一个参数
+            if (start <= paramsPart.Length)
+            {
+                result.Add(StripQuotes(paramsPart.Substring(start)));
+            }
+
+            return result.ToArray();
+        }
+
+        /// <summary>去除参数两端的双引号</summary>
+        private static string StripQuotes(string s)
+        {
+            s = s.Trim();
+            if (s.Length >= 2 && s[0] == '"' && s[^1] == '"')
+                return s[1..^1];
+            return s;
         }
 
         /// <summary>
@@ -284,8 +408,38 @@ namespace serial_scope_wpf.Services
         /// </summary>
         public int Channel { get; set; }
 
+        // ── AT 模式扩展字段 ──
+
+        /// <summary>
+        /// AT 命令名称（AT 模式专用），例如 "WS_DATA"、"BLEADDR"
+        /// Hex 模式下为 null 或空字符串
+        /// </summary>
+        public string? CmdName { get; set; }
+
+        /// <summary>
+        /// AT 命令参数列表（AT 模式专用），逗号分隔后的各参数字符串
+        /// 例如 "+WS_DATA:0,4,test" → ["0", "4", "test"]
+        /// Hex 模式下为 null
+        /// </summary>
+        public string[]? AtParams { get; set; }
+
+        /// <summary>
+        /// AT 原始文本行（AT 模式专用），保存完整的 AT 响应/上报文本
+        /// 例如 "+WS_DATA:0,4,test"
+        /// </summary>
+        public string? AtRawLine { get; set; }
+
+        /// <summary>
+        /// 是否为 AT 模式帧（true=AT文本帧, false=Hex二进制帧）
+        /// </summary>
+        public bool IsAtFrame => !string.IsNullOrEmpty(CmdName);
+
         public override string ToString()
         {
+            if (IsAtFrame)
+            {
+                return $"{Timestamp:yyyy-MM-dd HH:mm:ss.fff} - {Direction} - AT:{CmdName} Params:{string.Join(",", AtParams ?? Array.Empty<string>())}";
+            }
             return $"{Timestamp:yyyy-MM-dd HH:mm:ss.fff} - {Direction} - Cmd:0x{Cmd:X2} Len:{Length} Data:{BitConverter.ToString(Data).Replace("-", " ")}";
         }
     }

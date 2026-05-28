@@ -115,6 +115,21 @@ namespace serial_scope_wpf.Services
             });
         }
 
+        /// <summary>
+        /// 记录 AT 文本行（AT 模式专用，直接记录原始文本，不做 hex 转换）
+        /// 生成格式：2026-03-07 15:42:35.216 - RX +WS_DATA:0,4,test
+        /// </summary>
+        public void LogReceivedText(string textLine, DateTime timestamp, string direction = "RX")
+        {
+            if (_disposed || string.IsNullOrEmpty(textLine)) return;
+            _queue.TryAdd(new LogEntry
+            {
+                Direction = direction,
+                Timestamp = timestamp,
+                AtTextLine = textLine  // AT 文本行直接记录，不走 hex 转换
+            });
+        }
+
         /// <summary>后台线程：从队列中取出日志条目并写入文件</summary>
         private async Task ProcessQueueAsync()
         {
@@ -189,17 +204,33 @@ namespace serial_scope_wpf.Services
             }
 
             // 写入数据行
-            if (_writer != null && entry.RawData != null)
+            if (_writer != null)
             {
-                // 格式：2026-03-07 15:42:35.216 - RX 55 AA 0A 00 F5 FF ...
-                var timeStr = entry.Timestamp.ToString("yyyy-MM-dd HH:mm:ss.fff");
-                var hexData = BitConverter.ToString(entry.RawData).Replace("-", " ");
-                _writer.Write(timeStr);
-                _writer.Write(" - ");
-                _writer.Write(entry.Direction);
-                _writer.Write(' ');
-                _writer.WriteLine(hexData);
-                _hasWrittenData = true;
+                // AT 文本行模式：直接写入原始文本
+                if (entry.AtTextLine != null)
+                {
+                    // 格式：2026-03-07 15:42:35.216 - RX +WS_DATA:0,4,test
+                    var timeStr = entry.Timestamp.ToString("yyyy-MM-dd HH:mm:ss.fff");
+                    _writer.Write(timeStr);
+                    _writer.Write(" - ");
+                    _writer.Write(entry.Direction);
+                    _writer.Write(' ');
+                    _writer.WriteLine(entry.AtTextLine);
+                    _hasWrittenData = true;
+                }
+                else if (entry.RawData != null)
+                {
+                    // Hex 模式：转换为十六进制字符串
+                    // 格式：2026-03-07 15:42:35.216 - RX 55 AA 0A 00 F5 FF ...
+                    var timeStr = entry.Timestamp.ToString("yyyy-MM-dd HH:mm:ss.fff");
+                    var hexData = BitConverter.ToString(entry.RawData).Replace("-", " ");
+                    _writer.Write(timeStr);
+                    _writer.Write(" - ");
+                    _writer.Write(entry.Direction);
+                    _writer.Write(' ');
+                    _writer.WriteLine(hexData);
+                    _hasWrittenData = true;
+                }
             }
         }
 
@@ -273,6 +304,8 @@ namespace serial_scope_wpf.Services
             public bool IsStartSession { get; set; }
             public bool IsStopSession { get; set; }
             public string? FilePath { get; set; }
+            /// <summary>AT 模式：直接记录的文本行（非 null 时跳过 hex 转换）</summary>
+            public string? AtTextLine { get; set; }
         }
     }
 }

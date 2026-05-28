@@ -49,6 +49,11 @@ namespace serial_scope_wpf.Services
         bool EnableAutoResponse { get; set; }
 
         /// <summary>
+        /// 当前协议模式（Hex 二进制帧 或 AT 文本指令），影响数据分帧方式
+        /// </summary>
+        ProtocolMode CurrentProtocolMode { get; set; }
+
+        /// <summary>
         /// 数据接收事件
         /// </summary>
         event EventHandler<SerialFrame>? DataReceived;

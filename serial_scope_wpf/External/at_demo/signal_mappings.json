@@ -1,0 +1,45 @@
+{
+  "mappings": [
+    {
+      "cmdName": "WS_DATA",
+      "fields": [
+        { "signal": "ws_conn_id", "paramIndex": 0, "type": "int", "unit": "" },
+        { "signal": "ws_data_len", "paramIndex": 1, "type": "int", "unit": "bytes" },
+        { "signal": "ws_payload", "paramIndex": 2, "type": "string", "unit": "" }
+      ]
+    },
+    {
+      "cmdName": "RSSI",
+      "fields": [
+        { "signal": "wifi_rssi", "paramIndex": 0, "type": "int", "unit": "dBm" }
+      ]
+    },
+    {
+      "cmdName": "TEMP",
+      "fields": [
+        { "signal": "device_temp", "paramIndex": 0, "type": "float", "unit": "°C" },
+        { "signal": "device_humidity", "paramIndex": 1, "type": "float", "unit": "%" }
+      ]
+    },
+    {
+      "cmdName": "BATT",
+      "fields": [
+        { "signal": "battery_voltage", "paramIndex": 0, "type": "float", "unit": "V", "factor": 0.001 },
+        { "signal": "battery_percent", "paramIndex": 1, "type": "int", "unit": "%" }
+      ]
+    },
+    {
+      "cmdName": "BLECONN",
+      "fields": [
+        { "signal": "ble_conn_index", "paramIndex": 0, "type": "int", "unit": "" },
+        { "signal": "ble_remote_addr", "paramIndex": 1, "type": "string", "unit": "" }
+      ]
+    },
+    {
+      "cmdName": "ADV_DATA",
+      "fields": [
+        { "signal": "adv_hex_data", "paramIndex": 0, "type": "hex", "unit": "" }
+      ]
+    }
+  ]
+}
