@@ -1,7 +1,117 @@
 ---
 name: seri## 功能实现逻辑
 - 按帧头识别协议帧，提取数据区并校验
+- 字段解析按大小端## 功能实现逻辑
+- 按帧头识别协议帧，提取数据区并校验
 - 字段解析按大小端/位偏移组合，再进行物理值换算
+- SignalMapping 驱动 Plot/Trace 的信号显示与单位
+- 串口接收采用## 数据源格式
+
+### ASCII 指令格式（AT 模式）
+```
+AT+CMD=param1,param2\r\n          → 发送命令
++CMD:result1,result2\r\n          → 上报/响应（被解析为信号）
+OK\r\n                            → 状态行（跳过，不生成帧）
+```
+- 以换行符（\r\n）为帧结束标志
+- 可打印字符，直接显示
+- 协议类型：`protocol_type: at`（protocol.yaml）
+- 信号映射：按 `cmdName` 字符串匹配 + `paramIndex` 参数索引提取
+
+### AT 支持的上报格式
+| 格式 | 示例 | 说明 |
+|------|------|------|
+| 上报/响应 | `+TEMP:25.3,65.2` | CmdName=TEMP, Params=[25.3, 65.2] |
+| 查询响应 | `+BLEADDR:"24:0a:c4:d6:e4:46"` | 双引号包裹的参数自动去引号 |
+| 发送命令 | `AT+CWMODE=1` | CmdName=CWMODE, Params=[1] |
+| 无参数命令 | `AT+RESTORE` | CmdName=RESTORE, Params=[] |
+| 状态行 | `OK` / `ERROR` / `FAIL` | 跳过，不生成 SerialFrame |20ms兜底"的策略
+- **AT 模式**：按 \r\n 行结束符分帧，正则匹配 +CMD:params 格式提取命令名和参数列表
+
+## 双协议模式（ProtocolMode）
+
+### 协议模式枚举
+```csharp
+public enum ProtocolMode
+{
+    Hex,  // 二进制帧模式（55 AA 帧头 + 长度 + CRC）
+    AT    // AT 文本指令模式（\r\n 行结束符分帧）
+}
+```
+
+### 协议模式切换
+- `protocol.yaml` 中 `protocol_type: at` 或 `protocol_type: hex`（默认 hex）
+- 加载配置时 `ProtocolParser.ProtocolType` 读取协议类型
+- `MainViewModel.SyncProtocolModeToSerialService()` 将类型同步到 SerialService
+- AT 模式跳过 FrameSynchronizer 初始化（无需帧头/长度/校验组包）
+
+### AT 模式数据接收（SerialService）
+```
+串口接收字节 → UTF8 解码 → 追加到 _atLineBuffer
+  ↓
+ExtractAtLines()：查找 \r\n 行边界
+  ↓
+跳过状态行（OK/ERROR/FAIL/SEND OK/SEND FAIL/ready）
+  ↓
+BuildAtSerialFrame()：正则匹配 +CMD_NAME:params
+  ↓
+SplitAtParams()：智能分割参数（逗号分隔，尊重双引号）
+  ↓
+生成 SerialFrame（CmdName + AtParams + AtRawLine）
+  ↓
+触发 DataReceived 事件
+```
+
+### AT 行缓冲区
+- `StringBuilder _atLineBuffer`，最大 4096 字符
+- 超限自动清空，防止异常堆积
+- 断开连接时清空
+
+### SerialFrame AT 扩展字段
+```csharp
+public string? CmdName { get; set; }        // AT 命令名（如 "WS_DATA"）
+public string[]? AtParams { get; set; }      // 参数数组（逗号分隔后）
+public string? AtRawLine { get; set; }       // 原始文本行
+public bool IsAtFrame => !string.IsNullOrEmpty(CmdName);
+```
+
+## AT 信号映射（signal_mappings.json）
+
+### AT 模式映射格式
+```json
+{
+  "mappings": [
+    {
+      "cmdName": "TEMP",
+      "fields": [
+        { "signal": "device_temp", "paramIndex": 0, "type": "float", "unit": "°C" },
+        { "signal": "device_humidity", "paramIndex": 1, "type": "float", "unit": "%" }
+      ]
+    }
+  ]
+}
+```
+- `cmdName`（字符串）替代 `cmd`（字节值）做命令匹配
+- `paramIndex`（int）替代 `offsetByte`（字节偏移）定位参数
+- `GetFieldsForCmdName(string)` 按命令名匹配，`GetFieldsForCmd(byte)` 仅匹配 Hex 映射（cmdName 为空的映射）
+
+### AT 字段解码（DecodeAtField）
+支持的 Type 类型：
+| Type | 说明 | 示例 |
+|------|------|------|
+| string | 字符串直接返回 | "hello" → "hello" |
+| int/int32/decimal | 整数解析 + Factor | "25" × 0.1 → "2.5" |
+| uint8/uint16/uint32 | 无符号整数 | "3820" → "3820" |
+| int8/int16 | 有符号小整数 | "-67" → "-67" |
+| float/float32/double | 浮点数 + Factor | "25.3" × 1.0 → "25.300" |
+| hex | 十六进制字符串直接返回 | "020A0607FF" |
+| 默认 | 尝试数值解析，失败返回原始字符串 | |
+
+## AT 配置目录（External/at_demo/）
+- `protocol.yaml`：`protocol_type: at`
+- `signal_mappings.json`：AT 命令映射（cmdName + paramIndex）
+- `replayLogs/at_sample.txt`：AT 回放示例日志
+- 通过上位机"选择配置文件目录"切换到此目录即可启用 AT 模式合，再进行物理值换算
 - SignalMapping 驱动 Plot/Trace 的信号显示与单位
 - 串口接收采用"立即组包 + 空闲20ms兜底"的策略
 
@@ -15,10 +125,21 @@ name: seri## 功能实现逻辑
 - 生成的 `.txt` 文件可直接用于数据回放（与 SerialLogParser 格式兼容）
 
 ### 日志文件格式
+
+#### Hex 模式
 ```
 2026-03-07 15:42:35.216 - RX 55 AA 0A 00 F5 FF 01 02 03 04 05 06 07 08 09 0A CB 2C
 2026-03-07 15:42:35.220 - TX 55 AA 08 00 F7 FF 01 02 03 04 05 06
 ```
+
+#### AT 模式
+```
+2026-03-30 15:42:35.216 - RX +TEMP:25.3,65.2
+2026-03-30 15:42:35.316 - RX +RSSI:-67
+2026-03-30 15:42:35.420 - TX AT+CWMODE=1
+```
+- AT 模式使用 `LogReceivedText()` 直接记录原始文本行（不做 hex 转换）
+- 每行格式与 Hex 模式相同：`时间戳 - 方向 内容`
 - 每行格式：`时间戳 - 方向 HEX数据`
 - 时间戳：`yyyy-MM-dd HH:mm:ss.fff`（绝对时间，毫秒精度）
 - 方向：`RX`（接收）或 `TX`（发送）
@@ -49,6 +170,11 @@ description: 解析串口通信协议帧和信号字段。当用户涉及协议�
 - ✅ 串口错误处理（ErrorOccurred 事件，致命错误自动断开）
 - ✅ 连接异常预检测（端口不存在/被占用，ConnectAsync 内部捕获）
 - ✅ 0x16/0xA7 相关信号映射补全，支持多设备 handle/状态解析
+- ✅ AT 指令协议支持（双协议模式：Hex 二进制帧 + AT 文本指令，通过 protocol_type 配置切换）
+- ✅ AT 行分帧（\r\n 行结束符，SerialService AT 模式行缓冲区）
+- ✅ AT 信号解码（按 CmdName 匹配 + ParamIndex 参数索引提取）
+- ✅ AT 日志记录（SerialRawLogger.LogReceivedText，文本直接写入，回放兼容）
+- ✅ AT 回放解析（SerialLogParser 自动检测 AT/Hex 格式）
 
 ## 功能实现逻辑
 - 按帧头识别协议帧，提取数据区并校验

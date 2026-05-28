@@ -38,6 +38,7 @@
   - ✅ 状态栏重构（ConnectionDisplayText 统一显示，指示灯灰/绿/红三色）
   - ✅ 串口错误处理增强（ErrorOccurred 事件，致命错误自动断开+UI通知）
   - ✅ 回放日志类型自动检测（CH1/CH2 双通道 vs TX/RX 单通道）
+  - ✅ AT 指令协议支持（ProtocolMode.AT，\r\n 行分帧，+CMD:params 解析，AT 信号解码到 Plot/Trace，AT 日志回放）
 
 ### 待完成功能
 - 🔄 多文件连续回放
@@ -49,7 +50,7 @@
 - DI：Microsoft.Extensions.DependencyInjection
 - 绘图：WPF DrawingContext 自绘（FrameworkElement.OnRender，零依赖，GPU加速）
 - 通信：System.IO.Ports（串口）
-- 数据格式：ASCII指令格式 / Hex十六进制格式 / DBC文件支持
+- 数据格式：ASCII指令格式 / Hex十六进制格式 / DBC文件支持 / AT指令协议（+CMD:params）
 
 ### 构建和运行状态
 - **构建**：✅ 成功（dotnet build），0 错误 0 警告。
@@ -63,6 +64,7 @@
 - 实现串口通信、数据解析、帧校验。
 - 双串口监控模式（DualMonitor）：CH1+CH2 同时监听，只收不发。
 - 串口错误处理：ErrorOccurred 事件，致命错误自动断开。
+- AT 指令协议：ProtocolMode.AT，\r\n 行分帧，+CMD:params 解析，AT 信号解码。
 - 技能：System.IO.Ports, 异步通信, 协议解析。
 
 ### 2. Signal Plot（信号绘图）
@@ -155,6 +157,7 @@
 5q. 状态栏重构（已完成：ConnectionDisplayText 统一显示，指示灯灰/绿/红三色）
 5r. 串口错误处理增强（已完成：ErrorOccurred 事件，致命错误自动断开+UI通知）
 5s. 回放日志类型自动检测（已完成：CH1/CH2 双通道 vs TX/RX 单通道）
+5t. AT 指令协议支持（已完成：ProtocolMode.AT，\r\n 行分帧，+CMD:params 解析，AT 信号解码到 Plot/Trace，AT 日志回放）
 ```
 
 ### 开发原则
@@ -170,7 +173,7 @@
 - DI：Microsoft.Extensions.DependencyInjection
 - 绘图：WPF DrawingContext 自绘（FrameworkElement.OnRender，零依赖，GPU 加速）
 - 通信：System.IO.Ports（串口）
-- 数据格式：ASCII 指令格式 / Hex 十六进制格式
+- 数据格式：ASCII 指令格式 / Hex 十六进制格式 / AT 指令协议（+CMD:params）
 
 # 注意：如果 DBC 文件中包含 DLC > 8 的消息（例如 RSSIData 或 BLMEventState），
 # 请在 Vector/CANdb++ 或其他编辑器中启用 CAN FD 支持，或在消息属性中将帧类型设为 CAN FD。
@@ -267,6 +270,11 @@ serial_scope_wpf/
 │   ├── protocol.yaml               # YAML 协议定义
 │   ├── signal_mappings.json        # 信号映射配置
 │   ├── replayLogs/                 # 回放日志文件目录
+│   ├── at_demo/                    # AT 指令协议示例配置目录
+│   │   ├── protocol.yaml           # AT 协议定义（protocol_type: at）
+│   │   ├── signal_mappings.json    # AT 信号映射（CmdName + ParamIndex）
+│   │   ├── at_sample.txt           # AT 示例回放日志
+│   │   └── README.md               # AT 协议说明
 │   └── README.md
 ├── Resources/
 │   ├── Styles/                     # 样式资源

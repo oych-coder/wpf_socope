@@ -17,6 +17,7 @@ description: 处理串口数据回放功能。当用户涉及日志回放、日�
 - ✅ 串口原始数据日志自动保存（SerialRawLogger → .txt，回放兼容格式）
 - ✅ 日志类型自动检测（CH1/CH2 双通道 vs TX/RX 单通道，SerialLogParser.DetectLogType）
 - ✅ 默认回放速度对齐 800x，速度档位包含 32x~800x 高倍选项
+- ✅ AT 文本帧回放（SerialLogParser 自动检测 AT/Hex 格式，AT 帧按 CmdName 解码信号到 Plot）
 - 🔄 多文件连续回放（规划中）
 
 ## 功能实现逻辑
@@ -252,9 +253,44 @@ PlotViewModel 接收 → 显示在波形图
 |------|-------|----------------------|
 | 文件头 | 有（时间/串口/波特率） | 无 |
 | 时间格式 | 相对时间（秒偏移） | 绝对时间（yyyy-MM-dd HH:mm:ss.fff） |
-| 数据内容 | 帧ID/帧名/帧长度 + 帧内容 | 仅原始 HEX 字节 |
+| 数据内容 | 帧ID/帧名/帧长度 + 帧内容 | 仅原始 HEX 字节 或 AT 文本 |
 | 生成方式 | TraceViewModel 写入 | SerialRawLogger 后台异步写入 |
 | 回放支持 | ✅ | ✅（SerialLogParser 兼容） |
+
+## AT 文本帧回放
+
+### AT 日志格式
+```
+2026-03-30 10:00:00.000 - RX +TEMP:24.5,62.1
+2026-03-30 10:00:00.100 - RX +RSSI:-55
+2026-03-30 10:00:00.200 - RX +BATT:3820,92
+2026-03-30 10:00:02.500 - RX +WS_DATA:0,5,hello
+2026-03-30 10:00:03.800 - RX +BLECONN:0,"24:0a:c4:d6:e4:46"
+```
+
+### 自动格式检测（SerialLogParser）
+- `ParseLine()` 先尝试 AT 文本帧解析（`TryParseAtLine`），匹配 `+CMD:params` 或 `AT+CMD=params` 格式
+- AT 解析失败则回退到 Hex 帧解析（`ParseHexData` + 55 AA 帧头检测）
+- 无需手动指定日志类型，同一日志文件可混合 AT 和 Hex 行
+
+### AT 回放数据流
+```
+SerialLogParser.ParseLine(line)
+  ↓
+TryParseAtLine(): 正则匹配 +CMD_NAME:params / AT+CMD_NAME=params
+  ↓
+生成 SerialFrame (IsAtFrame=true, CmdName, AtParams, AtRawLine)
+  ↓
+ReplayViewModel.UpdatePlotForFrame():
+  ├── frame.IsAtFrame? → GetFieldsForCmdName() + DecodeAtField()
+  └── else → GetFieldsForCmd() + DecodeField() (Hex 原有逻辑)
+  ↓
+Plot 信号更新 + Trace 显示
+```
+
+### AT 跳过行
+以下内容在回放解析时被跳过，不生成 SerialFrame：
+- `OK` / `ERROR` / `FAIL` / `SEND OK` / `SEND FAIL` / `ready`
 
 ## 日志类型自动检测（双串口/单串口）
 
