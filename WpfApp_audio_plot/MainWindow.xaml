@@ -3,45 +3,56 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:WpfApp_audio_plot"
+        xmlns:controls="clr-namespace:WpfApp_audio_plot.Controls"
         mc:Ignorable="d"
-        Title="Serial Monitor" Height="500" Width="900">
-    <Grid Margin="12">
+        Title="Audio Signal Monitor" Height="600" Width="1000">
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8" Grid.Row="0">
-            <TextBlock Text="Port:" VerticalAlignment="Center" Margin="0,0,6,0" />
-            <ComboBox x:Name="PortComboBox" Width="120" MinWidth="120" Margin="0,0,12,0" />
+        <!-- ═══ 工具栏 ═══ -->
+        <Border Grid.Row="0"  Padding="8,6">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="Port:"  VerticalAlignment="Center" Margin="0,0,6,0" />
+                <ComboBox x:Name="PortComboBox" Width="100" MinWidth="100" Margin="0,0,12,0"
+                          BorderBrush="#555" />
 
-            <TextBlock Text="Baud:" VerticalAlignment="Center" Margin="0,0,6,0" />
-            <TextBox x:Name="BaudTextBox" Width="90" Text="115200" Margin="0,0,12,0" />
+                <TextBlock Text="Baud:" Foreground="#A0A8B0" VerticalAlignment="Center" Margin="0,0,6,0" />
+                <TextBox x:Name="BaudTextBox" Width="80" Text="115200" Margin="0,0,12,0"
+                       BorderBrush="#555" />
 
-            <Button x:Name="StartButton" Content="Start" Width="80" Margin="0,0,8,0" Click="StartButton_Click" />
-            <Button x:Name="StopButton" Content="Stop" Width="80" Margin="0,0,12,0" Click="StopButton_Click" IsEnabled="False" />
+                <Button x:Name="StartButton" Content="Start" Width="70" Margin="0,0,8,0"
+                        Click="StartButton_Click"
+                        BorderThickness="0" />
+                <Button x:Name="StopButton" Content="Stop" Width="70" Margin="0,0,12,0"
+                        Click="StopButton_Click" IsEnabled="False"
+                       BorderThickness="0" />
 
-            <Button x:Name="RefreshButton" Content="Refresh Ports" Width="80" Margin="0,0,12,0" Click="RefreshButton_Click" />
+                <Button x:Name="RefreshButton" Content="Refresh" Width="70" Margin="0,0,12,0"
+                        Click="RefreshButton_Click"
+                       BorderBrush="#555" />
 
-            <!-- Virtualization Controls -->
-            <CheckBox x:Name="AutoScrollCheckBox" Content="Auto Scroll" VerticalAlignment="Center" IsChecked="True" Margin="0,0,12,0"/>
-            <TextBlock x:Name="LineInfoText" Text="Total Lines: 0" VerticalAlignment="Center" Margin="0,0,12,0" />
-            <TextBlock x:Name="MemoryInfoText" Text="Mem: 0.0 MB" VerticalAlignment="Center" Foreground="#0078D4" FontWeight="Bold" />
-        </StackPanel>
+                <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" Margin="4,0,12,0" />
 
-        <ListView x:Name="LogListView"
-                 Grid.Row="1"
-                 FontFamily="Consolas"
-                 FontSize="13"
-                 VirtualizingStackPanel.IsVirtualizing="True"
-                 VirtualizingStackPanel.VirtualizationMode="Recycling"
-                 ScrollViewer.IsDeferredScrollingEnabled="True">
-            <ListView.ItemTemplate>
-                <DataTemplate>
-                    <TextBlock Text="{Binding}" />
-                </DataTemplate>
-            </ListView.ItemTemplate>
-        </ListView>
+                <TextBlock x:Name="FrameCountText" Text="Frames: 0" 
+                           VerticalAlignment="Center" Margin="0,0,12,0" FontFamily="Consolas" />
+                <TextBlock x:Name="FrameRateText" Text="Rate: 0.0 fps" 
+                           VerticalAlignment="Center" FontFamily="Consolas" />
+            </StackPanel>
+        </Border>
+
+        <!-- ═══ 曲线绘制区域 ═══ -->
+        <controls:DualSignalPlotControl x:Name="PlotControl" Grid.Row="1" />
+
+        <!-- ═══ 状态栏 ═══ -->
+        <Border Grid.Row="2"  Padding="8,4">
+            <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="StatusText" Text="Ready" Foreground="#70A070"
+                           VerticalAlignment="Center" FontSize="11" FontFamily="Consolas" />
+            </StackPanel>
+        </Border>
     </Grid>
 </Window>
