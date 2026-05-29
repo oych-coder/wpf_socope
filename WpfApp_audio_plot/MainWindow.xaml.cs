@@ -80,6 +80,7 @@ namespace WpfApp_audio_plot
             try
             {
                 PlotControl.ClearAll();
+                PlotControl.IsRunning = true;
                 _totalFrames = 0;
                 _frameCountWindow = 0;
                 _fpsWindowStart = DateTime.UtcNow;
@@ -99,9 +100,10 @@ namespace WpfApp_audio_plot
         private void StopButton_Click(object sender, RoutedEventArgs e)
         {
             StopSerial();
+            PlotControl.IsRunning = false;
             StartButton.IsEnabled = true;
             StopButton.IsEnabled = false;
-            StatusText.Text = "Stopped";
+            StatusText.Text = "已暂停 — 滚轮=缩放 拖拽=平移";
         }
 
         private void StartSerial(string portName, int baudRate)
