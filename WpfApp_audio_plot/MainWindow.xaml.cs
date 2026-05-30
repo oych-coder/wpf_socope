@@ -11,8 +11,8 @@ namespace WpfApp_audio_plot
         private readonly object _frameLock = new();
         private readonly List<byte> _frameBuffer = new(4096);
 
-        // Frame: 55AA + energy(2B) + min(2B) + max(2B) + mean(2B) + p2p(2B) + pcm[256×2B LE] + checksum(2B) = 526 bytes
-        private const int FrameLength = 526;
+        // Frame: 55AA + energy(2B) + min(2B) + max(2B) + mean(2B) + p2p(2B) + Data1(1B)+Data2(1B)+Data3(1B)+Data4(1B) + pcm[256×2B LE] + checksum(2B) = 530 bytes
+        private const int FrameLength = 530;
         private const int FrameSync0 = 0x55;
         private const int FrameSync1 = 0xAA;
         private const int PcmSampleCount = 256;
@@ -212,10 +212,16 @@ namespace WpfApp_audio_plot
             int mean   = frame[8] | (frame[9] << 8);
             int p2p    = frame[10] | (frame[11] << 8);
 
-            // PCM: bytes 12-523, 256 × int16 little-endian
+            // Data1~Data4: bytes 12-15, 4 × uint8
+            int data1 = frame[12];
+            int data2 = frame[13];
+            int data3 = frame[14];
+            int data4 = frame[15];
+
+            // PCM: bytes 16-527, 256 × int16 little-endian
             for (int i = 0; i < PcmSampleCount; i++)
             {
-                int offset = 12 + i * 2;
+                int offset = 16 + i * 2;
                 _pcmBuf[i] = (short)(frame[offset] | (frame[offset + 1] << 8));
             }
 
@@ -226,7 +232,7 @@ namespace WpfApp_audio_plot
 
             Dispatcher.BeginInvoke(() =>
             {
-                PlotControl.AddFrame(energy, min, max, mean, p2p, pcmCopy);
+                PlotControl.AddFrame(energy, min, max, mean, p2p, data1, data2, data3, data4, pcmCopy);
                 _totalFrames++;
                 _frameCountWindow++;
             });

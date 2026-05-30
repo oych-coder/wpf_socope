@@ -7,9 +7,10 @@ using System.Windows.Threading;
 namespace WpfApp_audio_plot.Controls
 {
     /// <summary>
-    /// Dual-subplot oscilloscope control:
-    ///   Top subplot  (~60%) — PCM waveform (red), Y-axis zoomable 0~4096
-    ///   Bottom subplot (~40%) — 5 metric curves (Energy/Min/Max/Mean/P2P), Y-axis zoomable 0~4096
+    /// Triple-subplot oscilloscope control:
+    ///   Top subplot    (~40%) — PCM waveform (red), Y-axis zoomable 0~4096
+    ///   Middle subplot (~35%) — 5 metric curves (Energy/Min/Max/Mean/P2P), Y-axis zoomable 0~4096
+    ///   Bottom subplot (~25%) — 4 data curves (Data1~Data4), Y-axis zoomable 0~255
     ///   Shared scrolling X-axis: 2-second time window, sample-rate based
     ///   
     ///   X-axis zoom (paused): scroll wheel = zoom, left-drag = pan
@@ -18,22 +19,28 @@ namespace WpfApp_audio_plot.Controls
     public sealed class DualSignalPlotControl : FrameworkElement
     {
         // ── Layout ────────────────────────────────────────────────────
-        private const double YAxisWidth   = 70;
-        private const double XAxisHeight  = 32;
-        private const double SubplotGap   = 18;
-        private const double PcmPlotRatio = 0.60;
+        private const double YAxisWidth    = 70;
+        private const double XAxisHeight   = 32;
+        private const double SubplotGap    = 18;
+        private const double PcmPlotRatio   = 0.40;
+        private const double MetricPlotRatio = 0.35;
+        private const double DataPlotRatio   = 0.25;
 
         // ── Y-axis full ranges ──────────────────────────────────────
         private const double PcmYFullMin    = 0;
         private const double PcmYFullMax    = 4096;
         private const double MetricYFullMin = 0;
         private const double MetricYFullMax = 4096;
+        private const double DataYFullMin   = 0;
+        private const double DataYFullMax   = 130;
 
         // ── Y-axis visible ranges (zoomable) ────────────────────────
         private double _pcmYVisMin    = PcmYFullMin;
         private double _pcmYVisMax    = PcmYFullMax;
         private double _metricYVisMin = MetricYFullMin;
         private double _metricYVisMax = MetricYFullMax;
+        private double _dataYVisMin   = DataYFullMin;
+        private double _dataYVisMax   = DataYFullMax;
 
         // ── PCM time window ──────────────────────────────────────────
         private const int    SampleRate      = 8000;
@@ -49,8 +56,8 @@ namespace WpfApp_audio_plot.Controls
         private int _pcmCount;
         private long _pcmStartIndex;
 
-        // ── Metric data: 5 signals per frame ─────────────────────────
-        private readonly List<(long index, int energy, int min, int max, int mean, int p2p)> _metricItems = new(MetricMaxLen);
+        // ── Metric + Data: 9 signals per frame ──────────────────────
+        private readonly List<(long index, int energy, int min, int max, int mean, int p2p, int data1, int data2, int data3, int data4)> _metricItems = new(MetricMaxLen);
 
         // ── Pre-allocated render buffers ─────────────────────────────
         private double[] _colMin = Array.Empty<double>();
@@ -62,14 +69,17 @@ namespace WpfApp_audio_plot.Controls
         // ── Drawing resources (frozen) ───────────────────────────────
         private readonly Pen   _pcmPen, _gridPen, _subplotBorderPen;
         private readonly Pen   _energyPen, _minPen, _maxPen, _meanPen, _p2pPen;
+        private readonly Pen   _data1Pen, _data2Pen, _data3Pen, _data4Pen;
         private readonly Brush _bgBrush, _axisBgBrush, _labelBrush, _zoomInfoBrush;
         private readonly Brush _energyDotBrush, _minDotBrush, _maxDotBrush, _meanDotBrush, _p2pDotBrush;
+        private readonly Brush _data1DotBrush, _data2DotBrush, _data3DotBrush, _data4DotBrush;
         private readonly Brush _legendPcmBrush, _legendEnergyBrush, _legendMinBrush, _legendMaxBrush, _legendMeanBrush, _legendP2pBrush;
+        private readonly Brush _legendData1Brush, _legendData2Brush, _legendData3Brush, _legendData4Brush;
         private readonly Typeface _typeface;
 
         // ── Render throttle ──────────────────────────────────────────
         private bool _renderPending;
-        private Rect _pcmRect, _metricRect;
+        private Rect _pcmRect, _metricRect, _dataRect;
 
         // ── X-axis zoom / pan (paused mode) ─────────────────────────
         private bool   _isRunning = true;
@@ -84,11 +94,12 @@ namespace WpfApp_audio_plot.Controls
         private const double ZoomStep = 1.25;
 
         // ── Y-axis zoom / pan (right-click drag) ────────────────────
+        // _dragYSubplot: 0=PCM, 1=Metric, 2=Data
         private bool   _isDraggingY;
+        private int    _dragYSubplot;
         private double _dragStartMouseY;
         private double _dragStartYVisMin;
         private double _dragStartYVisMax;
-        private bool   _dragYIsPcm;
 
         public bool IsRunning
         {
@@ -130,12 +141,20 @@ namespace WpfApp_audio_plot.Controls
             _legendMaxBrush    = F(new SolidColorBrush(Color.FromRgb(0x00, 0x00, 0xE0)));  // blue
             _legendMeanBrush   = F(new SolidColorBrush(Color.FromRgb(0xFF, 0x8C, 0x00)));  // orange
             _legendP2pBrush    = F(new SolidColorBrush(Color.FromRgb(0xCC, 0x00, 0xCC)));  // magenta
+            _legendData1Brush  = F(new SolidColorBrush(Color.FromRgb(0x00, 0xBC, 0xD4)));  // teal
+            _legendData2Brush  = F(new SolidColorBrush(Color.FromRgb(0xFF, 0x69, 0xB4)));  // hotpink
+            _legendData3Brush  = F(new SolidColorBrush(Color.FromRgb(0xDA, 0xA5, 0x20)));  // goldenrod
+            _legendData4Brush  = F(new SolidColorBrush(Color.FromRgb(0x8A, 0x2B, 0xE2)));  // blueviolet
 
             _energyDotBrush    = F(new SolidColorBrush(Color.FromRgb(0xE0, 0x00, 0x00)));
             _minDotBrush       = F(new SolidColorBrush(Color.FromRgb(0x00, 0xAA, 0x00)));
             _maxDotBrush       = F(new SolidColorBrush(Color.FromRgb(0x00, 0x00, 0xE0)));
             _meanDotBrush      = F(new SolidColorBrush(Color.FromRgb(0xFF, 0x8C, 0x00)));
             _p2pDotBrush       = F(new SolidColorBrush(Color.FromRgb(0xCC, 0x00, 0xCC)));
+            _data1DotBrush     = F(new SolidColorBrush(Color.FromRgb(0x00, 0xBC, 0xD4)));
+            _data2DotBrush     = F(new SolidColorBrush(Color.FromRgb(0xFF, 0x69, 0xB4)));
+            _data3DotBrush     = F(new SolidColorBrush(Color.FromRgb(0xDA, 0xA5, 0x20)));
+            _data4DotBrush     = F(new SolidColorBrush(Color.FromRgb(0x8A, 0x2B, 0xE2)));
 
             _gridPen           = F(new Pen(F(new SolidColorBrush(Color.FromRgb(0xD0,0xD0,0xD0))), 1) { DashStyle = DashStyles.Dot });
             _subplotBorderPen  = F(new Pen(F(new SolidColorBrush(Color.FromRgb(0xA0,0xA0,0xA0))), 1));
@@ -145,6 +164,10 @@ namespace WpfApp_audio_plot.Controls
             _maxPen            = F(new Pen(F(new SolidColorBrush(Color.FromRgb(0x00,0x00,0xE0))), 1.2));
             _meanPen           = F(new Pen(F(new SolidColorBrush(Color.FromRgb(0xFF,0x8C,0x00))), 1.2));
             _p2pPen            = F(new Pen(F(new SolidColorBrush(Color.FromRgb(0xCC,0x00,0xCC))), 1.2));
+            _data1Pen          = F(new Pen(F(new SolidColorBrush(Color.FromRgb(0x00,0xBC,0xD4))), 1.2));
+            _data2Pen          = F(new Pen(F(new SolidColorBrush(Color.FromRgb(0xFF,0x69,0xB4))), 1.2));
+            _data3Pen          = F(new Pen(F(new SolidColorBrush(Color.FromRgb(0xDA,0xA5,0x20))), 1.2));
+            _data4Pen          = F(new Pen(F(new SolidColorBrush(Color.FromRgb(0x8A,0x2B,0xE2))), 1.2));
 
             _typeface = new Typeface("Consolas");
             ClipToBounds = true;
@@ -157,7 +180,8 @@ namespace WpfApp_audio_plot.Controls
         //  Public API
         // ══════════════════════════════════════════════════════════════
 
-        public void AddFrame(int energy, int min, int max, int mean, int p2p, short[] pcmSamples)
+        public void AddFrame(int energy, int min, int max, int mean, int p2p,
+            int data1, int data2, int data3, int data4, short[] pcmSamples)
         {
             int n = pcmSamples.Length;
             long frameStartIndex = _pcmStartIndex + _pcmCount;
@@ -183,7 +207,7 @@ namespace WpfApp_audio_plot.Controls
                 _pcmCount += n;
             }
 
-            _metricItems.Add((frameStartIndex, energy, min, max, mean, p2p));
+            _metricItems.Add((frameStartIndex, energy, min, max, mean, p2p, data1, data2, data3, data4));
             if (_metricItems.Count > MetricMaxLen)
                 _metricItems.RemoveAt(0);
 
@@ -200,6 +224,8 @@ namespace WpfApp_audio_plot.Controls
             _pcmYVisMax = PcmYFullMax;
             _metricYVisMin = MetricYFullMin;
             _metricYVisMax = MetricYFullMax;
+            _dataYVisMin = DataYFullMin;
+            _dataYVisMax = DataYFullMax;
             InvalidateVisual();
         }
 
@@ -218,6 +244,15 @@ namespace WpfApp_audio_plot.Controls
         //  Mouse handling
         // ══════════════════════════════════════════════════════════════
 
+        /// <summary>Determine which subplot the mouse Y position is over: 0=PCM, 1=Metric, 2=Data, -1=none</summary>
+        private int HitTestSubplot(double mouseY)
+        {
+            if (mouseY >= _pcmRect.Y && mouseY <= _pcmRect.Bottom) return 0;
+            if (mouseY >= _metricRect.Y && mouseY <= _metricRect.Bottom) return 1;
+            if (mouseY >= _dataRect.Y && mouseY <= _dataRect.Bottom) return 2;
+            return -1;
+        }
+
         protected override void OnMouseWheel(MouseWheelEventArgs e)
         {
             base.OnMouseWheel(e);
@@ -229,11 +264,14 @@ namespace WpfApp_audio_plot.Controls
             // Y-axis zoom works in BOTH running and paused modes
             if (mouseX < YAxisWidth)
             {
-                bool isPcm = mouseY < _pcmRect.Bottom;
-                ZoomYAxis(isPcm, e.Delta > 0, mouseY);
-                InvalidateVisual();
-                e.Handled = true;
-                return;
+                int subplot = HitTestSubplot(mouseY);
+                if (subplot >= 0)
+                {
+                    ZoomYAxis(subplot, e.Delta > 0, mouseY);
+                    InvalidateVisual();
+                    e.Handled = true;
+                    return;
+                }
             }
 
             // X-axis zoom only in paused mode
@@ -262,22 +300,33 @@ namespace WpfApp_audio_plot.Controls
             e.Handled = true;
         }
 
-        private void ZoomYAxis(bool isPcm, bool zoomIn, double mouseY)
+        private void ZoomYAxis(int subplot, bool zoomIn, double mouseY)
         {
             double visMin, visMax, fullMin, fullMax;
-            if (isPcm)
+            Rect r;
+
+            switch (subplot)
             {
-                visMin = _pcmYVisMin; visMax = _pcmYVisMax;
-                fullMin = PcmYFullMin; fullMax = PcmYFullMax;
-            }
-            else
-            {
-                visMin = _metricYVisMin; visMax = _metricYVisMax;
-                fullMin = MetricYFullMin; fullMax = MetricYFullMax;
+                case 0:
+                    visMin = _pcmYVisMin; visMax = _pcmYVisMax;
+                    fullMin = PcmYFullMin; fullMax = PcmYFullMax;
+                    r = _pcmRect;
+                    break;
+                case 1:
+                    visMin = _metricYVisMin; visMax = _metricYVisMax;
+                    fullMin = MetricYFullMin; fullMax = MetricYFullMax;
+                    r = _metricRect;
+                    break;
+                case 2:
+                    visMin = _dataYVisMin; visMax = _dataYVisMax;
+                    fullMin = DataYFullMin; fullMax = DataYFullMax;
+                    r = _dataRect;
+                    break;
+                default:
+                    return;
             }
 
             double range = visMax - visMin;
-            Rect r = isPcm ? _pcmRect : _metricRect;
 
             double mouseRatio = 1.0 - (mouseY - r.Y) / r.Height;
             mouseRatio = Math.Max(0, Math.Min(1, mouseRatio));
@@ -296,15 +345,11 @@ namespace WpfApp_audio_plot.Controls
             if (visMax > fullMax) { visMin -= visMax - fullMax; visMax = fullMax; }
             if (visMin < fullMin) visMin = fullMin;
 
-            if (isPcm)
+            switch (subplot)
             {
-                _pcmYVisMin = visMin;
-                _pcmYVisMax = visMax;
-            }
-            else
-            {
-                _metricYVisMin = visMin;
-                _metricYVisMax = visMax;
+                case 0: _pcmYVisMin = visMin; _pcmYVisMax = visMax; break;
+                case 1: _metricYVisMin = visMin; _metricYVisMax = visMax; break;
+                case 2: _dataYVisMin = visMin; _dataYVisMax = visMax; break;
             }
         }
 
@@ -332,22 +377,27 @@ namespace WpfApp_audio_plot.Controls
             double mouseX = pos.X;
             if (mouseX > _pcmRect.Right) return;
 
-            bool isPcm = mouseY < _pcmRect.Bottom;
-            Rect r = isPcm ? _pcmRect : _metricRect;
-            if (mouseY < r.Y || mouseY > r.Bottom) return;
+            int subplot = HitTestSubplot(mouseY);
+            if (subplot < 0) return;
 
             _isDraggingY = true;
-            _dragYIsPcm = isPcm;
+            _dragYSubplot = subplot;
             _dragStartMouseY = mouseY;
-            if (isPcm)
+
+            switch (subplot)
             {
-                _dragStartYVisMin = _pcmYVisMin;
-                _dragStartYVisMax = _pcmYVisMax;
-            }
-            else
-            {
-                _dragStartYVisMin = _metricYVisMin;
-                _dragStartYVisMax = _metricYVisMax;
+                case 0:
+                    _dragStartYVisMin = _pcmYVisMin;
+                    _dragStartYVisMax = _pcmYVisMax;
+                    break;
+                case 1:
+                    _dragStartYVisMin = _metricYVisMin;
+                    _dragStartYVisMax = _metricYVisMax;
+                    break;
+                case 2:
+                    _dragStartYVisMin = _dataYVisMin;
+                    _dragStartYVisMax = _dataYVisMax;
+                    break;
             }
             CaptureMouse();
             e.Handled = true;
@@ -375,12 +425,30 @@ namespace WpfApp_audio_plot.Controls
             {
                 double mouseY = e.GetPosition(this).Y;
                 double dy = mouseY - _dragStartMouseY;
-                Rect r = _dragYIsPcm ? _pcmRect : _metricRect;
+
+                double fullMin, fullMax;
+                Rect r;
+
+                switch (_dragYSubplot)
+                {
+                    case 0:
+                        fullMin = PcmYFullMin; fullMax = PcmYFullMax;
+                        r = _pcmRect;
+                        break;
+                    case 1:
+                        fullMin = MetricYFullMin; fullMax = MetricYFullMax;
+                        r = _metricRect;
+                        break;
+                    case 2:
+                        fullMin = DataYFullMin; fullMax = DataYFullMax;
+                        r = _dataRect;
+                        break;
+                    default:
+                        return;
+                }
+
                 double range = _dragStartYVisMax - _dragStartYVisMin;
                 double dyVal = dy / r.Height * range;
-
-                double fullMin = _dragYIsPcm ? PcmYFullMin : MetricYFullMin;
-                double fullMax = _dragYIsPcm ? PcmYFullMax : MetricYFullMax;
 
                 double newMin = _dragStartYVisMin + dyVal;
                 double newMax = _dragStartYVisMax + dyVal;
@@ -389,15 +457,20 @@ namespace WpfApp_audio_plot.Controls
                 if (newMax > fullMax) { newMin -= newMax - fullMax; newMax = fullMax; }
                 if (newMin < fullMin) newMin = fullMin;
 
-                if (_dragYIsPcm)
+                switch (_dragYSubplot)
                 {
-                    _pcmYVisMin = newMin;
-                    _pcmYVisMax = newMax;
-                }
-                else
-                {
-                    _metricYVisMin = newMin;
-                    _metricYVisMax = newMax;
+                    case 0:
+                        _pcmYVisMin = newMin;
+                        _pcmYVisMax = newMax;
+                        break;
+                    case 1:
+                        _metricYVisMin = newMin;
+                        _metricYVisMax = newMax;
+                        break;
+                    case 2:
+                        _dataYVisMin = newMin;
+                        _dataYVisMax = newMax;
+                        break;
                 }
 
                 InvalidateVisual();
@@ -452,12 +525,14 @@ namespace WpfApp_audio_plot.Controls
             if (w <= YAxisWidth + 20 || h <= XAxisHeight + 20) return;
 
             double pw = w - YAxisWidth;
-            double ah = h - XAxisHeight - SubplotGap;
+            double ah = h - XAxisHeight - 2 * SubplotGap;
             double pcmH = ah * PcmPlotRatio;
-            double metH = ah * (1 - PcmPlotRatio);
+            double metH = ah * MetricPlotRatio;
+            double datH = ah * DataPlotRatio;
 
-            _pcmRect    = new Rect(YAxisWidth, 0,                pw, pcmH);
-            _metricRect = new Rect(YAxisWidth, pcmH + SubplotGap, pw, metH);
+            _pcmRect    = new Rect(YAxisWidth, 0,                           pw, pcmH);
+            _metricRect = new Rect(YAxisWidth, pcmH + SubplotGap,           pw, metH);
+            _dataRect   = new Rect(YAxisWidth, pcmH + SubplotGap + metH + SubplotGap, pw, datH);
 
             dc.DrawRectangle(_bgBrush,    null, new Rect(0, 0, w, h));
             dc.DrawRectangle(_axisBgBrush, null, new Rect(0, 0, YAxisWidth, h - XAxisHeight));
@@ -496,10 +571,20 @@ namespace WpfApp_audio_plot.Controls
                 DrawMetrics(dc, xMinSec, xMaxSec);
             }
 
+            // Data subplot (4 curves)
+            if (_metricItems.Count >= 1)
+            {
+                DrawBorder(dc, _dataRect);
+                DrawYGrid(dc, _dataRect, _dataYVisMin, _dataYVisMax);
+                DrawDataSignals(dc, xMinSec, xMaxSec);
+            }
+
             // Shared X-axis grid
             DrawSharedXGrid(dc, xMinSec, xMaxSec);
-            DrawXLabels(dc, _metricRect, xMinSec, xMaxSec);
-            DrawLegend(dc, _pcmRect.X + 8, _pcmRect.Y + 4, _metricRect.X + 8, _metricRect.Y + 4);
+            DrawXLabels(dc, _dataRect, xMinSec, xMaxSec);
+            DrawLegend(dc, _pcmRect.X + 8, _pcmRect.Y + 4,
+                          _metricRect.X + 8, _metricRect.Y + 4,
+                          _dataRect.X + 8, _dataRect.Y + 4);
 
             if (!_isRunning)
                 DrawZoomInfo(dc);
@@ -531,7 +616,7 @@ namespace WpfApp_audio_plot.Controls
             double xRange = xMax - xMin;
             if (xRange <= 0) return;
             double topY = _pcmRect.Y;
-            double bottomY = _metricRect.Bottom;
+            double bottomY = _dataRect.Bottom;
             double plotLeft = _pcmRect.X;
             double plotWidth = _pcmRect.Width;
 
@@ -653,21 +738,60 @@ namespace WpfApp_audio_plot.Controls
             if (startIdx < 0) return;
 
             // Draw each metric as line + dots
-            DrawMetricLine(dc, r, xMinSec, xRange, yMin, yRange, invRate, startIdx, endIdx,
+            DrawSignalLine(dc, r, xMinSec, xRange, yMin, yRange, invRate, startIdx, endIdx,
                 m => m.energy, _energyPen, _energyDotBrush);
-            DrawMetricLine(dc, r, xMinSec, xRange, yMin, yRange, invRate, startIdx, endIdx,
+            DrawSignalLine(dc, r, xMinSec, xRange, yMin, yRange, invRate, startIdx, endIdx,
                 m => m.min, _minPen, _minDotBrush);
-            DrawMetricLine(dc, r, xMinSec, xRange, yMin, yRange, invRate, startIdx, endIdx,
+            DrawSignalLine(dc, r, xMinSec, xRange, yMin, yRange, invRate, startIdx, endIdx,
                 m => m.max, _maxPen, _maxDotBrush);
-            DrawMetricLine(dc, r, xMinSec, xRange, yMin, yRange, invRate, startIdx, endIdx,
+            DrawSignalLine(dc, r, xMinSec, xRange, yMin, yRange, invRate, startIdx, endIdx,
                 m => m.mean, _meanPen, _meanDotBrush);
-            DrawMetricLine(dc, r, xMinSec, xRange, yMin, yRange, invRate, startIdx, endIdx,
+            DrawSignalLine(dc, r, xMinSec, xRange, yMin, yRange, invRate, startIdx, endIdx,
                 m => m.p2p, _p2pPen, _p2pDotBrush);
         }
 
-        private void DrawMetricLine(DrawingContext dc, Rect r, double xMinSec, double xRange,
+        // ══════════════════════════════════════════════════════════════
+        //  Data Curves — 4 signals (Data1/Data2/Data3/Data4)
+        // ══════════════════════════════════════════════════════════════
+
+        private void DrawDataSignals(DrawingContext dc, double xMinSec, double xMaxSec)
+        {
+            Rect r = _dataRect;
+            double xRange = xMaxSec - xMinSec;
+            if (xRange <= 0) return;
+
+            double yMin = _dataYVisMin, yMax = _dataYVisMax;
+            double yRange = yMax - yMin;
+            double invRate = 1.0 / SampleRate;
+
+            // Collect visible points
+            int startIdx = -1, endIdx = -1;
+            for (int i = 0; i < _metricItems.Count; i++)
+            {
+                double t = _metricItems[i].index * invRate;
+                if (t < xMinSec) continue;
+                if (t > xMaxSec) { endIdx = i; break; }
+                if (startIdx < 0) startIdx = i;
+            }
+            if (endIdx < 0) endIdx = _metricItems.Count;
+            if (startIdx < 0) return;
+
+            // Draw each data signal as line + dots
+            DrawSignalLine(dc, r, xMinSec, xRange, yMin, yRange, invRate, startIdx, endIdx,
+                m => m.data1, _data1Pen, _data1DotBrush);
+            DrawSignalLine(dc, r, xMinSec, xRange, yMin, yRange, invRate, startIdx, endIdx,
+                m => m.data2, _data2Pen, _data2DotBrush);
+            DrawSignalLine(dc, r, xMinSec, xRange, yMin, yRange, invRate, startIdx, endIdx,
+                m => m.data3, _data3Pen, _data3DotBrush);
+            DrawSignalLine(dc, r, xMinSec, xRange, yMin, yRange, invRate, startIdx, endIdx,
+                m => m.data4, _data4Pen, _data4DotBrush);
+        }
+
+        // ── Shared signal line renderer ──────────────────────────────
+
+        private void DrawSignalLine(DrawingContext dc, Rect r, double xMinSec, double xRange,
             double yMin, double yRange, double invRate, int startIdx, int endIdx,
-            Func<(long index, int energy, int min, int max, int mean, int p2p), int> selector,
+            Func<(long index, int energy, int min, int max, int mean, int p2p, int data1, int data2, int data3, int data4), int> selector,
             Pen pen, Brush dotBrush)
         {
             _tmpPts.Clear();
@@ -707,7 +831,7 @@ namespace WpfApp_audio_plot.Controls
         //  Legend
         // ══════════════════════════════════════════════════════════════
 
-        private void DrawLegend(DrawingContext dc, double pcmLx, double pcmLy, double metLx, double metLy)
+        private void DrawLegend(DrawingContext dc, double pcmLx, double pcmLy, double metLx, double metLy, double datLx, double datLy)
         {
             // PCM legend in the PCM subplot
             dc.DrawLine(_pcmPen, new Point(pcmLx, pcmLy + 7), new Point(pcmLx + 20, pcmLy + 7));
@@ -724,6 +848,15 @@ namespace WpfApp_audio_plot.Controls
             DrawLegendItem(dc, ref x, y, _maxPen,    _legendMaxBrush,    "Max");
             DrawLegendItem(dc, ref x, y, _meanPen,   _legendMeanBrush,   "Mean");
             DrawLegendItem(dc, ref x, y, _p2pPen,    _legendP2pBrush,    "P2P");
+
+            // Data legends in the data subplot — compact horizontal layout
+            x = datLx;
+            y = datLy;
+
+            DrawLegendItem(dc, ref x, y, _data1Pen, _legendData1Brush, "Data1");
+            DrawLegendItem(dc, ref x, y, _data2Pen, _legendData2Brush, "Data2");
+            DrawLegendItem(dc, ref x, y, _data3Pen, _legendData3Brush, "Data3");
+            DrawLegendItem(dc, ref x, y, _data4Pen, _legendData4Brush, "Data4");
         }
 
         private void DrawLegendItem(DrawingContext dc, ref double x, double y, Pen pen, Brush textBrush, string label)
